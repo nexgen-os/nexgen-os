@@ -147,3 +147,111 @@ describe('an activation', () => {
     expect((await asUser(db, USER_B, () => db.query('select id from flexibility.activations'))).rows).toHaveLength(0);
   });
 });
+
+describe('what an activation delivered', () => {
+  // A second system and a heat pump on the same roof, each asked one
+  // activation from 06:00 to 06:30; the quarter hour before, 05:45, is the
+  // baseline of Meter Before / Meter After.
+  let field: string;
+  let heatPump: string;
+  let fieldPower: string;
+  let offtake: string;
+  let site: string;
+
+  const results = async (id: string) => {
+    const r = await one<{ method: string; provenance: string; results: Record<string, number | unknown[]> }>(db,
+      `select method, provenance, results from flexibility.settlements where id = $1`, [id]);
+    const round = (x: unknown) => Number((x as number).toFixed(6));
+    const x = r.results;
+    return {
+      method: r.method, provenance: r.provenance,
+      baseline_kw: round(x.baseline_kw), delivered_kw: round(x.delivered_kw),
+      requested_kwh: round(x.requested_kwh), adjusted_kwh: round(x.adjusted_kwh),
+      deviation_kw: round(x.deviation_kw), deviation_pct: round(x.deviation_pct), realisation: round(x.realisation),
+      intervals: (x.intervals as { at: string; delivered_kw: number }[]).map((i) => [new Date(i.at).toISOString(), round(i.delivered_kw)]),
+    };
+  };
+  const settle = (activation: string, series: string, step = '15 minutes', method = 'meter_before_meter_after') =>
+    db.query<{ id: string }>(`select flexibility.settle($1, $2, $3, $4::interval) id`, [activation, series, method, step]).then((r) => r.rows[0].id);
+  const activate = (device: string, direction: string, kw: number) =>
+    one<{ id: string }>(db, `select flexibility.activate($1, $2, $3, $4, $5, null, 'aggregator', 'ACT-2') id`, [device, direction, at(0), at(30), kw]).then((r) => r.id);
+
+  beforeAll(async () => {
+    site = (await one<{ id: string }>(db, `select participant_id id from devices where id = $1`, [pv])).id;
+    field = (await one<{ id: string }>(db, `select install_device($1, 'solar', 'Field PV', null, 10, '2025-01-01') id`, [site])).id;
+    heatPump = (await one<{ id: string }>(db, `select install_device($1, 'heat_pump', 'Heat pump', null, 6, '2025-01-01') id`, [site])).id;
+    await db.query(`insert into flexibility.devices (id, power_down_kw) values ($1, 6)`, [field]);
+    await db.query(`insert into flexibility.devices (id, power_up_kw) values ($1, 4)`, [heatPump]);
+    // The field produces 6 kW at 05:45, then 3.2 and 3 kW while asked 3 kW down.
+    ({ seriesId: fieldPower } = await store(db, { object_kind: 'device', object_id: field, quantity_code: 'production_power', step: '15 minutes' },
+      [6, 3.2, 3].map((value, i) => ({ at: at(15 * (i - 1)), value }))));
+    // The meter of the roof takes 1 kWh at 05:45 (4 kW), then 0.5 and 0.55 kWh
+    // (2 and 2.2 kW) while the heat pump is asked 2 kW up: less offtake.
+    const meter = (await one<{ id: string }>(db, `select declare_meter($1, '541448000000000001', 'gs1_gsrn') id`, [site])).id;
+    ({ seriesId: offtake } = await store(db, { object_kind: 'meter', object_id: meter, quantity_code: 'offtake_energy', step: '15 minutes' },
+      [1, 0.5, 0.55].map((value, i) => ({ at: at(15 * (i - 1)), value }))));
+  });
+
+  it('is the production given up against the quarter hour before, down', async () => {
+    const id = await settle(await activate(field, 'down', 3), fieldPower);
+    // Delivered: 6 - 3.2 = 2.8 and 6 - 3 = 3 kW, a mean of 2.9 kW;
+    // adjusted (2.8 + 3) x 0.25 h = 1.45 kWh of the 3 kW x 0.5 h = 1.5 kWh asked;
+    // deviation 2.9 - 3 = -0.1 kW, -0.1 / 3 = -3.333 %; realisation 1.45 / 1.5.
+    expect(await results(id)).toEqual({
+      method: 'meter_before_meter_after', provenance: 'flexibility.settle 0.3.0',
+      baseline_kw: 6, delivered_kw: 2.9, requested_kwh: 1.5, adjusted_kwh: 1.45,
+      deviation_kw: -0.1, deviation_pct: -3.333333, realisation: 0.966667,
+      intervals: [[at(0), 2.8], [at(15), 3]],
+    });
+  });
+
+  it('is the offtake a load gave up, read at the meter of its participant, up', async () => {
+    const id = await settle(await activate(heatPump, 'up', 2), offtake);
+    // Offtake as mean power: 4 kW before, then 2 and 2.2 kW; less offtake is
+    // up: delivered 2 and 1.8 kW, a mean of 1.9; adjusted 0.95 of 1 kWh asked;
+    // deviation -0.1 kW, -5 %.
+    expect(await results(id)).toEqual({
+      method: 'meter_before_meter_after', provenance: 'flexibility.settle 0.3.0',
+      baseline_kw: 4, delivered_kw: 1.9, requested_kwh: 1, adjusted_kwh: 0.95,
+      deviation_kw: -0.1, deviation_pct: -5, realisation: 0.95,
+      intervals: [[at(0), 2], [at(15), 1.8]],
+    });
+  });
+
+  it('is kept once per activation and method, a new computation replacing it, and read by the organisation of its device only', async () => {
+    const activation = (await one<{ id: string }>(db, `select activation_id id from flexibility.settlements where device_id = $1`, [field])).id;
+    const again = await settle(activation, fieldPower);
+    expect((await one<{ n: number; id: string }>(db, `select count(*)::int n, min(id::text) id from flexibility.settlements where activation_id = $1`, [activation]))).toEqual({ n: 1, id: again });
+    const same = await one<{ same: boolean }>(db, `select s.organisation_id = d.organisation_id same from flexibility.settlements s join devices d on d.id = s.device_id where s.id = $1`, [again]);
+    expect(same.same).toBe(true);
+    expect((await asUser(db, USER_A, () => db.query('select id from flexibility.settlements'))).rows).toHaveLength(2);
+    expect((await asUser(db, USER_B, () => db.query('select id from flexibility.settlements'))).rows).toHaveLength(0);
+  });
+
+  it('is refused by name when it cannot be read', async () => {
+    const activation = await activate(field, 'down', 2);
+    const { seriesId: setpoint } = await store(db, { object_kind: 'device', object_id: field, quantity_code: 'production_power', kind: 'setpoint', value_kind: 'instant', name: 'setpoint' },
+      [{ at: at(0), value: 1 }]);
+    const { seriesId: neighbour } = await store(db, { object_kind: 'device', object_id: pv, quantity_code: 'production_power', step: '15 minutes', name: 'neighbour' },
+      [{ at: at(-15), value: 1 }]);
+    const { seriesId: voltage } = await store(db, { object_kind: 'device', object_id: field, quantity_code: 'voltage', step: '15 minutes' },
+      [{ at: at(0), value: 230 }]);
+    expect(await refusal(() => settle(activation, setpoint))).toBe('delivery_series_required');
+    expect(await refusal(() => settle(activation, neighbour))).toBe('delivery_series_required');
+    expect(await refusal(() => settle(activation, voltage))).toBe('delivery_series_required');
+    expect(await refusal(() => settle(activation, fieldPower, '15 minutes', 'average_of_days'))).toBe('baseline_method_unknown');
+    expect(await refusal(() => settle(activation, fieldPower, '20 minutes'))).toBe('step_unsupported');
+    expect(await refusal(() => settle(activation, fieldPower, '1 day'))).toBe('step_unsupported');
+    expect(await refusal(() => settle(activation, gen()))).toBe('series_not_found');
+    expect(await refusal(() => settle(gen(), fieldPower))).toBe('activation_not_found');
+    // Nothing measured in the quarter hour before 06:00, or one quarter hour missing during the activation.
+    const { seriesId: late } = await store(db, { object_kind: 'device', object_id: field, quantity_code: 'production_power', step: '15 minutes', name: 'late' },
+      [{ at: at(0), value: 3 }, { at: at(15), value: 3 }]);
+    expect(await refusal(() => settle(activation, late))).toBe('baseline_values_required');
+    const { seriesId: short } = await store(db, { object_kind: 'device', object_id: field, quantity_code: 'production_power', step: '15 minutes', name: 'short' },
+      [{ at: at(-15), value: 6 }, { at: at(0), value: 3 }]);
+    expect(await refusal(() => settle(activation, short))).toBe('delivery_values_required');
+  });
+});
+
+const gen = () => '00000000-0000-4000-8000-0000000000ff';

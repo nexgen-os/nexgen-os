@@ -7,8 +7,9 @@ what each can be asked, with the same id, and computes the first figure a
 producer, an aggregator or a grid operator reads of it: the power a
 generator can give up, interval by interval; and it keeps the activations
 asked of a device, each carried out as a command of the
-[`actions`](../actions) module, which it requires. Offers and settlements,
-the other two objects of 0058, come next.
+[`actions`](../actions) module, which it requires; and it settles each activation, what the
+device delivered against a named baseline. Offers, the last object of
+0058, come next.
 
 ## What it holds
 
@@ -16,6 +17,7 @@ the other two objects of 0058, come next.
 |---|---|
 | `flexibility.devices` | a device of any type, same id: the power it can be asked above and below its operating point (`power_up_kw`, `power_down_kw`, kW), its ramp (`ramp_kw_per_min`), its minimum step (`min_step_kw`), the shortest and longest activation it takes (`min_duration`, `max_duration`) and the notice it needs (`notice`) |
 | `flexibility.activations` | an activation of one flexible device: its direction (`up`, more injection or less offtake as the grid sees it; `down`, the reverse), `start_at` and `end_at` (UTC), the power asked (`requested_kw`, kW, a change from the operating point), who asked (`requested_by`, a contact of the core) in which market role (`requested_role`), their reference (`external_ref`), and the id of the command that carries it out (`command_id`) |
+| `flexibility.settlements` | what an activation delivered, one row per activation and baseline method: its `provenance` (the program and its version), its `inputs` (the series read and its sign as the grid sees it, the step, the baseline window) and its `results` (`baseline_kw`, the power delivered interval by interval, `delivered_kw`, `requested_kwh`, `adjusted_kwh`, `deviation_kw`, `deviation_pct`, `realisation`, the worst `quality` read) |
 
 A column left empty is not decided: no cap on the power, no ramp, no
 minimum. The table carries the organisation of its device and is read by
@@ -58,6 +60,29 @@ select flexibility.activate('<device>', 'down', '2026-06-01T06:00:00Z', '2026-06
                             null, 'aggregator', '<reference of the requester>');
 ```
 
+- `flexibility.settle(activation, series, method, step)`: what an
+  activation delivered, kept in `flexibility.settlements`. It reads a
+  measured series of the device, or of a meter of its participant — a
+  production or an injection counts as more injection, a consumption or an
+  offtake as more offtake, as the grid sees them — each bucket of `step`
+  (15 minutes by default) as a mean power, against the baseline of the
+  method. The method keeps the name the literature cites it by:
+  `meter_before_meter_after` (Meter Before / Meter After, NAESB Business
+  Practice Standards for the measurement and verification of demand
+  response), the mean power of the bucket just before the activation, held
+  for its whole length. The power delivered is the change from that
+  baseline in the direction asked; the energy adjusted is its sum over the
+  activation, the deviation its mean less the power asked (kW and per cent),
+  the realisation the energy adjusted over the energy asked. A new
+  computation of the same method replaces the settlement.
+
+```sql
+select flexibility.settle('<activation>', '<measured production series>');
+
+select results->>'adjusted_kwh', results->>'deviation_pct', results->>'realisation'
+from flexibility.settlements where activation_id = '<activation>';
+```
+
 An aggregator, a grid operator or an energy manager whose platform asks
 activations is a connector of the core: `collectActivations()` of
 `@nexgen-os/core` keeps what it asked, each activation through
@@ -76,7 +101,13 @@ forecast production of a device), `step_unsupported`, and what
 `device_not_flexible`, `module_required`, `direction_invalid`,
 `activation_period_invalid`, `activation_duration_invalid`,
 `activation_power_invalid`, `activation_step_invalid`, and what
-`actions.command()` refuses.
+`actions.command()` refuses. Refusals of `settle()`: `activation_not_found`,
+`baseline_method_unknown`, `series_not_found`, `delivery_series_required`
+(a series that is not a measured power or energy of the device or of a meter
+of its participant), `step_unsupported` (a step of a day or more, or one
+that does not divide the activation), `baseline_values_required`,
+`delivery_values_required` (an interval of the activation without a value),
+and what `resample()` refuses.
 
 ## What it does not model
 
