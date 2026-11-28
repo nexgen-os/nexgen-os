@@ -8,6 +8,10 @@ release may break, and says how. How a release is cut:
 
 ## [Unreleased]
 
+### Changed
+
+- `@nexgen-os/core` is MIT, with its own `LICENSE` in `packages/core`: an application, open or closed, reads and writes a Nexgen OS database with the same functions as the command line and the MCP server without taking the AGPL. The core schema, the modules, the packs, the installer and the MCP server stay AGPL-3.0; versions of `@nexgen-os/core` published up to 0.5.1 keep the licence they were published under. `scripts/check-licences.mjs` judges the core as an MIT package and refuses it the day it reaches an AGPL one (`licence_crossed`). No code changes. Decision [0066](docs/decisions/0066-the-core-package-is-mit.md).
+
 ## [0.6.0] — 2026-11-29
 
 The `flexibility` module; the heat loss and the heating need of a building; what the energy taken from the grid costs, by the segment of each participant; the power cap and the derogation to the distance of an energy sharing operation; one installed power and one path to the series of a participant; a device that moves through the works by named transitions; and the connectors that no longer bring the AGPL core with them.
