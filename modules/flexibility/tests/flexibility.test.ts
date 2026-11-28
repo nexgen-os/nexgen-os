@@ -168,7 +168,9 @@ describe('what an activation delivered', () => {
       baseline_kw: round(x.baseline_kw), delivered_kw: round(x.delivered_kw),
       requested_kwh: round(x.requested_kwh), adjusted_kwh: round(x.adjusted_kwh),
       deviation_kw: round(x.deviation_kw), deviation_pct: round(x.deviation_pct), realisation: round(x.realisation),
-      intervals: (x.intervals as { at: string; delivered_kw: number }[]).map((i) => [new Date(i.at).toISOString(), round(i.delivered_kw)]),
+      ramped_kwh: round(x.ramped_kwh), realisation_at_ramp: round(x.realisation_at_ramp),
+      intervals: (x.intervals as { at: string; delivered_kw: number; ramped_kw: number }[])
+        .map((i) => [new Date(i.at).toISOString(), round(i.delivered_kw), round(i.ramped_kw)]),
     };
   };
   const settle = (activation: string, series: string, step = '15 minutes', method = 'meter_before_meter_after') =>
@@ -198,10 +200,12 @@ describe('what an activation delivered', () => {
     // adjusted (2.8 + 3) x 0.25 h = 1.45 kWh of the 3 kW x 0.5 h = 1.5 kWh asked;
     // deviation 2.9 - 3 = -0.1 kW, -0.1 / 3 = -3.333 %; realisation 1.45 / 1.5.
     expect(await results(id)).toEqual({
-      method: 'meter_before_meter_after', provenance: 'flexibility.settle 0.3.0',
+      method: 'meter_before_meter_after', provenance: 'flexibility.settle 0.4.0',
       baseline_kw: 6, delivered_kw: 2.9, requested_kwh: 1.5, adjusted_kwh: 1.45,
       deviation_kw: -0.1, deviation_pct: -3.333333, realisation: 0.966667,
-      intervals: [[at(0), 2.8], [at(15), 3]],
+      // No ramp declared: the power asked is reached at once.
+      ramped_kwh: 1.5, realisation_at_ramp: 0.966667,
+      intervals: [[at(0), 2.8, 3], [at(15), 3, 3]],
     });
   });
 
@@ -211,10 +215,11 @@ describe('what an activation delivered', () => {
     // up: delivered 2 and 1.8 kW, a mean of 1.9; adjusted 0.95 of 1 kWh asked;
     // deviation -0.1 kW, -5 %.
     expect(await results(id)).toEqual({
-      method: 'meter_before_meter_after', provenance: 'flexibility.settle 0.3.0',
+      method: 'meter_before_meter_after', provenance: 'flexibility.settle 0.4.0',
       baseline_kw: 4, delivered_kw: 1.9, requested_kwh: 1, adjusted_kwh: 0.95,
       deviation_kw: -0.1, deviation_pct: -5, realisation: 0.95,
-      intervals: [[at(0), 2], [at(15), 1.8]],
+      ramped_kwh: 1, realisation_at_ramp: 0.95,
+      intervals: [[at(0), 2, 2], [at(15), 1.8, 2]],
     });
   });
 
@@ -251,6 +256,30 @@ describe('what an activation delivered', () => {
     const { seriesId: short } = await store(db, { object_kind: 'device', object_id: field, quantity_code: 'production_power', step: '15 minutes', name: 'short' },
       [{ at: at(-15), value: 6 }, { at: at(0), value: 3 }]);
     expect(await refusal(() => settle(activation, short))).toBe('delivery_values_required');
+  });
+
+  it('is read against the power the device could reach at the ramp it declares', async () => {
+    // A third system that changes by 0.15 kW a minute, asked 3 kW down from
+    // 06:00 to 06:30: it reaches 3 kW at 3 / 0.15 = 20 minutes. Its mean
+    // power at its ramp is 0.15 x (0 + 15) / 2 = 1.125 kW in the first quarter
+    // hour, and (0.15 x (20² - 15²) / 2 + 3 x (30 - 20)) / 15 = 2.875 kW in
+    // the second: (1.125 + 2.875) x 0.25 h = 1 kWh it could adjust.
+    const shed = (await one<{ id: string }>(db, `select install_device($1, 'solar', 'Shed PV', null, 10, '2025-01-01') id`, [site])).id;
+    await db.query(`insert into flexibility.devices (id, power_down_kw, ramp_kw_per_min) values ($1, 6, 0.15)`, [shed]);
+    const { seriesId: shedPower } = await store(db, { object_kind: 'device', object_id: shed, quantity_code: 'production_power', step: '15 minutes' },
+      [6, 4.6, 3].map((value, i) => ({ at: at(15 * (i - 1)), value })));
+    const id = await settle(await activate(shed, 'down', 3), shedPower);
+    // Delivered 1.4 and 3 kW: 1.1 kWh adjusted, 1.1 / 1.5 of the energy asked,
+    // 1.1 / 1 of what its ramp allowed.
+    expect(await results(id)).toEqual({
+      method: 'meter_before_meter_after', provenance: 'flexibility.settle 0.4.0',
+      baseline_kw: 6, delivered_kw: 2.2, requested_kwh: 1.5, adjusted_kwh: 1.1,
+      deviation_kw: -0.8, deviation_pct: -26.666667, realisation: 0.733333,
+      ramped_kwh: 1, realisation_at_ramp: 1.1,
+      intervals: [[at(0), 1.4, 1.125], [at(15), 3, 2.875]],
+    });
+    const inputs = await one<{ ramp: number }>(db, `select (inputs->>'ramp_kw_per_min')::float8 ramp from flexibility.settlements where id = $1`, [id]);
+    expect(inputs.ramp).toBe(0.15);
   });
 });
 

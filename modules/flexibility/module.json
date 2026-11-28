@@ -3,7 +3,7 @@
   "code": "flexibility",
   "name": "Flexibility",
   "description": "What a device can be asked upwards and downwards from its operating point, with the same id, the power a generator can give up interval by interval, read from its production series, the activations asked of it, each carried out as a command, and what each delivered against a named baseline.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "schema": "flexibility",
   "requires": {
     "core": "0.3.0",

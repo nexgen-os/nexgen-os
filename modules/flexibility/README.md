@@ -17,7 +17,7 @@ device delivered against a named baseline. Offers, the last object of
 |---|---|
 | `flexibility.devices` | a device of any type, same id: the power it can be asked above and below its operating point (`power_up_kw`, `power_down_kw`, kW), its ramp (`ramp_kw_per_min`), its minimum step (`min_step_kw`), the shortest and longest activation it takes (`min_duration`, `max_duration`) and the notice it needs (`notice`) |
 | `flexibility.activations` | an activation of one flexible device: its direction (`up`, more injection or less offtake as the grid sees it; `down`, the reverse), `start_at` and `end_at` (UTC), the power asked (`requested_kw`, kW, a change from the operating point), who asked (`requested_by`, a contact of the core) in which market role (`requested_role`), their reference (`external_ref`), and the id of the command that carries it out (`command_id`) |
-| `flexibility.settlements` | what an activation delivered, one row per activation and baseline method: its `provenance` (the program and its version), its `inputs` (the series read and its sign as the grid sees it, the step, the baseline window) and its `results` (`baseline_kw`, the power delivered interval by interval, `delivered_kw`, `requested_kwh`, `adjusted_kwh`, `deviation_kw`, `deviation_pct`, `realisation`, the worst `quality` read) |
+| `flexibility.settlements` | what an activation delivered, one row per activation and baseline method: its `provenance` (the program and its version), its `inputs` (the series read and its sign as the grid sees it, the step, the baseline window) and its `results` (`baseline_kw`, the power delivered and the power reachable at the ramp interval by interval, `delivered_kw`, `requested_kwh`, `adjusted_kwh`, `deviation_kw`, `deviation_pct`, `realisation`, `ramped_kwh`, `realisation_at_ramp`, the worst `quality` read) |
 
 A column left empty is not decided: no cap on the power, no ramp, no
 minimum. The table carries the organisation of its device and is read by
@@ -73,13 +73,19 @@ select flexibility.activate('<device>', 'down', '2026-06-01T06:00:00Z', '2026-06
   for its whole length. The power delivered is the change from that
   baseline in the direction asked; the energy adjusted is its sum over the
   activation, the deviation its mean less the power asked (kW and per cent),
-  the realisation the energy adjusted over the energy asked. A new
-  computation of the same method replaces the settlement.
+  the realisation the energy adjusted over the energy asked. A device that
+  declares a ramp cannot reach the power asked at once: each interval also
+  gives the power it could reach at its ramp (`ramped_kw`, the mean over the
+  interval of the lesser of the power asked and the ramp times the minutes
+  since the start, `flexibility.ramped_kw()`), their energy (`ramped_kwh`)
+  and the realisation against it (`realisation_at_ramp`). The ramp is read
+  from the device each time; without one, both realisations are the same.
+  A new computation of the same method replaces the settlement.
 
 ```sql
 select flexibility.settle('<activation>', '<measured production series>');
 
-select results->>'adjusted_kwh', results->>'deviation_pct', results->>'realisation'
+select results->>'adjusted_kwh', results->>'deviation_pct', results->>'realisation', results->>'realisation_at_ramp'
 from flexibility.settlements where activation_id = '<activation>';
 ```
 
@@ -113,10 +119,11 @@ and what `resample()` refuses.
 
 The power upwards of a generator (its headroom below its rated power, which
 a PV system curtailed only has when it already is); the power a load can
-shift; a minimum operating point below which a device cannot run; the ramp
-and the notice, which are held and not yet applied to an activation; an
-activation of several devices, which comes with the offers that pool them;
-the settlement of an activation against a baseline, which comes next.
+shift; a minimum operating point below which a device cannot run; the ramp back
+to the operating point after an activation, and the notice, which is held
+and not yet applied; an activation of several devices, which comes with the
+offers that pool them; the penalty and the remuneration of an activation,
+which read the rules of a product in a pack and come with them.
 
 ## Conventions
 
