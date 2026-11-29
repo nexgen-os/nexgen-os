@@ -99,11 +99,33 @@ computation of the same period and method replaces the balance. Refusals:
 `network_not_found`, `method_unknown`, `period_invalid`, and what
 `resample()` refuses (`time_zone_required`).
 
+## What a heat pump gave for its electricity
+
+`heat.seasonal_performance(device, from, to)` reads the seasonal
+performance factor of a heat device over `[from, to)`: the heat it gave
+(its measured `heat_energy` series) over the electricity it drew (its
+measured `consumption_energy` series), both summed day by day in the time
+zone of its participant. It is the factor as field measurements report it:
+the boundary of the system is what the two series measure, and the result
+names them (`heat_series_id`, `electricity_series_id`). A series missing,
+more than one, or a day without a value leaves `spf` unknown and is named
+in `missing`. It is a read, stored nowhere. Refusals: `device_not_found`
+(also for a device that is not a heat device or that the person cannot
+read), `period_invalid`.
+
+```sql
+select heat.seasonal_performance('<heat pump>', '2026-01-12', '2026-01-15');
+-- {"spf": 3.00, "heat_kwh": 9000, "electricity_kwh": 3000, "missing": [], ...}
+```
+
+Both reads sum a measured series the same way, through
+`heat.measured_total(device, quantity, from, to)`.
+
 ## What it does not model
 
 The route of a network and its sections, the charge and discharge of a
-tank in a balance, the coefficient of performance of a
-heat pump, the heat shared in a community: they come with their own
+tank in a balance, the coefficient of performance of a heat pump as a
+function of its temperatures, the heat shared in a community: they come with their own
 migrations. The heat a building needs is read by the `building` module
 (`building.heating_need()`); finer physics is an engine outside.
 
