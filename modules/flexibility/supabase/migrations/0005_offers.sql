@@ -83,6 +83,10 @@ declare
 begin
   new.organisation_id := (select organisation_id from participants where id = new.participant_id);
   select * into p from flexibility.products where code = new.product_code;
+  if not found then
+    -- The foreign key refuses an unknown product.
+    return new;
+  end if;
   if p.country is distinct from country_of('participant', new.participant_id) then
     raise exception 'offer_product_country: % is a product of %, the participant is in %',
       new.product_code, p.country, country_of('participant', new.participant_id) using errcode = 'check_violation';

@@ -331,6 +331,7 @@ describe('an offer', () => {
     expect(await refusal(() => newOffer({ product: 'yy_reserve' }))).toBe('offer_product_country');
     expect(await refusal(() => newOffer({ direction: 'up' }))).toBe('offer_direction_invalid');
     expect(await refusal(() => newOffer({ volume: 1.5 }))).toBe('offer_volume_invalid');
+    expect(await refusal(() => newOffer({ product: 'zz_unknown' }))).toMatch(/foreign key/);
     expect(await refusal(() => db.query(`insert into flexibility.offer_devices (offer_id, device_id) values ($1, $2)`, [offer, otherPv])))
       .toBe('offer_device_foreign');
   });
