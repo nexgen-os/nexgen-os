@@ -200,7 +200,7 @@ describe('what an activation delivered', () => {
     // adjusted (2.8 + 3) x 0.25 h = 1.45 kWh of the 3 kW x 0.5 h = 1.5 kWh asked;
     // deviation 2.9 - 3 = -0.1 kW, -0.1 / 3 = -3.333 %; realisation 1.45 / 1.5.
     expect(await results(id)).toEqual({
-      method: 'meter_before_meter_after', provenance: 'flexibility.settle 0.4.0',
+      method: 'meter_before_meter_after', provenance: 'flexibility.settle 0.6.0',
       baseline_kw: 6, delivered_kw: 2.9, requested_kwh: 1.5, adjusted_kwh: 1.45,
       deviation_kw: -0.1, deviation_pct: -3.333333, realisation: 0.966667,
       // No ramp declared: the power asked is reached at once.
@@ -215,7 +215,7 @@ describe('what an activation delivered', () => {
     // up: delivered 2 and 1.8 kW, a mean of 1.9; adjusted 0.95 of 1 kWh asked;
     // deviation -0.1 kW, -5 %.
     expect(await results(id)).toEqual({
-      method: 'meter_before_meter_after', provenance: 'flexibility.settle 0.4.0',
+      method: 'meter_before_meter_after', provenance: 'flexibility.settle 0.6.0',
       baseline_kw: 4, delivered_kw: 1.9, requested_kwh: 1, adjusted_kwh: 0.95,
       deviation_kw: -0.1, deviation_pct: -5, realisation: 0.95,
       ramped_kwh: 1, realisation_at_ramp: 0.95,
@@ -272,7 +272,7 @@ describe('what an activation delivered', () => {
     // Delivered 1.4 and 3 kW: 1.1 kWh adjusted, 1.1 / 1.5 of the energy asked,
     // 1.1 / 1 of what its ramp allowed.
     expect(await results(id)).toEqual({
-      method: 'meter_before_meter_after', provenance: 'flexibility.settle 0.4.0',
+      method: 'meter_before_meter_after', provenance: 'flexibility.settle 0.6.0',
       baseline_kw: 6, delivered_kw: 2.2, requested_kwh: 1.5, adjusted_kwh: 1.1,
       deviation_kw: -0.8, deviation_pct: -26.666667, realisation: 0.733333,
       ramped_kwh: 1, realisation_at_ramp: 1.1,
@@ -280,6 +280,9 @@ describe('what an activation delivered', () => {
     });
     const inputs = await one<{ ramp: number }>(db, `select (inputs->>'ramp_kw_per_min')::float8 ramp from flexibility.settlements where id = $1`, [id]);
     expect(inputs.ramp).toBe(0.15);
+    // Outside an offer, an activation has no price and no remuneration.
+    const paid = await one<{ remuneration: unknown }>(db, `select results->'remuneration' remuneration from flexibility.settlements where id = $1`, [id]);
+    expect(paid.remuneration).toBeNull();
   });
 });
 
@@ -345,6 +348,21 @@ describe('an offer', () => {
     expect(await refusal(() => activate('up', at(0), at(30), offer))).toBe('activation_outside_offer');
     const { id } = await activate('down', at(30), at(60), offer);
     expect((await one<{ offer_id: string }>(db, `select offer_id from flexibility.activations where id = $1`, [id])).offer_id).toBe(offer);
+  });
+
+  it('is paid the energy its activation adjusted, at its price, in the currency of the country of its product', async () => {
+    // The barn system ran at 6 kW from 06:15 and gave up 2 kW from 06:30 to
+    // 07:00, as asked: 2 kW x 0.5 h = 1 kWh adjusted, 0.001 MWh x 120 = 0.12.
+    await store(db, { object_kind: 'device', object_id: pv, quantity_code: 'production_power', step: '15 minutes' },
+      [6, 4, 4].map((value, i) => ({ at: at(15 * (i + 1)), value })));
+    const activation = (await one<{ id: string }>(db, `select id from flexibility.activations where offer_id = $1`, [offer])).id;
+    const settlement = (await one<{ id: string }>(db, `select flexibility.settle($1, $2) id`, [activation, power])).id;
+    const r = await one<{ adjusted: number; remuneration: number; price: number; currency: string }>(db,
+      `select (results->>'adjusted_kwh')::float8 adjusted, (results->>'remuneration')::float8 remuneration,
+              (inputs->>'price_per_mwh')::float8 price, inputs->>'currency' currency
+         from flexibility.settlements where id = $1`, [settlement]);
+    expect({ ...r, adjusted: Number(r.adjusted.toFixed(6)), remuneration: Number(r.remuneration.toFixed(6)) })
+      .toEqual({ adjusted: 1, remuneration: 0.12, price: 120, currency: 'ZZZ' });
   });
 
   it('is read by the organisation of its participant and by nobody else', async () => {

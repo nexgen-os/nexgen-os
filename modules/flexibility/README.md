@@ -21,7 +21,7 @@ which an activation may be asked.
 | `flexibility.offers` | an offer of a participant for a product: its `direction`, its window (`window_start`, `window_end`, UTC, the start of the first interval and the end of the last), its volume (`volume_kw`, kW), its price (`price_per_mwh`, in the currency of the country of the product, read from `countries` and never written on the offer), the party it is offered to as a contact (`contact_id`), its `status` (`draft`, `submitted`, `accepted`, `rejected`, `withdrawn`, `expired`) |
 | `flexibility.offer_devices` | a flexible device an offer pools, a device of the participant that offers |
 | `flexibility.activations` | an activation of one flexible device: its direction (`up`, more injection or less offtake as the grid sees it; `down`, the reverse), `start_at` and `end_at` (UTC), the power asked (`requested_kw`, kW, a change from the operating point), who asked (`requested_by`, a contact of the core) in which market role (`requested_role`), their reference (`external_ref`), the offer it is asked under (`offer_id`, or none), and the id of the command that carries it out (`command_id`) |
-| `flexibility.settlements` | what an activation delivered, one row per activation and baseline method: its `provenance` (the program and its version), its `inputs` (the series read and its sign as the grid sees it, the step, the baseline window) and its `results` (`baseline_kw`, the power delivered and the power reachable at the ramp interval by interval, `delivered_kw`, `requested_kwh`, `adjusted_kwh`, `deviation_kw`, `deviation_pct`, `realisation`, `ramped_kwh`, `realisation_at_ramp`, the worst `quality` read) |
+| `flexibility.settlements` | what an activation delivered, one row per activation and baseline method: its `provenance` (the program and its version), its `inputs` (the series read and its sign as the grid sees it, the step, the baseline window) and its `results` (`baseline_kw`, the power delivered and the power reachable at the ramp interval by interval, `delivered_kw`, `requested_kwh`, `adjusted_kwh`, `deviation_kw`, `deviation_pct`, `realisation`, `ramped_kwh`, `realisation_at_ramp`, `remuneration`, the worst `quality` read) |
 
 A column left empty is not decided: no cap on the power, no ramp, no
 minimum. The table carries the organisation of its device and is read by
@@ -98,6 +98,10 @@ select flexibility.activate('<device>', 'down', '2026-06-01T06:00:00Z', '2026-06
   since the start, `flexibility.ramped_kw()`), their energy (`ramped_kwh`)
   and the realisation against it (`realisation_at_ramp`). The ramp is read
   from the device each time; without one, both realisations are the same.
+  An activation asked under an offer is paid the energy it adjusted, never
+  below zero, at the price per MWh of its offer (`remuneration`, in the
+  currency of the country of its product, both kept in the inputs); outside
+  an offer, or without a price, it has none.
   A new computation of the same method replaces the settlement.
 
 ```sql
@@ -143,9 +147,8 @@ shift; a minimum operating point below which a device cannot run; the ramp back
 to the operating point after an activation, and the notice, which is held
 and not yet applied; the volume of an offer against the power its devices
 can give, which is the person's to say; an activation of several devices at
-once, each device being asked its own; the penalty and the remuneration of
-an activation, which read the price of its offer and the rules of its
-product and come next; no pack publishes a product yet.
+once, each device being asked its own; the penalty of an activation that fell
+short, which reads the rules of its product and comes with them; no pack publishes a product yet.
 
 ## Conventions
 
