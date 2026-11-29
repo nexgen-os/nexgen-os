@@ -98,7 +98,7 @@ describe('the balance of a heat network', () => {
     const rows = (await db.query<{ method: string; provenance: string; inputs: { series: string[] } }>(
       `select method, provenance, inputs from heat.balances where network_id = $1 and period_from = $2`, [network, FROM])).rows;
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ method: 'supply_minus_delivery', provenance: 'heat.balance 0.3.0' });
+    expect(rows[0]).toMatchObject({ method: 'supply_minus_delivery', provenance: 'heat.balance 0.4.0' });
     expect(rows[0]!.inputs.series).toHaveLength(3);
   });
 
