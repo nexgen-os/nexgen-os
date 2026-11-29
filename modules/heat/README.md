@@ -6,8 +6,9 @@ a heat pump, a boiler, a solar thermal collector, a borehole or the heat
 recovered from a data centre or a process gives it; a building or a process
 takes it; a tank holds it. Each is a device of the core, and this module
 says, with the same id, what a heat network or a community needs of it,
-and joins them in the heat networks of a project. Balances and the
-settlement of heat shared, the other objects of 0060, come next.
+joins them in the heat networks of a project, and keeps what a network
+supplied, delivered and lost. The settlement of heat shared, the last
+object of 0060, comes next.
 
 ## What it holds
 
@@ -17,6 +18,7 @@ settlement of heat shared, the other objects of 0060, come next.
 | `heat.carriers` | what heat goes through: `water`, `steam`, `air`; a module or a pack adds its own |
 | `heat.networks` | a heat network of a project: its `carrier`, the temperatures it is designed to supply and return at (`supply_temperature_c`, `return_temperature_c`, °C), the length of its pipes (`length_m`, m) |
 | `heat.network_participants` | a participant of the network's project it joins |
+| `heat.balances` | a figure of the module: what a network supplied, delivered and lost over a period, one row per network, period and method, with its `provenance`, its `inputs` and its `results` |
 
 A column left empty is not decided. The table carries the organisation of
 its device and is read by whoever reads the device, its participant's
@@ -73,10 +75,34 @@ cannot read), `participant_outside_project`, `parent_in_other_organisation`,
 and the constraints of the table by name (`networks_temperatures`,
 `networks_length_non_negative`).
 
+## What a network lost
+
+`heat.balance(network, from, to, method)` computes and keeps the balance
+of a network over `[from, to)`. Its one method, `supply_minus_delivery`, is
+the energy balance of a distribution network as EN 15316-4-5 writes it:
+the heat its sources supplied minus the heat its sinks took is what it
+lost on the way. Each source and sink is read from its measured
+`heat_energy` series, day by day in the time zone of its participant
+(`resample()`).
+
+```sql
+select results->>'supplied_kwh', results->>'delivered_kwh', results->>'lost_kwh', results->>'lost_pct'
+from heat.balances
+where id = heat.balance('<network>', '2026-01-12', '2026-01-15');
+```
+
+Nothing is decided in the dark: a source or a sink without a measured
+series, with more than one, or with a day without a value is named in
+`missing`, and the figures are then unknown (null), never a partial sum. A
+tank is not counted by this method, and `not_modelled` says so. A new
+computation of the same period and method replaces the balance. Refusals:
+`network_not_found`, `method_unknown`, `period_invalid`, and what
+`resample()` refuses (`time_zone_required`).
+
 ## What it does not model
 
-The route of a network and its sections, the heat lost on the way, a
-balance of what was given and taken, the coefficient of performance of a
+The route of a network and its sections, the charge and discharge of a
+tank in a balance, the coefficient of performance of a
 heat pump, the heat shared in a community: they come with their own
 migrations. The heat a building needs is read by the `building` module
 (`building.heating_need()`); finer physics is an engine outside.
