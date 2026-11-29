@@ -8,15 +8,19 @@ producer, an aggregator or a grid operator reads of it: the power a
 generator can give up, interval by interval; and it keeps the activations
 asked of a device, each carried out as a command of the
 [`actions`](../actions) module, which it requires; and it settles each activation, what the
-device delivered against a named baseline. Offers, the last object of
-0058, come next.
+device delivered against a named baseline; and the offers a participant
+makes of its devices for a product its pack publishes, in a window, under
+which an activation may be asked.
 
 ## What it holds
 
 | Table | What a row is |
 |---|---|
 | `flexibility.devices` | a device of any type, same id: the power it can be asked above and below its operating point (`power_up_kw`, `power_down_kw`, kW), its ramp (`ramp_kw_per_min`), its minimum step (`min_step_kw`), the shortest and longest activation it takes (`min_duration`, `max_duration`) and the notice it needs (`notice`) |
-| `flexibility.activations` | an activation of one flexible device: its direction (`up`, more injection or less offtake as the grid sees it; `down`, the reverse), `start_at` and `end_at` (UTC), the power asked (`requested_kw`, kW, a change from the operating point), who asked (`requested_by`, a contact of the core) in which market role (`requested_role`), their reference (`external_ref`), and the id of the command that carries it out (`command_id`) |
+| `flexibility.products` | a product a market buys of a flexible device, as the pack of its country publishes it (a vocabulary, no product in code): its `code`, its `country`, its `direction` when it buys only one, the smallest volume an offer may carry (`min_volume_kw`, kW), its `source_code` and `reference` |
+| `flexibility.offers` | an offer of a participant for a product: its `direction`, its window (`window_start`, `window_end`, UTC, the start of the first interval and the end of the last), its volume (`volume_kw`, kW), its price (`price_per_mwh`, in the currency of the country of the product, read from `countries` and never written on the offer), the party it is offered to as a contact (`contact_id`), its `status` (`draft`, `submitted`, `accepted`, `rejected`, `withdrawn`, `expired`) |
+| `flexibility.offer_devices` | a flexible device an offer pools, a device of the participant that offers |
+| `flexibility.activations` | an activation of one flexible device: its direction (`up`, more injection or less offtake as the grid sees it; `down`, the reverse), `start_at` and `end_at` (UTC), the power asked (`requested_kw`, kW, a change from the operating point), who asked (`requested_by`, a contact of the core) in which market role (`requested_role`), their reference (`external_ref`), the offer it is asked under (`offer_id`, or none), and the id of the command that carries it out (`command_id`) |
 | `flexibility.settlements` | what an activation delivered, one row per activation and baseline method: its `provenance` (the program and its version), its `inputs` (the series read and its sign as the grid sees it, the step, the baseline window) and its `results` (`baseline_kw`, the power delivered and the power reachable at the ramp interval by interval, `delivered_kw`, `requested_kwh`, `adjusted_kwh`, `deviation_kw`, `deviation_pct`, `realisation`, `ramped_kwh`, `realisation_at_ramp`, the worst `quality` read) |
 
 A column left empty is not decided: no cap on the power, no ramp, no
@@ -43,10 +47,24 @@ select bucket, operating_kw, available_kw
 from flexibility.power_down_available('<production series>', '2026-06-01T06:00:00Z', '2026-06-01T08:00:00Z', '1 hour');
 ```
 
+- An offer is a row of `flexibility.offers` and its devices rows of
+  `flexibility.offer_devices`, checked as they are written: a product of
+  the country of the participant, a direction the product buys, at least
+  its minimum volume, devices of the participant that offers.
+
+```sql
+insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh)
+values ('<participant>', '<product of its pack>', 'down', '2026-06-01T06:00:00Z', '2026-06-01T08:00:00Z', 3, 120)
+returning id;
+insert into flexibility.offer_devices (offer_id, device_id) values ('<offer>', '<device>');
+```
+
 - `flexibility.activate(device, direction, start, end, kW, requested_by,
-  requested_role, external_ref, source)`: an activation, checked against
+  requested_role, external_ref, source, offer)`: an activation, checked against
   what the device declares — the power in its direction, its minimum step,
-  its shortest and longest activation — kept in `flexibility.activations`
+  its shortest and longest activation — and, when it names an offer,
+  against it: accepted, one of its devices, its direction, inside its
+  window; kept in `flexibility.activations`
   and carried out as a command (`actions.command()`) on the setpoint series
   of power of the device, at its start, with the source ref
   `flexibility.activations:<id>`. The command is proposed: the person, or
@@ -106,8 +124,10 @@ forecast production of a device), `step_unsupported`, and what
 `resample()` refuses (`time_zone_required`). Refusals of `activate()`:
 `device_not_flexible`, `module_required`, `direction_invalid`,
 `activation_period_invalid`, `activation_duration_invalid`,
-`activation_power_invalid`, `activation_step_invalid`, and what
-`actions.command()` refuses. Refusals of `settle()`: `activation_not_found`,
+`activation_power_invalid`, `activation_step_invalid`, `offer_not_accepted`,
+`activation_outside_offer`, and what `actions.command()` refuses. Refusals
+of an offer: `offer_product_country`, `offer_direction_invalid`,
+`offer_volume_invalid`, `offer_device_foreign`. Refusals of `settle()`: `activation_not_found`,
 `baseline_method_unknown`, `series_not_found`, `delivery_series_required`
 (a series that is not a measured power or energy of the device or of a meter
 of its participant), `step_unsupported` (a step of a day or more, or one
@@ -121,9 +141,11 @@ The power upwards of a generator (its headroom below its rated power, which
 a PV system curtailed only has when it already is); the power a load can
 shift; a minimum operating point below which a device cannot run; the ramp back
 to the operating point after an activation, and the notice, which is held
-and not yet applied; an activation of several devices, which comes with the
-offers that pool them; the penalty and the remuneration of an activation,
-which read the rules of a product in a pack and come with them.
+and not yet applied; the volume of an offer against the power its devices
+can give, which is the person's to say; an activation of several devices at
+once, each device being asked its own; the penalty and the remuneration of
+an activation, which read the price of its offer and the rules of its
+product and come next; no pack publishes a product yet.
 
 ## Conventions
 

@@ -284,3 +284,72 @@ describe('what an activation delivered', () => {
 });
 
 const gen = () => '00000000-0000-4000-8000-0000000000ff';
+
+describe('an offer', () => {
+  // The barn roof offers its PV system for a product of Testland that buys
+  // power downwards only, 2 kW at least, from 06:00 to 08:00.
+  let site: string;
+  let other: string;
+  let otherPv: string;
+  let offer: string;
+
+  const newOffer = (fields: Record<string, unknown> = {}) =>
+    one<{ id: string }>(db,
+      `insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh)
+       values ($1, $2, $3, $4, $5, $6, 120) returning id`,
+      [fields.participant ?? site, fields.product ?? 'zz_reserve_down', fields.direction ?? 'down', at(0), at(120), fields.volume ?? 3]);
+  const activate = (direction: string, from: string, to: string, offerId: string | null, device = pv) =>
+    one<{ id: string }>(db, `select flexibility.activate($1, $2, $3, $4, 2, null, 'aggregator', 'OFFER-1', 'person', $5) id`,
+      [device, direction, from, to, offerId]);
+
+  beforeAll(async () => {
+    site = (await one<{ id: string }>(db, `select participant_of('device', $1) id`, [pv])).id;
+    const org = (await one<{ id: string }>(db, `select organisation_id id from participants where id = $1`, [site])).id;
+    await db.query(`insert into sources (code, name) values ('zz_tso', 'The grid operator of Testland') on conflict do nothing`);
+    await db.query(`insert into countries (code, name, currency, time_zones, region_level, pack_version, published_by)
+                    values ('YY', 'Otherland', 'ZZZ', '{UTC}', 'region', '0.1.0', 'pack:yy')`);
+    await db.query(`insert into flexibility.products (code, country, name, direction, min_volume_kw, source_code, reference, published_by) values
+                    ('zz_reserve_down', 'ZZ', 'Downward reserve', 'down', 2, 'zz_tso', 'Rules of the reserve, article 4', 'pack:zz'),
+                    ('yy_reserve', 'YY', 'Reserve of Otherland', null, null, 'zz_tso', 'Rules of Otherland', 'pack:yy')`);
+    other = await participant(db, { organisation_id: org, name: 'Mill roof', country: 'ZZ', time_zone: 'UTC' });
+    otherPv = (await one<{ id: string }>(db, `select install_device($1, 'solar', 'Mill PV', null, 10, '2025-01-01') id`, [other])).id;
+    await db.query(`insert into flexibility.devices (id, power_down_kw) values ($1, 6)`, [otherPv]);
+  });
+
+  it('pools devices of the participant that offers, for a product of its country, and carries its organisation', async () => {
+    offer = (await newOffer()).id;
+    await db.query(`insert into flexibility.offer_devices (offer_id, device_id) values ($1, $2)`, [offer, pv]);
+    const o = await one<{ status: string; same_org: boolean; currency: string }>(db,
+      `select o.status, o.organisation_id = p.organisation_id same_org, c.currency
+         from flexibility.offers o join participants p on p.id = o.participant_id
+         join flexibility.products f on f.code = o.product_code join countries c on c.code = f.country
+        where o.id = $1`, [offer]);
+    expect(o).toEqual({ status: 'draft', same_org: true, currency: 'ZZZ' });
+  });
+
+  it('is refused by name when its product, its volume or its devices do not fit', async () => {
+    expect(await refusal(() => newOffer({ product: 'yy_reserve' }))).toBe('offer_product_country');
+    expect(await refusal(() => newOffer({ direction: 'up' }))).toBe('offer_direction_invalid');
+    expect(await refusal(() => newOffer({ volume: 1.5 }))).toBe('offer_volume_invalid');
+    expect(await refusal(() => db.query(`insert into flexibility.offer_devices (offer_id, device_id) values ($1, $2)`, [offer, otherPv])))
+      .toBe('offer_device_foreign');
+  });
+
+  it('carries an activation only once accepted, on one of its devices, in its direction and inside its window', async () => {
+    expect(await refusal(() => activate('down', at(0), at(30), offer))).toBe('offer_not_accepted');
+    await db.query(`update flexibility.offers set status = 'accepted' where id = $1`, [offer]);
+    expect(await refusal(() => activate('down', at(105), at(135), offer))).toBe('activation_outside_offer');
+    expect(await refusal(() => activate('down', at(0), at(30), offer, otherPv))).toBe('activation_outside_offer');
+    await db.query(`update flexibility.devices set power_up_kw = 4 where id = $1`, [pv]);
+    expect(await refusal(() => activate('up', at(0), at(30), offer))).toBe('activation_outside_offer');
+    const { id } = await activate('down', at(30), at(60), offer);
+    expect((await one<{ offer_id: string }>(db, `select offer_id from flexibility.activations where id = $1`, [id])).offer_id).toBe(offer);
+  });
+
+  it('is read by the organisation of its participant and by nobody else', async () => {
+    expect((await asUser(db, USER_A, () => db.query('select id from flexibility.offers'))).rows).toHaveLength(1);
+    expect((await asUser(db, USER_B, () => db.query('select id from flexibility.offers'))).rows).toHaveLength(0);
+    expect((await asUser(db, USER_B, () => db.query('select offer_id from flexibility.offer_devices'))).rows).toHaveLength(0);
+    expect((await asUser(db, USER_B, () => db.query('select code from flexibility.products'))).rows).toHaveLength(2);
+  });
+});
