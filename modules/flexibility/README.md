@@ -111,6 +111,24 @@ select results->>'adjusted_kwh', results->>'deviation_pct', results->>'realisati
 from flexibility.settlements where activation_id = '<activation>';
 ```
 
+- `flexibility.monthly(device, from, to, method)`: what the activations of
+  a device gave, month by month, read each time from the activations, their
+  settlements of one method (`meter_before_meter_after` by default) and the
+  device — nothing is stored. Per month, direction and currency: the
+  activations asked (`activations`) and settled (`settled`), the energy
+  asked and adjusted of the settled ones (`requested_kwh`, `adjusted_kwh`),
+  the realisation rate against the power asked and against the ramp
+  (`realisation`, `realisation_at_ramp`), the remuneration, in the currency
+  of the country of the product of the offer, the power the device can be
+  asked in that direction (`capacity_kw`) and the remuneration per MW of it
+  (`remuneration_per_mw`). A month is cut in the time zone of the
+  participant of the device; an activation counts in the month it starts.
+
+```sql
+select month, activations, settled, adjusted_kwh, realisation, remuneration, currency, remuneration_per_mw
+from flexibility.monthly('<device>', '2026-01-01T00:00:00Z', '2027-01-01T00:00:00Z');
+```
+
 An aggregator, a grid operator or an energy manager whose platform asks
 activations is a connector of the core: `collectActivations()` of
 `@nexgen-os/core` keeps what it asked, each activation through
@@ -137,7 +155,10 @@ of an offer: `offer_product_country`, `offer_direction_invalid`,
 of its participant), `step_unsupported` (a step of a day or more, or one
 that does not divide the activation), `baseline_values_required`,
 `delivery_values_required` (an interval of the activation without a value),
-and what `resample()` refuses.
+and what `resample()` refuses. Refusals of `monthly()`: `device_not_flexible`
+(also for a device the person cannot read), `period_invalid`,
+`baseline_method_unknown`, `time_zone_required` (a participant without a
+time zone).
 
 ## What it does not model
 

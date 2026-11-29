@@ -372,3 +372,71 @@ describe('an offer', () => {
     expect((await asUser(db, USER_B, () => db.query('select code from flexibility.products'))).rows).toHaveLength(2);
   });
 });
+
+describe('the activations of a device, month by month', () => {
+  // A PV system of a participant in Brussels, two hours ahead of UTC in
+  // summer, that can give up 4 kW, offered at 100 per MWh. Its production,
+  // kW every 15 minutes from 20:45 UTC on 31 May.
+  const T0 = Date.parse('2026-05-31T20:45:00Z');
+  const utc = (minutes: number) => new Date(T0 + minutes * 60_000).toISOString();
+  let device: string;
+  let site: string;
+
+  const monthly = async (method?: string) =>
+    (await db.query<Record<string, unknown>>(
+      `select month::text, direction, currency, activations, settled, requested_kwh, adjusted_kwh, realisation,
+              remuneration, capacity_kw, remuneration_per_mw
+         from flexibility.monthly($1, '2026-05-01T00:00:00Z', '2026-07-01T00:00:00Z'${method ? ', $2' : ''})`,
+      method ? [device, method] : [device])).rows
+      .map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'number' ? Number(v.toFixed(6)) : v])));
+
+  beforeAll(async () => {
+    const org = (await one<{ id: string }>(db, `select organisation_id id from devices where id = $1`, [pv])).id;
+    site = await participant(db, { organisation_id: org, name: 'Brussels roof', country: 'ZZ', time_zone: 'Europe/Brussels' });
+    device = (await one<{ id: string }>(db, `select install_device($1, 'solar', 'Brussels PV', null, 10, '2025-01-01') id`, [site])).id;
+    await db.query(`insert into flexibility.devices (id, power_down_kw) values ($1, 4)`, [device]);
+    const { seriesId } = await store(db, { object_kind: 'device', object_id: device, quantity_code: 'production_power', step: '15 minutes' },
+      [6, 4, 4, 6, 6, 6, 6, 5, 5].map((value, i) => ({ at: utc(15 * i), value })));
+    const offer = (await one<{ id: string }>(db,
+      `insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh)
+       values ($1, 'zz_reserve_down', 'down', '2026-05-31T20:00:00Z', '2026-06-01T02:00:00Z', 4, 100) returning id`, [site])).id;
+    await db.query(`insert into flexibility.offer_devices (offer_id, device_id) values ($1, $2)`, [offer, device]);
+    await db.query(`update flexibility.offers set status = 'accepted' where id = $1`, [offer]);
+    const activate = async (from: string, to: string, ref: string) =>
+      (await one<{ id: string }>(db, `select flexibility.activate($1, 'down', $2, $3, 2, null, 'aggregator', $4, 'person', $5) id`,
+        [device, from, to, ref, offer])).id;
+    // 21:00 UTC is 23:00 on 31 May in Brussels: it gave up the 2 kW asked.
+    await db.query(`select flexibility.settle($1, $2)`, [await activate(utc(15), utc(45), 'MAY-1'), seriesId]);
+    // 22:30 UTC is 00:30 on 1 June in Brussels: it gave up 1 kW of the 2 asked.
+    await db.query(`select flexibility.settle($1, $2)`, [await activate(utc(105), utc(135), 'JUN-1'), seriesId]);
+    // Asked in June and not settled yet.
+    await activate('2026-06-01T01:00:00Z', '2026-06-01T01:30:00Z', 'JUN-2');
+  });
+
+  it('counts each activation in the month it starts where its participant is, with what it adjusted and earned', async () => {
+    // May: 2 kW x 0.5 h = 1 kWh of 1 asked, 0.001 MWh x 100 = 0.1, per MW of the 4 kW it can give up: 0.1 / 0.004 = 25.
+    // June: 1 kW x 0.5 h = 0.5 kWh of 1 asked, 0.05, 12.5 per MW; one of its two activations is settled.
+    expect(await monthly()).toEqual([
+      { month: '2026-05-01', direction: 'down', currency: 'ZZZ', activations: 1, settled: 1, requested_kwh: 1, adjusted_kwh: 1,
+        realisation: 1, remuneration: 0.1, capacity_kw: 4, remuneration_per_mw: 25 },
+      { month: '2026-06-01', direction: 'down', currency: 'ZZZ', activations: 2, settled: 1, requested_kwh: 1, adjusted_kwh: 0.5,
+        realisation: 0.5, remuneration: 0.05, capacity_kw: 4, remuneration_per_mw: 12.5 },
+    ]);
+  });
+
+  it('is read by the organisation of the device and by nobody else', async () => {
+    expect((await asUser(db, USER_A, () => monthly())).map((r) => r.activations)).toEqual([1, 2]);
+    expect(await refusal(() => asUser(db, USER_B, () => monthly()))).toBe('device_not_flexible');
+  });
+
+  it('is refused by name', async () => {
+    expect(await refusal(() => monthly('day_matching'))).toBe('baseline_method_unknown');
+    expect(await refusal(() => db.query(`select * from flexibility.monthly($1, '2026-07-01T00:00:00Z', '2026-05-01T00:00:00Z')`, [device])))
+      .toBe('period_invalid');
+    expect(await refusal(() => db.query(`select * from flexibility.monthly(gen_random_uuid(), '2026-05-01T00:00:00Z', '2026-07-01T00:00:00Z')`)))
+      .toBe('device_not_flexible');
+    await db.query(`update participants set time_zone = null where id = $1`, [site]);
+    expect(await refusal(() => monthly())).toBe('time_zone_required');
+    await db.query(`update participants set time_zone = 'Europe/Brussels' where id = $1`, [site]);
+  });
+});

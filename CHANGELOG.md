@@ -8,6 +8,10 @@ release may break, and says how. How a release is cut:
 
 ## [Unreleased]
 
+### Added
+
+- `flexibility.monthly(device, from, to, method)`, module `flexibility` 0.7.0 (decision 0058): what the activations of a device gave, month by month — the activations asked and settled, the energy asked and adjusted, the realisation rate, against the power asked and against the ramp the device declares, the remuneration in the currency of the country of the product of its offer, and the remuneration per MW of the power the device can be asked in that direction. A read of the activations, their settlements and the device: nothing new is stored. A month is cut in the time zone of the participant of the device, and an activation counts in the month it starts. Refused by name: `device_not_flexible`, `period_invalid`, `baseline_method_unknown`, `time_zone_required`. Worked by hand on a system in Brussels whose activation at 00:30 local time on 1 June counts in June. `modules/flexibility/supabase/migrations/0007_monthly.sql`.
+
 ### Changed
 
 - `@nexgen-os/core` is MIT, with its own `LICENSE` in `packages/core`: an application, open or closed, reads and writes a Nexgen OS database with the same functions as the command line and the MCP server without taking the AGPL. The core schema, the modules, the packs, the installer and the MCP server stay AGPL-3.0; versions of `@nexgen-os/core` published up to 0.5.1 keep the licence they were published under. `scripts/check-licences.mjs` judges the core as an MIT package and refuses it the day it reaches an AGPL one (`licence_crossed`). No code changes. Decision [0066](docs/decisions/0066-the-core-package-is-mit.md).
