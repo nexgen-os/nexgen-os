@@ -14,8 +14,14 @@ let org: string;
 let home: string;
 
 type Recognised = { device_id: string; series_id: string; action_id: string; created: boolean };
-const recognise = (type: string, confidence: number) =>
-  one<Recognised>(db, `select * from consumption.recognise_device($1, $2, 'disaggregation_model', $3)`, [home, type, confidence]);
+// Each reading of the source is dated, an hour after the one before: two
+// readings left to now() may fall on the same instant of a coarse clock.
+let reading = Date.parse('2026-01-01T00:00:00Z');
+const recognise = (type: string, confidence: number) => {
+  reading += 3_600_000;
+  return one<Recognised>(db, `select * from consumption.recognise_device($1, $2, 'disaggregation_model', $3, p_at => $4)`,
+    [home, type, confidence, new Date(reading).toISOString()]);
+};
 
 beforeAll(async () => {
   db = await freshDatabase(['actions', 'consumption']);
