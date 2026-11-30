@@ -121,6 +121,32 @@ select heat.seasonal_performance('<heat pump>', '2026-01-12', '2026-01-15');
 Both reads sum a measured series the same way, through
 `heat.measured_total(device, quantity, from, to)`.
 
+## What a data centre gave back as heat
+
+`heat.energy_reuse_factor(participant, from, to)` reads the energy reuse
+factor of a participant over `[from, to)`, as EN 50600-4-6 (ISO/IEC
+30134-6) defines it for a data centre: ERF = E_reuse / E_DC, between 0 and
+1. E_reuse is the heat its waste heat recovery devices handed over (device
+type `waste_heat`, role `source`, their measured `heat_energy` series);
+E_DC is what it consumed (its measured `consumption_energy`, read along the
+one path of `participant_series()`: its own series, else its meters', a
+sub-metered device never being the whole). Both are summed day by day in
+the time zone of the participant, and the result names every series it
+read (`heat`, `consumption`). A participant without a waste heat device, a
+series missing, or a day without a value leaves `erf` unknown and is named
+in `missing`. It is a read, stored nowhere. Refusals:
+`participant_not_found` (also for a participant the person cannot read),
+`period_invalid`.
+
+```sql
+select heat.energy_reuse_factor('<data centre>', '2026-01-12', '2026-01-15');
+-- {"erf": 0.10, "reused_kwh": 15000, "consumed_kwh": 150000, "missing": [], ...}
+```
+
+Every total is the sum of one series over local days,
+`heat.series_total(series, participant, from, to)`, which
+`heat.measured_total()` reads too.
+
 ## What it does not model
 
 The route of a network and its sections, the charge and discharge of a
