@@ -154,11 +154,33 @@ Every total is the sum of one series over local days,
 `heat.series_total(series, participant, from, to)`, which
 `heat.measured_total()` reads too.
 
+## What a heat pump gives for its temperatures
+
+`heat.carnot_cop(sink, source, efficiency)` is the coefficient of
+performance of a heat pump lifting heat from a source at `source` °C to a
+sink at `sink` °C, by the Carnot method: COP = efficiency × T_sink /
+(T_sink − T_source), temperatures in kelvin. The Carnot coefficient is the
+bound no machine passes; the second-law efficiency, between 0 and 1, says
+how far from it a machine works, and is the caller's — a datasheet, a
+measured seasonal performance, a study — never assumed. The temperatures a
+device is designed for are already written: the sink of a heat pump is its
+`supply_temperature_c`, the source that of the device it draws from.
+
+```sql
+select heat.carnot_cop(pump.supply_temperature_c, recovery.supply_temperature_c, 0.5)
+from heat.devices pump, heat.devices recovery
+where pump.id = '<heat pump>' and recovery.id = '<waste heat recovery>';
+-- 4.29: from 30 °C to 70 °C, 343.15 / 40 × 0.5
+```
+
+It is a read, stored nowhere. Refusals: `efficiency_invalid` (outside
+(0, 1]), `temperatures_invalid` (a sink not warmer than its source, a
+source at or below absolute zero).
+
 ## What it does not model
 
-The route of a network and its sections, the coefficient of performance of a heat pump as a
-function of its temperatures, the heat shared in a community: they come with their own
-migrations. The heat a building needs is read by the `building` module
+The route of a network and its sections and the heat shared in a
+community come with their own migrations. The heat a building needs is read by the `building` module
 (`building.heating_need()`); finer physics is an engine outside.
 
 ## Conventions
