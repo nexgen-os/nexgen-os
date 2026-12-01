@@ -228,6 +228,10 @@ await settleHeat(db, {
 //   participants: { <school>: { given_kwh: 0, taken_kwh: 110, shared_given_kwh: 0, shared_taken_kwh: 104.444444 }, … } }
 ```
 
+An agent settles it as the person through the MCP server
+(`heat_networks`, `heat_settle`, `heat_settlements`,
+[`packages/mcp`](../../packages/mcp/README.md)).
+
 A participant with no source gives nothing, one with no sink takes
 nothing; a source or a sink without one measured series, or a step where
 one has no value, is refused by name, never filled. Refusals before an
