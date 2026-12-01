@@ -6,9 +6,9 @@ a heat pump, a boiler, a solar thermal collector, a borehole or the heat
 recovered from a data centre or a process gives it; a building or a process
 takes it; a tank holds it. Each is a device of the core, and this module
 says, with the same id, what a heat network or a community needs of it,
-joins them in the heat networks of a project, and keeps what a network
-supplied, delivered, stored and lost. The settlement of heat shared, the last
-object of 0060, comes next.
+joins them in the heat networks of a project, keeps what a network
+supplied, delivered, stored and lost, and settles the heat shared on it by
+the key of its project.
 
 ## What it holds
 
@@ -19,6 +19,7 @@ object of 0060, comes next.
 | `heat.networks` | a heat network of a project: its `carrier`, the temperatures it is designed to supply and return at (`supply_temperature_c`, `return_temperature_c`, °C), the length of its pipes (`length_m`, m) |
 | `heat.network_participants` | a participant of the network's project it joins |
 | `heat.balances` | a figure of the module: what a network supplied, delivered, stored and lost over a period, one row per network, period and method, with its `provenance`, its `inputs` and its `results` |
+| `heat.settlements` | a figure of the module: the heat shared on a network over a period, what each participant gave, took and shared, by the key of its project, with its `provenance` (the engine), its `inputs` and its `results` |
 
 A column left empty is not decided. The table carries the organisation of
 its device and is read by whoever reads the device, its participant's
@@ -187,3 +188,53 @@ community come with their own migrations. The heat a building needs is read by t
 
 Powers in kW thermal, energies in kWh thermal, temperatures in °C, a value
 dated at the start of its interval, in UTC.
+
+## Heat shared on a network
+
+Heat shared is settled as electricity shared is
+([0060](../../docs/decisions/0060-heat-is-a-flow-between-devices-a-network-is-a-place.md)):
+the key a project applies is its engine
+([0056](../../docs/decisions/0056-the-key-a-community-applies-is-its-engine.md)),
+and the module reads, checks and keeps.
+
+- the **key** is the project's attribute `heat_allocation_key`,
+  `{"method": "proportional", "parameters": {}}`, with its period and its
+  source, beside the `allocation_key` its electricity is shared by;
+- `settleHeat()` (`src/sharing.ts`) reads the participants the network
+  joins over the period, what each one gave (the measured `heat_energy` of
+  its sources) and took (that of its sinks) on one grid of steps by the
+  core's `aggregate()`, and hands them with the key, their attributes and
+  the caller's `rules` to an engine of the `energy_sharing` kind, the heat
+  given as the injection of the contract and the heat taken as its offtake;
+- the answer is checked against physics before anything is kept, by the
+  same function as electricity's (`assertPhysical()` of the core): at every
+  step a participant takes from the sharing at most the heat it took and
+  gives at most the heat it gave, and the network shares no more than was
+  given nor more than was taken (`settlement_exceeds_physics`);
+- the settlement is a row of `heat.settlements`: per participant
+  `given_kwh`, `taken_kwh`, `shared_given_kwh`, `shared_taken_kwh` over the
+  period, the engine's totals, its provenance (the engine and its version)
+  and its inputs (the key, the rules, the series read, a tank named as not
+  modelled). A computation that names a settlement (`replaces`) replaces it.
+
+```ts
+import { settleHeat } from './src/sharing.js';
+
+await settleHeat(db, {
+  networkId, from: '2026-01-12T00:00:00Z', to: '2026-01-14T00:00:00Z', step: '1 day',
+  engine: { name: 'sharing_example' }, // started from NEXGEN_ENGINE_SHARING_EXAMPLE
+});
+// { settlementId, engine: 'sharing_example 0.3.0', sharedKwh: 180,
+//   participants: { <school>: { given_kwh: 0, taken_kwh: 110, shared_given_kwh: 0, shared_taken_kwh: 104.444444 }, … } }
+```
+
+A participant with no source gives nothing, one with no sink takes
+nothing; a source or a sink without one measured series, or a step where
+one has no value, is refused by name, never filled. Refusals before an
+engine starts: `network_not_found` (also for a network the person cannot
+read), `period_empty`, `period_misaligned`, `key_required`,
+`key_changes_in_period`, `key_outside_period`, `key_invalid`,
+`engine_kind_unsupported`, `participants_missing`, `series_incomplete`;
+after it, `settlement_exceeds_physics`; then the engine's own, passed on as
+they come. The value of the heat shared, in the currency of the place when
+a price is handed, comes next.
