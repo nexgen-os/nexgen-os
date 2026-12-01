@@ -208,6 +208,23 @@ export async function heatRecovered(db: Db, participantId: string, from: string,
   return (await first<{ figure: unknown }>(db, 'select heat.recovered_heat($1, $2, $3) figure', [participantId, from, to])).figure;
 }
 
+/** What a levelised cost of heat reads: yearly costs and heat, the caller's, in the currency of the place. */
+export interface LevelisedCostOfHeat {
+  investment: number;
+  fixed_cost: number;
+  energy_cost: number;
+  delivered_kwh: number;
+  discount_rate: number;
+  lifetime_years: number;
+}
+
+/** The cost of a MWh of heat delivered, by the annuity method (`heat.levelised_cost()`); stored nowhere. */
+export async function heatLevelisedCost(db: Db, c: LevelisedCostOfHeat): Promise<unknown> {
+  await requireModule(db, 'heat');
+  return (await first<{ figure: unknown }>(db, 'select heat.levelised_cost($1, $2, $3, $4, $5, $6) figure',
+    [c.investment, c.fixed_cost, c.energy_cost, c.delivered_kwh, c.discount_rate, c.lifetime_years])).figure;
+}
+
 /** The charging sessions of a charger, or of every charger of a participant (`charging.sessions`), latest first. */
 export async function chargingSessionsOf(db: Db, filters: { device_id?: string; participant_id?: string; from?: string; to?: string }, limit = 50) {
   await requireModule(db, 'charging');

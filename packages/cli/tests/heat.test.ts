@@ -98,6 +98,16 @@ describe('the heat commands', () => {
     expect(other.err).toContain('participant_not_found');
   });
 
+  it('read the cost of a MWh of heat delivered, and name a refusal', async () => {
+    // Worked by hand: 30 000 000 over 40 years at 4 % (CRF 0.050523), 300 000 of upkeep, 2 400 000 of heat bought, 60 000 MWh: 70.26 per MWh.
+    expect(await json(['heat', 'cost', '--investment', '30000000', '--fixed-cost', '300000', '--energy-cost', '2400000',
+      '--delivered-kwh', '60000000', '--discount-rate', '0.04', '--lifetime', '40'])).toMatchObject({ cost_per_mwh: 70.26 });
+    const refused = await run(['heat', 'cost', '--investment', '1000', '--fixed-cost', '0', '--energy-cost', '0',
+      '--delivered-kwh', '0', '--discount-rate', '0.04', '--lifetime', '20']);
+    expect(refused.code).not.toBe(0);
+    expect(refused.err).toContain('delivered_invalid');
+  });
+
   it('act as the person: another company does not see the network', async () => {
     const r = await run(['heat', 'balance', '--network', network, '--from', FROM, '--to', TO], { NEXGEN_ACT_AS_USER_ID: USER_B });
     expect(r.code).not.toBe(0);

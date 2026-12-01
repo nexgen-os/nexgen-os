@@ -212,6 +212,20 @@ export const MODULE_TOOLS: Tool[] = [
     writes: false,
     run: ({ db }, a) => core.heatRecovered(db, a.participant_id, a.from, a.to),
   }),
+  tool({
+    name: 'heat_levelised_cost',
+    title: 'Cost of a MWh of heat delivered',
+    module: 'heat',
+    description: 'The levelised cost of heat delivered (heat.levelised_cost(), annuity method of VDI 2067): the investment times the capital recovery factor, plus the yearly fixed and energy costs, over the heat delivered in a year, per MWh, with the share of each. Every amount is one the person or a study gives, in the currency of the place: ask for it, never assume one. Stored nowhere.',
+    input: z.object({
+      investment: z.number().min(0), fixed_cost: z.number().min(0).describe('Paid each year to run it'),
+      energy_cost: z.number().min(0).describe('Paid each year for the energy it buys: the heat bought, the electricity a heat pump draws'),
+      delivered_kwh: z.number().positive().describe('The heat delivered in a year, kWh thermal'),
+      discount_rate: z.number().min(0).lt(1).describe('Yearly, 0.04 for 4 %'), lifetime_years: z.number().int().positive(),
+    }),
+    writes: false,
+    run: ({ db }, a) => core.heatLevelisedCost(db, a),
+  }),
   // --------------------------------------------------------------- charging
   tool({
     name: 'charging_sessions',

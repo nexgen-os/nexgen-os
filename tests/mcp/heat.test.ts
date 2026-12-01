@@ -124,6 +124,12 @@ describe('the heat tools', () => {
         devices: [{ device_id: recovery, full_load_hours: 18 }], missing: [] });
   });
 
+  it('read the cost of a MWh of heat delivered from the amounts given', async () => {
+    // Worked by hand: 1 000 000 over 25 years at 0 %, 40 000 a year, with 50 000 of upkeep, 90 000 over 1 000 MWh, 90 per MWh.
+    expect(await call('heat_levelised_cost', { investment: 1_000_000, fixed_cost: 50_000, energy_cost: 0, delivered_kwh: 1_000_000, discount_rate: 0, lifetime_years: 25 }))
+      .toMatchObject({ cost_per_mwh: 90, capital_recovery_factor: 0.04 });
+  });
+
   it.skipIf(!installed)(`settle the heat shared on a network, and read the settlement back${skipped}`, async () => {
     const settled = await call('heat_settle', { networkId: network, from: '2026-01-12T00:00:00Z', to: '2026-01-14T00:00:00Z', step: '1 day', engine: { name: 'sharing_example' } });
     // Worked by hand: 12 January, 100 given, 60 taken, 60 shared; 13 January,

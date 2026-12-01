@@ -239,7 +239,8 @@ select heat.levelised_cost(30000000, 300000, 2400000, 60000000, 0.04, 40);
 
 Refusals: `cost_invalid` (a negative amount), `delivered_invalid` (no heat
 delivered), `discount_rate_invalid` (outside [0, 1)), `lifetime_invalid`
-(under one year).
+(under one year). An agent reads it through the MCP server
+(`heat_levelised_cost`), a person with `nexgen-os heat cost`.
 
 ## What it does not model
 

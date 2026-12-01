@@ -25,6 +25,7 @@ import {
   geocoderNames,
   heatBalancesOf,
   heatEnergyReuseFactor,
+  heatLevelisedCost,
   heatRecovered,
   heatSeasonalPerformance,
   importHomeAssistantSeries,
@@ -65,7 +66,7 @@ export const GESTURE_COMMANDS: Record<string, string[]> = {
   size: [],
   kpis: ['', 'compute'],
   solar: ['estimate'],
-  heat: ['balance', 'balances', 'performance', 'reuse', 'recovered'],
+  heat: ['balance', 'balances', 'performance', 'reuse', 'recovered', 'cost'],
 };
 
 export const GESTURE_USAGE = `
@@ -98,6 +99,8 @@ Gestures, as a person (NEXGEN_API_KEY, NEXGEN_ACCESS_TOKEN or NEXGEN_ACT_AS_USER
   nexgen-os heat performance --device <id> --from <iso> --to <iso>                  the seasonal performance factor of a heat device, measured
   nexgen-os heat reuse --participant <id> --from <iso> --to <iso>                   the energy reuse factor of a participant, measured
   nexgen-os heat recovered --participant <id> --from <iso> --to <iso>               the heat a participant recovered against what it could, measured
+  nexgen-os heat cost --investment <a> --fixed-cost <a/yr> --energy-cost <a/yr> --delivered-kwh <kWh/yr>
+                      --discount-rate <0.04> --lifetime <years>                     the cost of a MWh of heat delivered, by the annuity method
 `;
 
 /** The flags these commands take, beside those of the installer. */
@@ -107,7 +110,7 @@ export const GESTURE_FLAGS: Record<string, 'value' | 'switch'> = {
   type: 'value', product: 'value', power: 'value', 'object-kind': 'value', object: 'value', quantity: 'value', source: 'value',
   format: 'value', file: 'value', worksheet: 'value', entity: 'value', module: 'value', request: 'value', indicator: 'value', from: 'value', to: 'value',
   write: 'switch', expires: 'value', lon: 'value', lat: 'value', kwp: 'value', azimuth: 'value', tilt: 'value', year: 'value', loss: 'value', user: 'value', role: 'value', status: 'value', on: 'value',
-  network: 'value', device: 'value',
+  network: 'value', device: 'value', investment: 'value', 'fixed-cost': 'value', 'energy-cost': 'value', 'delivered-kwh': 'value', 'discount-rate': 'value', lifetime: 'value',
 };
 
 function need(flags: Flags, name: string): string {
@@ -255,6 +258,11 @@ async function gesture(db: Db, command: string, sub: string | undefined, operand
       return heatEnergyReuseFactor(db, need(f, 'participant'), need(f, 'from'), need(f, 'to'));
     case 'heat recovered':
       return heatRecovered(db, need(f, 'participant'), need(f, 'from'), need(f, 'to'));
+    case 'heat cost':
+      return heatLevelisedCost(db, {
+        investment: number(f, 'investment'), fixed_cost: number(f, 'fixed-cost'), energy_cost: number(f, 'energy-cost'),
+        delivered_kwh: number(f, 'delivered-kwh'), discount_rate: number(f, 'discount-rate'), lifetime_years: number(f, 'lifetime'),
+      });
     default:
       throw new NexgenError('usage', `unknown command ${command} ${sub ?? ''}; run nexgen-os --help`);
   }
