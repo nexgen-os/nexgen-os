@@ -13,6 +13,7 @@ import { readFile } from 'node:fs/promises';
 import {
   addMember,
   addParticipant,
+  balanceHeat,
   compute,
   computeKpi,
   createApiKey,
@@ -22,6 +23,9 @@ import {
   estimatePvYieldAt,
   geocoderChain,
   geocoderNames,
+  heatBalancesOf,
+  heatEnergyReuseFactor,
+  heatSeasonalPerformance,
   importHomeAssistantSeries,
   importProject,
   importProjectSheet,
@@ -60,6 +64,7 @@ export const GESTURE_COMMANDS: Record<string, string[]> = {
   size: [],
   kpis: ['', 'compute'],
   solar: ['estimate'],
+  heat: ['balance', 'balances', 'performance', 'reuse'],
 };
 
 export const GESTURE_USAGE = `
@@ -87,6 +92,10 @@ Gestures, as a person (NEXGEN_API_KEY, NEXGEN_ACCESS_TOKEN or NEXGEN_ACT_AS_USER
   nexgen-os solar estimate --project <id> --name <n> --country <cc> --lon <x> --lat <y>
                            --kwp <p> --azimuth <deg from north> --tilt <deg> [--year yyyy] [--loss pct] [--time-zone tz]
                                                                                     a PV system at a point and its yield by month
+  nexgen-os heat balance --network <id> --from <iso> --to <iso>                     what a heat network supplied, delivered, stored and lost, kept
+  nexgen-os heat balances --network <id>                                            the balances kept, latest period first
+  nexgen-os heat performance --device <id> --from <iso> --to <iso>                  the seasonal performance factor of a heat device, measured
+  nexgen-os heat reuse --participant <id> --from <iso> --to <iso>                   the energy reuse factor of a participant, measured
 `;
 
 /** The flags these commands take, beside those of the installer. */
@@ -96,6 +105,7 @@ export const GESTURE_FLAGS: Record<string, 'value' | 'switch'> = {
   type: 'value', product: 'value', power: 'value', 'object-kind': 'value', object: 'value', quantity: 'value', source: 'value',
   format: 'value', file: 'value', worksheet: 'value', entity: 'value', module: 'value', request: 'value', indicator: 'value', from: 'value', to: 'value',
   write: 'switch', expires: 'value', lon: 'value', lat: 'value', kwp: 'value', azimuth: 'value', tilt: 'value', year: 'value', loss: 'value', user: 'value', role: 'value', status: 'value', on: 'value',
+  network: 'value', device: 'value',
 };
 
 function need(flags: Flags, name: string): string {
@@ -233,6 +243,14 @@ async function gesture(db: Db, command: string, sub: string | undefined, operand
         ...(optional(f, 'loss') !== undefined ? { system_loss: number(f, 'loss') / 100 } : {}),
         ...(optional(f, 'time-zone') ? { time_zone: optional(f, 'time-zone')! } : {}),
       });
+    case 'heat balance':
+      return balanceHeat(db, need(f, 'network'), need(f, 'from'), need(f, 'to'));
+    case 'heat balances':
+      return heatBalancesOf(db, need(f, 'network'));
+    case 'heat performance':
+      return heatSeasonalPerformance(db, need(f, 'device'), need(f, 'from'), need(f, 'to'));
+    case 'heat reuse':
+      return heatEnergyReuseFactor(db, need(f, 'participant'), need(f, 'from'), need(f, 'to'));
     default:
       throw new NexgenError('usage', `unknown command ${command} ${sub ?? ''}; run nexgen-os --help`);
   }
