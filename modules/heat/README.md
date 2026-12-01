@@ -161,6 +161,34 @@ Every total is the sum of one series over local days,
 `heat.measured_total()` reads too. An agent reads the factor as the person
 through the MCP server (`heat_energy_reuse_factor`).
 
+## What a site recovered against what it could
+
+`heat.recovered_heat(participant, from, to)` sets the heat a participant
+recovered over `[from, to)` against the heat it could recover: for each of
+its waste heat recovery devices (`heat.recoveries(participant)`: type
+`waste_heat`, role `source`, removed devices left out), the heat it handed
+over (its measured `heat_energy`, summed day by day in the time zone of the
+participant) and the heat it could hand over running at its design thermal
+power for the whole period (`thermal_power_kw` × the hours of the period,
+elapsed time). Their ratio is the capacity factor of the recovery, the
+share of its design output it gave; the heat over the power, its full load
+hours. Device by device, and for the site. The thermal power is the one
+already written on the device; nothing is assumed. A participant without a
+recovery, a recovery without a thermal power, a series missing, or a day
+without a value leaves the totals unknown and is named in `missing`. It is
+a read, stored nowhere. Refusals: `participant_not_found` (also for a
+participant the person cannot read), `period_invalid`.
+
+```sql
+select heat.recovered_heat('<data centre>', '2026-01-12', '2026-01-15');
+-- {"recovered_kwh": 18600, "recoverable_kwh": 25200, "capacity_factor": 0.7381, "hours": 72,
+--  "devices": [{"name": "Liquid cooling recovery", "thermal_power_kw": 250, "recovered_kwh": 15000,
+--               "recoverable_kwh": 18000, "capacity_factor": 0.8333, "full_load_hours": 60}, ...], "missing": []}
+```
+
+`heat.energy_reuse_factor()` reads the same recoveries, so that which
+device counts as one is written once.
+
 ## What a heat pump gives for its temperatures
 
 `heat.carnot_cop(sink, source, efficiency)` is the coefficient of
@@ -186,8 +214,7 @@ source at or below absolute zero).
 
 ## What it does not model
 
-The route of a network and its sections and the heat shared in a
-community come with their own migrations. The heat a building needs is read by the `building` module
+The route of a network and its sections come with their own migration. The heat a building needs is read by the `building` module
 (`building.heating_need()`); finer physics is an engine outside.
 
 ## Conventions
