@@ -1,0 +1,160 @@
+// The `heat` module: heat shared on a district heat network over two winter
+// days, settled by the example engine of the `energy_sharing` kind and
+// worked by hand. The waste heat recovered from a data centre is given to
+// the loop; a school and a block of flats take heat from it; a tank sits on
+// the loop and is not modelled. The key is the project's
+// `heat_allocation_key`: in proportion to the heat taken. Without Python,
+// the settlement is skipped and says so; the refusals before an engine
+// starts run everywhere.
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { PGlite } from '@electric-sql/pglite';
+import { store, type EngineSpec } from '@nexgen-os/core';
+import { USER_B, asUser, freshDatabase, insert, one, organisation, repoRoot } from '../../../tests/helpers/db.js';
+import { installed as engineInstalled, sharingExample } from '../../../tests/helpers/engines.js';
+import { settleHeat } from '../src/sharing.js';
+
+let db: PGlite;
+let org: string;
+let project: string;
+let network: string;
+let centre: string;
+let school: string;
+let flats: string;
+let recovery: string;
+let tank: string;
+let flatsSubstation: string;
+
+const FROM = '2026-01-12T00:00:00Z';
+const TO = '2026-01-14T00:00:00Z';
+
+const installed = await engineInstalled(sharingExample);
+const skipped = installed ? '' : ' (skipped: python3 is not on the path)';
+// An engine that answers more than physics allows: its answer is checked before anything is stored.
+const greedy: EngineSpec = { name: 'fake', command: [process.execPath, join(repoRoot, 'tests', 'fixtures', 'connectors', 'fake.mjs'), 'greedy'] };
+
+const refusal = async (fn: () => Promise<unknown>) => {
+  try {
+    await fn();
+  } catch (e) {
+    return (e as Error).message.split(':')[0];
+  }
+  return 'accepted';
+};
+
+const install = async (participantId: string, type: string, name: string) =>
+  (await one<{ id: string }>(db, `select install_device($1, $2, $3, null, null, '2025-01-01') id`, [participantId, type, name])).id;
+
+/** The heat a device gave or took each day, kWh thermal, from 12 January. */
+const heat = (deviceId: string, days: number[]) =>
+  store(db, { object_kind: 'device', object_id: deviceId, quantity_code: 'heat_energy', step: '1 day' },
+    days.map((value, i) => ({ at: `2026-01-${12 + i}T00:00:00Z`, value })));
+
+const settle = (engine: EngineSpec = sharingExample, replaces?: string) =>
+  settleHeat(db, { networkId: network, from: FROM, to: TO, step: '1 day', engine, replaces });
+
+beforeAll(async () => {
+  db = await freshDatabase(['heat']);
+  org = await organisation(db, 'A heat cooperative');
+  await organisation(db, 'Another company', USER_B);
+  // A country is data: Testland, its currency and its time zone, as a pack writes them.
+  await db.query(`insert into currencies (code, name) values ('ZZZ', 'Testland currency') on conflict do nothing`);
+  await db.query(`insert into countries (code, name, currency, time_zones, region_level, pack_version, published_by)
+                  values ('ZZ', 'Testland', 'ZZZ', '{UTC}', 'region', '0.1.0', 'pack:zz')`);
+  project = await insert(db, 'projects', { organisation_id: org, name: 'District heat', country: 'ZZ' });
+  const member = (name: string, category: string) =>
+    insert(db, 'participants', { organisation_id: org, project_id: project, name, category, country: 'ZZ', time_zone: 'UTC' });
+  centre = await member('Data centre', 'producer');
+  school = await member('School', 'consumer');
+  flats = await member('Block of flats', 'consumer');
+  recovery = await install(centre, 'waste_heat', 'Heat recovery');
+  tank = await install(centre, 'thermal_storage', 'Buffer tank');
+  const schoolPlant = await install(school, 'boiler', 'School substation');
+  flatsSubstation = await install(flats, 'boiler', 'Flats substation');
+  await db.query(
+    `insert into heat.devices (id, role, carrier, capacity_kwh) values
+       ($1, 'source', 'water', null), ($2, 'storage', 'water', 2000), ($3, 'sink', 'water', null), ($4, 'sink', 'water', null)`,
+    [recovery, tank, schoolPlant, flatsSubstation],
+  );
+  network = await insert(db, 'heat.networks', { organisation_id: org, project_id: project, name: 'Low temperature loop', carrier: 'water' });
+  for (const p of [centre, school, flats]) {
+    await db.query(`insert into heat.network_participants (network_id, participant_id) values ($1, $2)`, [network, p]);
+  }
+  await heat(recovery, [100, 80]);
+  await heat(schoolPlant, [60, 50]);
+});
+
+afterAll(async () => {
+  await db.close();
+});
+
+describe('heat shared on a network, before an engine starts', () => {
+  it('refuses a network the person cannot read', async () => {
+    expect(await asUser(db, USER_B, () => refusal(settle))).toBe('network_not_found');
+  });
+
+  it('refuses a project without a heat allocation key', async () => {
+    expect(await refusal(settle)).toBe('key_required');
+  });
+
+  it('refuses a participant whose sink has no measured heat', async () => {
+    await db.query(
+      `insert into attributes (object_kind, object_id, attribute_type, value, quality)
+       values ('project', $1, 'heat_allocation_key', '{"method": "proportional", "parameters": {}}', 'published')`,
+      [project],
+    );
+    const message = await settle().then(() => 'accepted', (e: Error) => e.message);
+    expect(message).toMatch(/^series_incomplete: Flats substation of Block of flats carries 0 measured heat_energy series/);
+  });
+
+  it('refuses a step where the heat taken has no value, never filled', async () => {
+    await heat(flatsSubstation, [40]);
+    expect(await refusal(settle)).toBe('series_incomplete');
+  });
+});
+
+describe.skipIf(!installed)(`a settlement of heat shared${skipped}`, () => {
+  let settlementId: string;
+
+  it('shares the heat given in proportion to the heat taken, as worked by hand', async () => {
+    await store(db, { object_kind: 'device', object_id: flatsSubstation, quantity_code: 'heat_energy', step: '1 day' },
+      [{ at: '2026-01-13T00:00:00Z', value: 40 }]);
+    const r = await settle();
+    settlementId = r.settlementId;
+    // Worked by hand. 12 January: given 100, taken 60 + 40 = 100, shared
+    // min(100, 100) = 100; the school 60, the flats 40. 13 January: given 80,
+    // taken 50 + 40 = 90, shared min(80, 90) = 80; the school 80 × 50 / 90 =
+    // 44.444444, the flats 80 × 40 / 90 = 35.555556. Over both days: 180
+    // shared, the data centre gave 180 of its 180; the school took 110 and
+    // 104.444444 of it from the sharing, the flats 80 and 75.555556.
+    expect(r.engine).toBe('sharing_example 0.3.0');
+    expect(r.sharedKwh).toBe(180);
+    expect(r.participants[centre]).toEqual({ given_kwh: 180, taken_kwh: 0, shared_given_kwh: 180, shared_taken_kwh: 0 });
+    expect(r.participants[school]).toEqual({ given_kwh: 0, taken_kwh: 110, shared_given_kwh: 0, shared_taken_kwh: 104.444444 });
+    expect(r.participants[flats]).toEqual({ given_kwh: 0, taken_kwh: 80, shared_given_kwh: 0, shared_taken_kwh: 75.555556 });
+  });
+
+  it('keeps its provenance, its inputs and its results, the tank named as not modelled', async () => {
+    const row = await one<{ provenance: string; organisation_id: string; inputs: Record<string, any>; results: Record<string, any> }>(
+      db, 'select provenance, organisation_id, inputs, results from heat.settlements where id = $1', [settlementId]);
+    expect(row.provenance).toBe('sharing_example 0.3.0');
+    expect(row.organisation_id).toBe(org);
+    expect(row.inputs.key).toMatchObject({ attribute: 'heat_allocation_key', method: 'proportional' });
+    expect(row.inputs.not_modelled).toEqual([{ device_id: tank, name: 'Buffer tank', role: 'storage' }]);
+    expect(row.inputs.participants.find((p: { id: string }) => p.id === centre).series.sources).toHaveLength(1);
+    expect(row.results.totals).toEqual({ shared_energy: 180, steps: 2 });
+    expect(row.results.participants).toHaveLength(3);
+  });
+
+  it('replaces the settlement it names, and is read by the organisation only', async () => {
+    const again = await settle(sharingExample, settlementId);
+    expect(again.settlementId).toBe(settlementId);
+    expect((await db.query('select id from heat.settlements')).rows).toHaveLength(1);
+    expect((await asUser(db, USER_B, () => db.query('select id from heat.settlements'))).rows).toHaveLength(0);
+  });
+
+  it('refuses an answer that shares more than physics allows', async () => {
+    expect(await refusal(() => settle(greedy))).toBe('settlement_exceeds_physics');
+    expect((await db.query('select id from heat.settlements')).rows).toHaveLength(1);
+  });
+});

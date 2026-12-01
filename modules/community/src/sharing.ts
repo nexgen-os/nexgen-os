@@ -33,6 +33,7 @@ import {
   SHARING_INPUTS,
   SHARING_OUTPUTS,
   aggregate,
+  assertPhysical,
   describeEngine,
   runEngine,
   store,
@@ -327,55 +328,6 @@ async function perimeterOf(db: Db, projectId: string, day: string): Promise<Peri
     const message = e instanceof Error ? e.message : String(e);
     if (/^(parameter_missing|parameter_not_decided): sharing_perimeter\b/.test(message)) return null;
     throw e;
-  }
-}
-
-// An engine writes its values to the micro-kWh: each one may be off by its
-// rounding, and a sum of n of them by n roundings.
-const TOLERANCE_KWH = 1e-6;
-
-/**
- * The physical caps of a sharing, checked on an engine's answer before
- * anything is stored: per participant and step, what it received is at most
- * its offtake and what it gave at most its injection; per step, what all
- * received is at most what all gave, and at most the smaller of the total
- * injection and the total offtake. Refuses `settlement_exceeds_physics`.
- */
-export function assertPhysical(sent: SharingParticipant[], result: EnergySharingResult, steps: string[], engine: string): void {
-  const valueAt = (series: { quantity_code: string; values: { at: string; value: number }[] }[] | undefined, quantity: string, i: number) =>
-    Number(series?.find((x) => x.quantity_code === quantity)?.values[i]?.value ?? 0);
-  for (let i = 0; i < steps.length; i += 1) {
-    let received = 0;
-    let given = 0;
-    let injected = 0;
-    let taken = 0;
-    for (const p of sent) {
-      const answered = result.participants?.find((r) => r.id === p.id)?.series;
-      const r = valueAt(answered, 'shared_offtake_energy', i);
-      const g = valueAt(answered, 'shared_injection_energy', i);
-      const off = valueAt(p.series, 'offtake_energy', i);
-      const inj = valueAt(p.series, 'injection_energy', i);
-      if (r < -TOLERANCE_KWH || g < -TOLERANCE_KWH) {
-        throw new Error(`settlement_exceeds_physics: ${engine} shares a negative energy with ${p.name} at ${steps[i]}`);
-      }
-      if (r > off + TOLERANCE_KWH) {
-        throw new Error(`settlement_exceeds_physics: ${p.name} receives ${r} kWh at ${steps[i]} and took ${off} kWh from the grid`);
-      }
-      if (g > inj + TOLERANCE_KWH) {
-        throw new Error(`settlement_exceeds_physics: ${p.name} gives ${g} kWh at ${steps[i]} and injected ${inj} kWh`);
-      }
-      received += r;
-      given += g;
-      injected += inj;
-      taken += off;
-    }
-    const summed = TOLERANCE_KWH * Math.max(1, sent.length);
-    if (received > given + summed) {
-      throw new Error(`settlement_exceeds_physics: ${received} kWh received and ${given} kWh given at ${steps[i]}`);
-    }
-    if (received > Math.min(injected, taken) + summed) {
-      throw new Error(`settlement_exceeds_physics: ${received} kWh shared at ${steps[i]}, more than min(${injected} injected, ${taken} taken)`);
-    }
   }
 }
 
