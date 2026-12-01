@@ -214,6 +214,33 @@ It is a read, stored nowhere. Refusals: `efficiency_invalid` (outside
 (0, 1]), `temperatures_invalid` (a sink not warmer than its source, a
 source at or below absolute zero).
 
+## What a MWh of heat delivered costs
+
+`heat.levelised_cost(investment, fixed_cost, energy_cost, delivered_kwh,
+discount_rate, lifetime_years)` is the levelised cost of heat by the
+annuity method of VDI 2067: the investment spread over its lifetime at the
+discount rate by the capital recovery factor, CRF = r (1 + r)^n / ((1 +
+r)^n − 1) (1 / n at a rate of zero), plus what is paid each year to run it
+and for the energy it buys (the heat bought, the electricity a heat pump
+draws), over the heat delivered in a year, per MWh. With constant yearly
+figures it is the discounted costs over the discounted heat. Every figure
+is the caller's, in the currency of the place — a study, a quotation, a
+contract — never assumed; distance and temperature come in through them:
+the investment of a network is its pipes over its `length_m`, the energy
+cost of a heat pump its electricity at its coefficient of performance
+(`heat.carnot_cop()`, `heat.seasonal_performance()`), the heat delivered a
+year of balances (`heat.balances`). It is a read, stored nowhere.
+
+```sql
+select heat.levelised_cost(30000000, 300000, 2400000, 60000000, 0.04, 40);
+-- {"cost_per_mwh": 70.26, "capital_recovery_factor": 0.050523, "investment_per_year": 1515704.68,
+--  "cost_per_year": 4215704.68, "shares": {"investment": 0.3595, "fixed": 0.0712, "energy": 0.5693}, ...}
+```
+
+Refusals: `cost_invalid` (a negative amount), `delivered_invalid` (no heat
+delivered), `discount_rate_invalid` (outside [0, 1)), `lifetime_invalid`
+(under one year).
+
 ## What it does not model
 
 The route of a network and its sections come with their own migration. The heat a building needs is read by the `building` module
