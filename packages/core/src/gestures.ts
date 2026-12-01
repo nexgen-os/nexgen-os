@@ -161,6 +161,21 @@ export async function settlementsOf(db: Db, projectId: string, limit = 20) {
     where project_id = $1 order by created_at desc limit $2`, [projectId, limit]);
 }
 
+/** The heat networks of a project (`heat.networks`), each with the participants it joins, by name. */
+export async function heatNetworksOf(db: Db, projectId: string) {
+  await requireModule(db, 'heat');
+  return rows(db, `select n.id, n.project_id, n.name, n.carrier, n.supply_temperature_c, n.return_temperature_c, n.length_m,
+      coalesce((select array_agg(np.participant_id order by np.participant_id) from heat.network_participants np where np.network_id = n.id), '{}') participant_ids
+    from heat.networks n where n.project_id = $1 order by n.name, n.id`, [projectId]);
+}
+
+/** The settlements of the heat shared on a network (`heat.settlements`), latest first. */
+export async function heatSettlementsOf(db: Db, networkId: string, limit = 20) {
+  await requireModule(db, 'heat');
+  return rows(db, `select id, network_id, period_from, period_to, provenance, inputs, results, created_at from heat.settlements
+    where network_id = $1 order by created_at desc limit $2`, [networkId, limit]);
+}
+
 /** The charging sessions of a charger, or of every charger of a participant (`charging.sessions`), latest first. */
 export async function chargingSessionsOf(db: Db, filters: { device_id?: string; participant_id?: string; from?: string; to?: string }, limit = 50) {
   await requireModule(db, 'charging');
@@ -460,9 +475,10 @@ export interface Computations {
   'solar.yield'?: (db: Db, request: never) => Promise<unknown>;
   'community.settle'?: (db: Db, request: never) => Promise<unknown>;
   'charging.size'?: (db: Db, request: never) => Promise<unknown>;
+  'heat.settle'?: (db: Db, request: never) => Promise<unknown>;
 }
 export type ComputationName = keyof Computations;
-export const COMPUTATIONS: ComputationName[] = ['solar.size', 'battery.size', 'solar.yield', 'community.settle', 'charging.size'];
+export const COMPUTATIONS: ComputationName[] = ['solar.size', 'battery.size', 'solar.yield', 'community.settle', 'charging.size', 'heat.settle'];
 
 /** Runs a module's computation with the request it takes, after checking the module is installed. */
 export async function compute(db: Db, computations: Computations, name: ComputationName, request: Record<string, unknown>): Promise<unknown> {

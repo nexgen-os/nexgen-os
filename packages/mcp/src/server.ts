@@ -30,7 +30,7 @@ export const INSTRUCTIONS = [
 export interface ServerOptions {
   /** The modules installed on the database; their tools are offered. None: the core's tools only. */
   modules?: readonly string[];
-  /** The computations of the modules that are code (`solar.size`, `solar.yield`, `battery.size`, `community.settle`, `charging.size`). */
+  /** The computations of the modules that are code (`solar.size`, `solar.yield`, `battery.size`, `community.settle`, `charging.size`, `heat.settle`). */
   computations?: Computations;
   /** The geocoder chain the person configured (`geocoderFor()`). None: an address is refused, a place is not. */
   geocoder?: Geocoder;

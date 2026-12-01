@@ -139,6 +139,34 @@ export const MODULE_TOOLS: Tool[] = [
     writes: true,
     run: ({ db, computations }, a) => core.compute(db, computations, 'community.settle', a),
   }),
+  // ------------------------------------------------------------------- heat
+  tool({
+    name: 'heat_networks',
+    title: 'Heat networks of a project',
+    module: 'heat',
+    description: 'The heat networks of a project: their carrier, their design supply and return temperatures, the length of their pipes and the participants each joins. Which participant gives heat and which takes it is the role of its heat devices.',
+    input: z.object({ project_id: uuid }),
+    writes: false,
+    run: ({ db }, a) => core.heatNetworksOf(db, a.project_id),
+  }),
+  tool({
+    name: 'heat_settlements',
+    title: 'Settlements of heat shared',
+    module: 'heat',
+    description: 'The settlements of the heat shared on a network, latest first: what each participant gave, took and shared over the period, and the engine that computed it.',
+    input: z.object({ network_id: uuid }),
+    writes: false,
+    run: ({ db }, a) => core.heatSettlementsOf(db, a.network_id),
+  }),
+  tool({
+    name: 'heat_settle',
+    title: 'Settle heat shared',
+    module: 'heat',
+    description: 'Settles the heat shared on a network over a period, by the key its project holds (heat_allocation_key) and the sharing engine the person configured, and keeps the settlement in heat.settlements. What each participant gave and took is read from the measured series of its heat devices. The rules are what the pack of the country or the project sets.',
+    input: z.object({ networkId: uuid, from: instant, to: instant, step: z.string(), engine: z.object({ name: engineName }), replaces: uuid.optional() }),
+    writes: true,
+    run: ({ db, computations }, a) => core.compute(db, computations, 'heat.settle', a),
+  }),
   // --------------------------------------------------------------- charging
   tool({
     name: 'charging_sessions',
