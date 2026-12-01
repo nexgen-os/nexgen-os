@@ -189,7 +189,7 @@ its code as a prefix; a module that is not installed offers none.
 | `battery` | `battery_estimates`, `battery_size` |
 | `charging` | `charging_sessions`, `charging_limit`, `charging_size` |
 | `community` | `community_settlements`, `community_settle` (by the sharing engine the person configured) |
-| `heat` | `heat_networks`, `heat_balance` and `heat_balances` (what a network supplied, delivered, stored and lost), `heat_seasonal_performance` and `heat_energy_reuse_factor` (measured, stored nowhere), `heat_settlements`, `heat_settle` (the heat shared on a network, by the key of its project and the sharing engine the person configured) |
+| `heat` | `heat_networks`, `heat_balance` and `heat_balances` (what a network supplied, delivered, stored and lost), `heat_seasonal_performance`, `heat_energy_reuse_factor` and `heat_recovered_heat` (measured, stored nowhere), `heat_settlements`, `heat_settle` (the heat shared on a network, by the key of its project and the sharing engine the person configured) |
 | `actions` | `actions_of_project`, `actions_propose` (`source = 'agent'`, resting on an estimate), `actions_validate` |
 
 Sizing, yields and settlements are code of their module rather than

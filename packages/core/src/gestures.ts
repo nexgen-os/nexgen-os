@@ -202,6 +202,12 @@ export async function heatEnergyReuseFactor(db: Db, participantId: string, from:
   return (await first<{ figure: unknown }>(db, 'select heat.energy_reuse_factor($1, $2, $3) figure', [participantId, from, to])).figure;
 }
 
+/** The heat a participant recovered over a period against what its waste heat recoveries could give at their design thermal power (`heat.recovered_heat()`), measured; stored nowhere. */
+export async function heatRecovered(db: Db, participantId: string, from: string, to: string): Promise<unknown> {
+  await requireModule(db, 'heat');
+  return (await first<{ figure: unknown }>(db, 'select heat.recovered_heat($1, $2, $3) figure', [participantId, from, to])).figure;
+}
+
 /** The charging sessions of a charger, or of every charger of a participant (`charging.sessions`), latest first. */
 export async function chargingSessionsOf(db: Db, filters: { device_id?: string; participant_id?: string; from?: string; to?: string }, limit = 50) {
   await requireModule(db, 'charging');

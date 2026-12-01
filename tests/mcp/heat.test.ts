@@ -115,6 +115,15 @@ describe('the heat tools', () => {
       .toMatchObject({ spf: null });
   });
 
+  it('read the heat the data centre recovered against what its recovery could give, measured', async () => {
+    // The design thermal power, written once on the device.
+    await db.query(`update heat.devices set thermal_power_kw = 10 where id = $1`, [recovery]);
+    // Worked by hand: 180 kWh recovered of 10 kW × 48 h = 480, 0.375; 180 / 10 = 18 full load hours.
+    expect(await call('heat_recovered_heat', { participant_id: centre, from: '2026-01-12T00:00:00Z', to: '2026-01-14T00:00:00Z' }))
+      .toMatchObject({ recovered_kwh: 180, recoverable_kwh: 480, capacity_factor: 0.375, hours: 48,
+        devices: [{ device_id: recovery, full_load_hours: 18 }], missing: [] });
+  });
+
   it.skipIf(!installed)(`settle the heat shared on a network, and read the settlement back${skipped}`, async () => {
     const settled = await call('heat_settle', { networkId: network, from: '2026-01-12T00:00:00Z', to: '2026-01-14T00:00:00Z', step: '1 day', engine: { name: 'sharing_example' } });
     // Worked by hand: 12 January, 100 given, 60 taken, 60 shared; 13 January,

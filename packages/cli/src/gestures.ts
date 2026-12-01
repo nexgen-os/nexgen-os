@@ -25,6 +25,7 @@ import {
   geocoderNames,
   heatBalancesOf,
   heatEnergyReuseFactor,
+  heatRecovered,
   heatSeasonalPerformance,
   importHomeAssistantSeries,
   importProject,
@@ -64,7 +65,7 @@ export const GESTURE_COMMANDS: Record<string, string[]> = {
   size: [],
   kpis: ['', 'compute'],
   solar: ['estimate'],
-  heat: ['balance', 'balances', 'performance', 'reuse'],
+  heat: ['balance', 'balances', 'performance', 'reuse', 'recovered'],
 };
 
 export const GESTURE_USAGE = `
@@ -96,6 +97,7 @@ Gestures, as a person (NEXGEN_API_KEY, NEXGEN_ACCESS_TOKEN or NEXGEN_ACT_AS_USER
   nexgen-os heat balances --network <id>                                            the balances kept, latest period first
   nexgen-os heat performance --device <id> --from <iso> --to <iso>                  the seasonal performance factor of a heat device, measured
   nexgen-os heat reuse --participant <id> --from <iso> --to <iso>                   the energy reuse factor of a participant, measured
+  nexgen-os heat recovered --participant <id> --from <iso> --to <iso>               the heat a participant recovered against what it could, measured
 `;
 
 /** The flags these commands take, beside those of the installer. */
@@ -251,6 +253,8 @@ async function gesture(db: Db, command: string, sub: string | undefined, operand
       return heatSeasonalPerformance(db, need(f, 'device'), need(f, 'from'), need(f, 'to'));
     case 'heat reuse':
       return heatEnergyReuseFactor(db, need(f, 'participant'), need(f, 'from'), need(f, 'to'));
+    case 'heat recovered':
+      return heatRecovered(db, need(f, 'participant'), need(f, 'from'), need(f, 'to'));
     default:
       throw new NexgenError('usage', `unknown command ${command} ${sub ?? ''}; run nexgen-os --help`);
   }

@@ -203,6 +203,15 @@ export const MODULE_TOOLS: Tool[] = [
     writes: false,
     run: ({ db }, a) => core.heatEnergyReuseFactor(db, a.participant_id, a.from, a.to),
   }),
+  tool({
+    name: 'heat_recovered_heat',
+    title: 'Heat a site recovered',
+    module: 'heat',
+    description: 'The heat a participant recovered over a period against the heat its waste heat recovery devices could give at their design thermal power (heat.recovered_heat()): per device and for the site, the measured heat, the heat at design power for the whole period, their ratio (capacity factor) and the full load hours. Null when a device has no thermal power, a series is missing or a day lacks a value, and missing names it. Measured only; stored nowhere.',
+    input: z.object({ participant_id: uuid, from: instant, to: instant }),
+    writes: false,
+    run: ({ db }, a) => core.heatRecovered(db, a.participant_id, a.from, a.to),
+  }),
   // --------------------------------------------------------------- charging
   tool({
     name: 'charging_sessions',

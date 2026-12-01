@@ -187,7 +187,9 @@ select heat.recovered_heat('<data centre>', '2026-01-12', '2026-01-15');
 ```
 
 `heat.energy_reuse_factor()` reads the same recoveries, so that which
-device counts as one is written once.
+device counts as one is written once. An agent reads it as the person
+through the MCP server (`heat_recovered_heat`), a person with
+`nexgen-os heat recovered`.
 
 ## What a heat pump gives for its temperatures
 

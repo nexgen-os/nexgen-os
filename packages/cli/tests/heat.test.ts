@@ -89,6 +89,15 @@ describe('the heat commands', () => {
       .toMatchObject({ erf: 0.1, reused_kwh: 180, consumed_kwh: 1800 });
   });
 
+  it('read the heat the data centre recovered against what its recovery could give', async () => {
+    await db.query(`update heat.devices set thermal_power_kw = 10 where id = $1`, [recovery]);
+    // Worked by hand: 180 kWh recovered of 10 kW × 48 h = 480, 0.375; 180 / 10 = 18 full load hours.
+    expect(await json(['heat', 'recovered', '--participant', centre, '--from', FROM, '--to', TO]))
+      .toMatchObject({ recovered_kwh: 180, recoverable_kwh: 480, capacity_factor: 0.375, devices: [{ full_load_hours: 18 }] });
+    const other = await run(['heat', 'recovered', '--participant', centre, '--from', FROM, '--to', TO], { NEXGEN_ACT_AS_USER_ID: USER_B });
+    expect(other.err).toContain('participant_not_found');
+  });
+
   it('act as the person: another company does not see the network', async () => {
     const r = await run(['heat', 'balance', '--network', network, '--from', FROM, '--to', TO], { NEXGEN_ACT_AS_USER_ID: USER_B });
     expect(r.code).not.toBe(0);
