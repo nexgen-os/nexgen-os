@@ -1,5 +1,7 @@
 // The heat tools through the server, acting as the person: the networks of
-// a project read back, the heat shared on one settled by the sharing engine
+// a project read back, the balance of a network computed and read back, the
+// seasonal performance of its recovery and the energy reuse factor of the
+// data centre read, the heat shared on one settled by the sharing engine
 // the person configured (its command in NEXGEN_ENGINE_SHARING_EXAMPLE), and
 // the settlement read back. Without Python, the settlement is skipped and
 // says so.
@@ -19,6 +21,7 @@ let project: string;
 let network: string;
 let centre: string;
 let school: string;
+let recovery: string;
 
 const installed = await engineInstalled(sharingExample);
 const skipped = installed ? '' : ' (skipped: python3 is not on the path)';
@@ -41,7 +44,7 @@ beforeAll(async () => {
   school = await member('School');
   const install = async (participantId: string, type: string, name: string) =>
     (await one<{ id: string }>(db, `select install_device($1, $2, $3, null, null, '2025-01-01') id`, [participantId, type, name])).id;
-  const recovery = await install(centre, 'waste_heat', 'Heat recovery');
+  recovery = await install(centre, 'waste_heat', 'Heat recovery');
   const plant = await install(school, 'boiler', 'School substation');
   await db.query(`insert into heat.devices (id, role, carrier) values ($1, 'source', 'water'), ($2, 'sink', 'water')`, [recovery, plant]);
   network = await insert(db, 'heat.networks', { organisation_id: org, project_id: project, name: 'Low temperature loop', carrier: 'water' });
@@ -53,6 +56,13 @@ beforeAll(async () => {
       days.map((value, i) => ({ at: `2026-01-${12 + i}T00:00:00Z`, value })));
   await heat(recovery, [100, 80]);
   await heat(plant, [60, 90]);
+  // What the recovery's heat pump drew, sub-metered, and what the data centre drew through its meter.
+  const daily = (kind: 'device' | 'meter', id: string, days: number[]) =>
+    store(db, { object_kind: kind, object_id: id, quantity_code: 'consumption_energy', step: '1 day' },
+      days.map((value, i) => ({ at: `2026-01-${12 + i}T00:00:00Z`, value })));
+  await daily('device', recovery, [40, 40]);
+  const meter = (await one<{ id: string }>(db, `select declare_meter($1, '871000000000000001', 'gs1_gsrn', p_valid_from => '2025-01-01') id`, [centre])).id;
+  await daily('meter', meter, [900, 900]);
   await db.query(
     `insert into attributes (object_kind, object_id, attribute_type, value, quality)
      values ('project', $1, 'heat_allocation_key', '{"method": "proportional", "parameters": {}}', 'published')`,
@@ -78,6 +88,31 @@ describe('the heat tools', () => {
     const networks = await call('heat_networks', { project_id: project });
     expect(networks).toMatchObject([{ id: network, name: 'Low temperature loop', carrier: 'water' }]);
     expect([...networks[0].participant_ids].sort()).toEqual([centre, school].sort());
+  });
+
+  it('compute the balance of a network, and read it back', async () => {
+    const balance = await call('heat_balance', { network_id: network, from: '2026-01-12T00:00:00Z', to: '2026-01-14T00:00:00Z' });
+    // Worked by hand: the recovery supplied 100 + 80 = 180 kWh, the school took
+    // 60 + 90 = 150, 30 were lost, 30 / 180 = 16.67 % of the supply.
+    expect(balance).toMatchObject({ network_id: network, method: 'supply_minus_delivery', provenance: 'heat.balance 0.6.0',
+      results: { supplied_kwh: 180, delivered_kwh: 150, stored_kwh: 0, lost_kwh: 30, lost_pct: 16.67, missing: [] } });
+    // Computed again, the balance of the same period is replaced, not added.
+    const again = await call('heat_balance', { network_id: network, from: '2026-01-12T00:00:00Z', to: '2026-01-14T00:00:00Z' });
+    expect(again.id).toBe(balance.id);
+    expect(await call('heat_balances', { network_id: network })).toMatchObject([{ id: balance.id, results: { lost_kwh: 30 } }]);
+  });
+
+  it('read the seasonal performance of the recovery and the energy reuse factor of the data centre, measured', async () => {
+    // Worked by hand: 180 kWh of heat for 40 + 40 = 80 kWh of electricity, 2.25.
+    expect(await call('heat_seasonal_performance', { device_id: recovery, from: '2026-01-12T00:00:00Z', to: '2026-01-14T00:00:00Z' }))
+      .toMatchObject({ spf: 2.25, heat_kwh: 180, electricity_kwh: 80, missing: [] });
+    // Worked by hand: 180 kWh handed over for 900 + 900 = 1 800 kWh drawn through the meter, 0.10;
+    // the sub-metered pump is already inside the meter and never counted twice.
+    expect(await call('heat_energy_reuse_factor', { participant_id: centre, from: '2026-01-12T00:00:00Z', to: '2026-01-14T00:00:00Z' }))
+      .toMatchObject({ erf: 0.1, reused_kwh: 180, consumed_kwh: 1800, missing: [] });
+    // A day without a reading leaves the factor unknown and names what it lacks.
+    expect(await call('heat_seasonal_performance', { device_id: recovery, from: '2026-01-12T00:00:00Z', to: '2026-01-15T00:00:00Z' }))
+      .toMatchObject({ spf: null });
   });
 
   it.skipIf(!installed)(`settle the heat shared on a network, and read the settlement back${skipped}`, async () => {

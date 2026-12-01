@@ -107,6 +107,10 @@ method replaces the balance. Refusals: `network_not_found`,
 `method_unknown`, `period_invalid`, and what `resample()` refuses
 (`time_zone_required`).
 
+An agent computes it as the person through the MCP server (`heat_balance`,
+which returns the balance kept, and `heat_balances`,
+[`packages/mcp`](../../packages/mcp/README.md)).
+
 ## What a heat pump gave for its electricity
 
 `heat.seasonal_performance(device, from, to)` reads the seasonal
@@ -127,7 +131,8 @@ select heat.seasonal_performance('<heat pump>', '2026-01-12', '2026-01-15');
 ```
 
 Both reads sum a measured series the same way, through
-`heat.measured_total(device, quantity, from, to)`.
+`heat.measured_total(device, quantity, from, to)`. An agent reads it as the
+person through the MCP server (`heat_seasonal_performance`).
 
 ## What a data centre gave back as heat
 
@@ -153,7 +158,8 @@ select heat.energy_reuse_factor('<data centre>', '2026-01-12', '2026-01-15');
 
 Every total is the sum of one series over local days,
 `heat.series_total(series, participant, from, to)`, which
-`heat.measured_total()` reads too.
+`heat.measured_total()` reads too. An agent reads the factor as the person
+through the MCP server (`heat_energy_reuse_factor`).
 
 ## What a heat pump gives for its temperatures
 

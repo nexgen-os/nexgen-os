@@ -176,6 +176,32 @@ export async function heatSettlementsOf(db: Db, networkId: string, limit = 20) {
     where network_id = $1 order by created_at desc limit $2`, [networkId, limit]);
 }
 
+/** What a heat network supplied, delivered, stored and lost over a period, computed and kept by `heat.balance()` in `heat.balances`, and read back. */
+export async function balanceHeat(db: Db, networkId: string, from: string, to: string, method = 'supply_minus_delivery') {
+  await requireModule(db, 'heat');
+  const { id } = await first<{ id: string }>(db, 'select heat.balance($1, $2, $3, $4) id', [networkId, from, to, method]);
+  return first(db, `select id, network_id, period_from, period_to, method, provenance, inputs, results, created_at from heat.balances where id = $1`, [id]);
+}
+
+/** The balances of a heat network (`heat.balances`), latest period first. */
+export async function heatBalancesOf(db: Db, networkId: string, limit = 20) {
+  await requireModule(db, 'heat');
+  return rows(db, `select id, network_id, period_from, period_to, method, provenance, inputs, results, created_at from heat.balances
+    where network_id = $1 order by period_from desc, created_at desc limit $2`, [networkId, limit]);
+}
+
+/** The seasonal performance factor of a heat device over a period, measured (`heat.seasonal_performance()`); stored nowhere. */
+export async function heatSeasonalPerformance(db: Db, deviceId: string, from: string, to: string): Promise<unknown> {
+  await requireModule(db, 'heat');
+  return (await first<{ figure: unknown }>(db, 'select heat.seasonal_performance($1, $2, $3) figure', [deviceId, from, to])).figure;
+}
+
+/** The energy reuse factor of a participant over a period, measured (`heat.energy_reuse_factor()`, EN 50600-4-6); stored nowhere. */
+export async function heatEnergyReuseFactor(db: Db, participantId: string, from: string, to: string): Promise<unknown> {
+  await requireModule(db, 'heat');
+  return (await first<{ figure: unknown }>(db, 'select heat.energy_reuse_factor($1, $2, $3) figure', [participantId, from, to])).figure;
+}
+
 /** The charging sessions of a charger, or of every charger of a participant (`charging.sessions`), latest first. */
 export async function chargingSessionsOf(db: Db, filters: { device_id?: string; participant_id?: string; from?: string; to?: string }, limit = 50) {
   await requireModule(db, 'charging');
