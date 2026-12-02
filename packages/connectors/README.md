@@ -173,6 +173,7 @@ under, its **engine** (`inputs.engine`, and the row's `provenance`): the envelop
 | [`pvlib`](pvlib/README.md) | `pv_yield` | Python 3.9+ with pvlib, pandas, numpy | MIT (pvlib itself is BSD-3) |
 | [`settlement_example`](settlement-example/README.md) | `settlement` | Python 3.9+, no dependency | MIT |
 | [`sharing_example`](sharing-example/README.md) | `energy_sharing` | Python 3.9+, no dependency | MIT |
+| [`thermal_demand_example`](thermal-demand-example/README.md) | `building_thermal_demand` | Python 3.9+, no dependency | MIT |
 
 Program connectors are optional. An installation without any runs everything
 else; a computation that asks for one that is not installed is refused by name
@@ -285,6 +286,21 @@ that any program accepting it answers in.
   project (`modules/community/src/sharing.ts`).
   [`sharing-example`](sharing-example/README.md), in proportion to offtake,
   is one to copy.
+- `building_thermal_demand` ([`thermal-demand.ts`](../core/src/connectors/thermal-demand.ts)):
+  a building over a period (`from`, `to`, `step`) with its transmission
+  heat transfer coefficient (`h_t_w_per_k`, as
+  `building.transmission_heat_loss()` reads it) and what else the caller
+  knows of it (`attributes`), the outdoor `temperature`, °C per step, the
+  heating and cooling set points the caller gives (never assumed) and the
+  rules passed as they are. Out, the `heating_need` and the
+  `cooling_need` of each set point given, kWh thermal per step, their
+  totals and `meta`: the method, what was read, what was not modelled.
+  `assertThermalDemand()` checks an answer's shape before anything is
+  kept (`demand_invalid`). How the need is computed — the transmission
+  term, an hourly method of EN ISO 52016-1, EnergyPlus, Modelica
+  Buildings — is the program's own.
+  [`thermal-demand-example`](thermal-demand-example/README.md), the
+  transmission term alone, is one to copy.
 
 ### Finding a program
 

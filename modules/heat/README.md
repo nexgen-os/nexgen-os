@@ -245,7 +245,11 @@ delivered), `discount_rate_invalid` (outside [0, 1)), `lifetime_invalid`
 ## What it does not model
 
 The route of a network and its sections come with their own migration. The heat a building needs is read by the `building` module
-(`building.heating_need()`); finer physics is an engine outside.
+(`building.heating_need()`); finer physics is an engine outside, of the
+`building_thermal_demand` kind (`packages/connectors/README.md`): the heat
+and the cold a building needs, step by step, from its envelope, the
+outdoor temperature and the set points of the caller, with
+`thermal-demand-example` to copy.
 
 ## Conventions
 
