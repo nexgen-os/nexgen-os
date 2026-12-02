@@ -35,6 +35,8 @@ import {
   installDevice,
   setDeviceStatus,
   kpisOf,
+  readSeries,
+  storeSeries,
   listApiKeys,
   listMembers,
   loadGeocoders,
@@ -62,7 +64,7 @@ export const GESTURE_COMMANDS: Record<string, string[]> = {
   participant: ['add'],
   meter: ['declare'],
   device: ['install', 'status'],
-  series: ['import'],
+  series: ['import', 'store', 'read'],
   size: [],
   kpis: ['', 'compute'],
   solar: ['estimate'],
@@ -88,6 +90,10 @@ Gestures, as a person (NEXGEN_API_KEY, NEXGEN_ACCESS_TOKEN or NEXGEN_ACT_AS_USER
   nexgen-os device status <id> --status installed|in_service|out_of_service [--on yyyy-mm-dd]   where it stands, on the day it happened
   nexgen-os series import --format homeassistant --file <path> --entity <id> --organisation <id>
                           --object-kind <k> --object <id> --quantity <code> --source <code>
+  nexgen-os series store --values <file.json> --organisation <id> --object-kind <k> --object <id> --quantity <code> --source <code>
+                         [--step <interval>] [--value-kind interval|instant|cumulative] [--unit <code>]
+                                                                                    values [{ "at", "value" }], each dated at the start of its interval
+  nexgen-os series read --series <id> --from <iso> --to <iso> --step <interval>       a series per bucket of a regular step (resample())
   nexgen-os size --module solar|battery --request <file.json>                       to size, with a named criterion
   nexgen-os kpis --object-kind <k> --object <id> --from <iso> --to <iso>            the indicators of an object
   nexgen-os kpis compute --object-kind <k> --object <id> --indicator <code> --from <iso> --to <iso>
@@ -110,7 +116,7 @@ export const GESTURE_FLAGS: Record<string, 'value' | 'switch'> = {
   type: 'value', product: 'value', power: 'value', 'object-kind': 'value', object: 'value', quantity: 'value', source: 'value',
   format: 'value', file: 'value', worksheet: 'value', entity: 'value', module: 'value', request: 'value', indicator: 'value', from: 'value', to: 'value',
   write: 'switch', expires: 'value', lon: 'value', lat: 'value', kwp: 'value', azimuth: 'value', tilt: 'value', year: 'value', loss: 'value', user: 'value', role: 'value', status: 'value', on: 'value',
-  network: 'value', device: 'value', investment: 'value', 'fixed-cost': 'value', 'energy-cost': 'value', 'delivered-kwh': 'value', 'discount-rate': 'value', lifetime: 'value',
+  network: 'value', device: 'value', values: 'value', step: 'value', 'value-kind': 'value', unit: 'value', series: 'value', investment: 'value', 'fixed-cost': 'value', 'energy-cost': 'value', 'delivered-kwh': 'value', 'discount-rate': 'value', lifetime: 'value',
 };
 
 function need(flags: Flags, name: string): string {
@@ -229,6 +235,23 @@ async function gesture(db: Db, command: string, sub: string | undefined, operand
       };
       return importHomeAssistantSeries(db, target, JSON.parse(await readFile(need(f, 'file'), 'utf8')), need(f, 'entity'), need(f, 'quantity'));
     }
+    case 'series store': {
+      const valueKind = optional(f, 'value-kind') ?? 'interval';
+      if (valueKind !== 'interval' && valueKind !== 'instant' && valueKind !== 'cumulative') {
+        throw new NexgenError('usage', '--value-kind interval, instant or cumulative');
+      }
+      const values = JSON.parse(await readFile(need(f, 'values'), 'utf8')) as { at: string; value: number }[];
+      if (!Array.isArray(values) || values.length === 0) throw new NexgenError('usage', '--values names a JSON file of [{ "at": <iso>, "value": <number> }]');
+      const target: SeriesTarget = {
+        organisationId: need(f, 'organisation'), objectKind: need(f, 'object-kind'), objectId: need(f, 'object'), sourceCode: need(f, 'source'), kind: 'measured',
+      };
+      return storeSeries(db, target, {
+        quantity_code: need(f, 'quantity'), value_kind: valueKind, step: optional(f, 'step') ?? null, values,
+        ...(optional(f, 'unit') ? { unit: optional(f, 'unit')! } : {}),
+      });
+    }
+    case 'series read':
+      return readSeries(db, need(f, 'series'), need(f, 'from'), need(f, 'to'), need(f, 'step'));
     case 'size': {
       const module = need(f, 'module');
       if (module !== 'solar' && module !== 'battery') throw new NexgenError('usage', '--module solar or --module battery');
