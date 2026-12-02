@@ -22,6 +22,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as ekwo from 'ekwo-os';
 import { FORMER_SOCLE_SCHEMA, SOCLE_SCHEMA, socleMarkerInCatalogue } from '@ekwo-ai/core';
+import { ekwoDocumentsOfSettlement } from '@nexgen-os/ekwo-document';
 import { doctor, install } from '../packages/cli/src/index.js';
 import { asUser, emptyDatabase, one, repoRoot, sqlClient, USER_A, USER_B } from './helpers/db.js';
 
@@ -600,6 +601,53 @@ describe.each(CASES)('Nexgen OS and Ekwo OS on one database, Ekwo OS in %s, %s',
           const wrong = await invoice(standard);
           await expect(db.query(`select billing.record_invoice($1, $2, 'sale', '2026-05-01', '2026-05-31', null, $3)`, [place, wrong, settlement]))
             .rejects.toThrow(/^invoice_tax_mismatch: a line of Ekwo invoice .* is not taxed by BE-S-06/);
+        });
+
+        it("creates the draft of a settlement through Ekwo's create_document, at the engine's amount, once, and records it", async () => {
+          const settlement = (await one<{ id: string }>(db, 'select gen_random_uuid() id')).id;
+          const contact = (await one<{ contact_id: string }>(db, 'select contact_id from nexgen.participants where id = $1', [place])).contact_id;
+          const { ekwo_contact_id } = await one<{ ekwo_contact_id: string }>(db, 'select ekwo_contact_id from billing.contacts where id = $1', [contact]);
+          const { tax_code } = await one<{ tax_code: string }>(db, `select tax_code from billing.tax_of($1, '2026-05-31')`, [place]);
+          // The lines an engine answers for May: the organisation sells shared energy to the participant at 95 per MWh.
+          const organisation = { contact_id: null, name: 'Cooperative' };
+          const participant = { contact_id: contact, name: 'Bakery' };
+          const sold = { contract_id: 'supply', seller: organisation, buyer: participant, price: 95, per_unit: 'MegaW-HR', currency: 'EUR' };
+          const { documents, refused } = ekwoDocumentsOfSettlement({
+            settlement_id: settlement,
+            ekwo_company_id: companyId,
+            document_date: '2026-06-01',
+            counterparties: { [contact]: { ekwo_contact_id, tax_code } },
+            contract_names: { supply: 'Energy shared in May' },
+            lines: [
+              { ...sold, from: '2026-05-01T00:00:00Z', to: '2026-05-16T00:00:00Z', energy_kwh: 600, amount: 57 },
+              { ...sold, from: '2026-05-16T00:00:00Z', to: '2026-06-01T00:00:00Z', energy_kwh: 400, amount: 38 },
+            ],
+          });
+          expect(refused).toEqual([]);
+          expect(documents).toHaveLength(1);
+          const [{ document, amount }] = documents as [(typeof documents)[number]];
+
+          // What Ekwo's own client does before create_document: a tax and an account resolved by their codes.
+          const { lines, ...header } = document;
+          await db.exec(`set search_path = ${E}, extensions`);
+          const resolved = [];
+          for (const { tax_code: code, ...line } of lines) {
+            const { id } = await one<{ id: string }>(db, `select id from ${E}.taxes where company_id = $1 and code = $2`, [companyId, code]);
+            resolved.push({ ...line, tax_id: id, account_id: account });
+          }
+          const create = () => db.query<{ id: string }>(`select ${E}.create_document($1::jsonb, $2::jsonb) id`, [JSON.stringify(header), JSON.stringify(resolved)]);
+          const id = (await create()).rows[0]!.id;
+          const written = await one<{ doc_type: string; contact_id: string; untaxed: number; tax: number }>(db,
+            `select doc_type::text doc_type, contact_id, amount_untaxed::float8 untaxed, amount_tax::float8 tax from ${E}.documents where id = $1`, [id]);
+          expect(written).toEqual({ doc_type: 'sale_invoice', contact_id: ekwo_contact_id, untaxed: amount, tax: 5.7 });
+          expect(amount).toBe(95);
+          // The same settlement sent again does not write a second invoice: its reference is taken in the company.
+          await expect(create()).rejects.toThrow(/client_ref/);
+          await db.exec(`set search_path = nexgen, ${E}, extensions`);
+
+          // The participant buys from the organisation: a purchase from its point of view, over the days of May.
+          await db.query(`select billing.record_invoice($1, $2, 'purchase', '2026-05-01', '2026-05-31', null, $3)`, [place, id, settlement]);
+          expect(await one(db, 'select kind, settlement_id from billing.invoices where id = $1', [id])).toEqual({ kind: 'purchase', settlement_id: settlement });
         });
       });
     });
