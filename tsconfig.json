@@ -105,6 +105,9 @@
       "@nexgen-os/utilityrate5": [
         "./packages/formats/utilityrate5/src/index.ts"
       ],
+      "@nexgen-os/ekwo-document": [
+        "./packages/formats/ekwo-document/src/index.ts"
+      ],
       "@nexgen-os/pvsol": [
         "./packages/formats/pvsol/src/index.ts"
       ],
