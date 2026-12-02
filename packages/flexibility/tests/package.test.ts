@@ -141,7 +141,7 @@ describe('parity with flexibility.monthly()', () => {
   // monthly() gives its rows; the package, given the same device and the
   // settlements of the same activations, must give the same figures.
   let db: PGlite;
-  let tz: string;
+  const tz = 'Europe/Brussels';
   const devices: Record<'a' | 'b', string> = { a: '', b: '' };
 
   type Row = { month: string; direction: Direction; currency: string | null } & Record<string, unknown>;
@@ -176,7 +176,7 @@ describe('parity with flexibility.monthly()', () => {
   };
 
   const sortRows = <T extends { month: string; direction: string; currency: string | null }>(rows: T[]) =>
-    [...rows].sort((x, y) => JSON.stringify([x.month, x.direction, x.currency ?? '￿']).localeCompare(JSON.stringify([y.month, y.direction, y.currency ?? '￿'])));
+    [...rows].sort((x, y) => JSON.stringify([x.month, x.direction, x.currency ?? '']).localeCompare(JSON.stringify([y.month, y.direction, y.currency ?? ''])));
 
   beforeAll(async () => {
     db = await freshDatabase(['actions', 'flexibility']);
@@ -188,7 +188,6 @@ describe('parity with flexibility.monthly()', () => {
     await db.query(`insert into flexibility.products (code, country, name, direction, min_volume_kw, source_code, reference, published_by)
                     values ('zz_reserve', 'ZZ', 'Reserve', null, null, 'zz_tso', 'Rules of the reserve', 'pack:zz')`);
     const site = await participant(db, { organisation_id: org, name: 'Brussels roof', country: 'ZZ', time_zone: 'Europe/Brussels' });
-    tz = 'Europe/Brussels';
     const install = async (name: string) =>
       (await one<{ id: string }>(db, `select install_device($1, 'solar', $2, null, 10, '2025-01-01') id`, [site, name])).id;
     devices.a = await install('Roof PV');
@@ -204,33 +203,34 @@ describe('parity with flexibility.monthly()', () => {
       await db.query(`insert into flexibility.offer_devices (offer_id, device_id) values ($1, $2), ($1, $3)`, [offers[direction], devices.a, devices.b]);
       await db.query(`update flexibility.offers set status = 'accepted' where id = $1`, [offers[direction]]);
     }
-    const offer = true;
 
-    // Each activation, and what its settlement says — or null, not settled.
-    const rows: [keyof typeof devices, Direction, string, boolean | null, SettlementResults | null][] = [
+    // Each activation — its device, direction, start, whether it is asked under the offer of its direction — and what its settlement says, or null, not settled.
+    const rows: [keyof typeof devices, Direction, string, boolean, SettlementResults | null][] = [
       // 22:30 UTC on 31 May is 00:30 on 1 June in Brussels: it counts in June.
-      ['a', 'down', '2026-05-31T22:30:00Z', offer, { requested_kwh: 1, adjusted_kwh: 0.8, ramped_kwh: 0.9, remuneration: 0.096 }],
-      ['a', 'down', '2026-05-31T21:00:00Z', offer, { requested_kwh: 1, adjusted_kwh: 1, ramped_kwh: 1, remuneration: 0.12 }],
-      ['a', 'down', '2026-06-10T08:00:00Z', offer, { requested_kwh: 2, adjusted_kwh: -0.2, ramped_kwh: 1.7, remuneration: 0 }],
-      ['a', 'down', '2026-06-12T08:00:00Z', offer, { requested_kwh: 2, adjusted_kwh: 1.5, ramped_kwh: null, remuneration: 0.18 }],
-      ['a', 'down', '2026-06-14T08:00:00Z', offer, null],
+      ['a', 'down', '2026-05-31T22:30:00Z', true, { requested_kwh: 1, adjusted_kwh: 0.8, ramped_kwh: 0.9, remuneration: 0.096 }],
+      ['a', 'down', '2026-05-31T21:00:00Z', true, { requested_kwh: 1, adjusted_kwh: 1, ramped_kwh: 1, remuneration: 0.12 }],
+      ['a', 'down', '2026-06-10T08:00:00Z', true, { requested_kwh: 2, adjusted_kwh: -0.2, ramped_kwh: 1.7, remuneration: 0 }],
+      ['a', 'down', '2026-06-12T08:00:00Z', true, { requested_kwh: 2, adjusted_kwh: 1.5, ramped_kwh: null, remuneration: 0.18 }],
+      ['a', 'down', '2026-06-14T08:00:00Z', true, null],
       // Outside an offer: no currency, no remuneration.
-      ['a', 'up', '2026-06-15T08:00:00Z', null, { requested_kwh: 1.5, adjusted_kwh: 1.2, ramped_kwh: 1.5, remuneration: null }],
-      ['a', 'up', '2026-06-16T08:00:00Z', null, { requested_kwh: 0.75, adjusted_kwh: 0.75, ramped_kwh: 0.6 }],
+      ['a', 'up', '2026-06-15T08:00:00Z', false, { requested_kwh: 1.5, adjusted_kwh: 1.2, ramped_kwh: 1.5, remuneration: null }],
+      ['a', 'up', '2026-06-16T08:00:00Z', false, { requested_kwh: 0.75, adjusted_kwh: 0.75, ramped_kwh: 0.6 }],
+      // The same month and direction under the offer: a row of its own, by its currency.
+      ['a', 'up', '2026-06-17T08:00:00Z', true, { requested_kwh: 1, adjusted_kwh: 0.5, ramped_kwh: 1, remuneration: 0.06 }],
       // Settled with nothing asked: the rates are null.
-      ['a', 'up', '2026-07-03T08:00:00Z', offer, { requested_kwh: 0, adjusted_kwh: 0, ramped_kwh: 0, remuneration: 0 }],
+      ['a', 'up', '2026-07-03T08:00:00Z', true, { requested_kwh: 0, adjusted_kwh: 0, ramped_kwh: 0, remuneration: 0 }],
       // Asked and not settled: every sum is null.
-      ['a', 'down', '2026-08-01T08:00:00Z', offer, null],
-      ['a', 'down', '2026-08-02T08:00:00Z', offer, null],
+      ['a', 'down', '2026-08-01T08:00:00Z', true, null],
+      ['a', 'down', '2026-08-02T08:00:00Z', true, null],
       // B: a capacity of zero upwards, none downwards.
-      ['b', 'up', '2026-06-20T08:00:00Z', offer, { requested_kwh: 1, adjusted_kwh: 0.9, ramped_kwh: 1, remuneration: 0.108 }],
-      ['b', 'down', '2026-06-21T08:00:00Z', offer, { requested_kwh: 1, adjusted_kwh: 0.95, ramped_kwh: 1, remuneration: 0.114 }],
+      ['b', 'up', '2026-06-20T08:00:00Z', true, { requested_kwh: 1, adjusted_kwh: 0.9, ramped_kwh: 1, remuneration: 0.108 }],
+      ['b', 'down', '2026-06-21T08:00:00Z', true, { requested_kwh: 1, adjusted_kwh: 0.95, ramped_kwh: 1, remuneration: 0.114 }],
     ];
-    for (const [device, direction, start, offerId, results] of rows) {
+    for (const [device, direction, start, underOffer, results] of rows) {
       const id = (await one<{ id: string }>(db,
         `insert into flexibility.activations (device_id, direction, start_at, end_at, requested_kw, offer_id)
          values ($1, $2, $3, $3::timestamptz + interval '30 minutes', 2, $4) returning id`,
-        [devices[device], direction, start, offerId ? offers[direction] : null])).id;
+        [devices[device], direction, start, underOffer ? offers[direction] : null])).id;
       if (results) {
         await db.query(`insert into flexibility.settlements (activation_id, method, provenance, inputs, results)
                         values ($1, 'meter_before_meter_after', 'parity test', '{}', $2)`, [id, JSON.stringify(results)]);
@@ -277,6 +277,9 @@ describe('parity with flexibility.monthly()', () => {
     expect(Number(at(a, '2026-06-01', 'down', 'ZZZ').realisation_at_ramp)).toBeCloseTo(2.1 / 2.6, 12);
     expect(Number(at(a, '2026-06-01', 'down', 'ZZZ').remuneration_per_mw)).toBeCloseTo(0.276 / 0.0045, 9);
     expect(at(a, '2026-06-01', 'up', null)).toMatchObject({ remuneration: null, remuneration_per_mw: null, capacity_kw: 3 });
+    // June up under the offer: 0.06 for 3 kW, 20 per MW, apart from the June up outside one.
+    expect(at(a, '2026-06-01', 'up', 'ZZZ').activations).toBe(1);
+    expect(Number(at(a, '2026-06-01', 'up', 'ZZZ').remuneration_per_mw)).toBeCloseTo(20, 9);
     expect(at(a, '2026-07-01', 'up', 'ZZZ')).toMatchObject({ realisation: null, realisation_at_ramp: null, remuneration_per_mw: 0 });
     expect(at(a, '2026-08-01', 'down', 'ZZZ')).toMatchObject({ activations: 2, settled: 0, requested_kwh: null, realisation: null, remuneration_per_mw: null });
     expect(at(b, '2026-06-01', 'up', 'ZZZ')).toMatchObject({ capacity_kw: 0, remuneration_per_mw: null });
