@@ -20,6 +20,7 @@ export * from './connectors/runner.js';
 export * from './connectors/pvlib.js';
 export * from './connectors/settlement.js';
 export * from './connectors/sharing.js';
+export * from './connectors/thermal-demand.js';
 export * from './files/index.js';
 export * from './sql.js';
 export * from './identity.js';
