@@ -216,6 +216,10 @@ Program connectors are optional: a yield computed by pvlib needs Python and
 From Python, the client reads the model and attaches with a source:
 [`packages/python/README.md`](packages/python/README.md).
 
+From zero to a first series — a key, a project, a participant, a meter,
+readings sent and read back, as commands, MCP tools, Python and REST:
+[`docs/first-series.md`](docs/first-series.md).
+
 The installer and its commands: [`packages/cli/README.md`](packages/cli/README.md).
 How a release is cut: [`docs/releasing.md`](docs/releasing.md).
 
