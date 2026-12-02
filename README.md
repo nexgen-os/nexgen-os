@@ -333,6 +333,7 @@ packs/                 one folder per country, data only (fr, be, es: identity a
 packages/cli/          the installer, `nexgen-os`: init, migrate, doctor, status, pack build and check, try in memory, and the gestures of the model as a person
 packages/mcp/          `@nexgen-os/mcp`: the MCP server, over stdio and Streamable HTTP, acting as the person
 packages/solar/        `@nexgen-os/solar`, MIT: the computations of a PV yield as plain functions (PVWatts, Faiman, the Finkelstein-Schafer typical year, exceedance levels), no dependency; the `solar` module computes with it
+packages/flexibility/  `@nexgen-os/flexibility`, MIT: the indicators of the activations of a flexible device as plain functions (the realisation rate, the dispatchable capacity, the remuneration per MW), the formulas of `flexibility.monthly()`, no dependency
 packages/connector/    `@nexgen-os/connector`, MIT: what a connector speaks (the point, the series it brings back, the weather interface, `Fetch`, `azimuthFromSouth()`), the core re-exports it
 packages/core/         `@nexgen-os/core`: the database seam, the standard place and the geocoder chain, the series API, the connector interfaces and the runner of the program connectors
 packages/formats/      one MIT package per file format (cityjson, dsmr, energy-bill, enedis-r6x, geojson, homeassistant, ifc, ocpp, panond, parquet, s2, sunspec, utilityrate5, weather-files)
@@ -392,6 +393,10 @@ the code that speaks to the database can live inside any product
 cell temperature, the typical year and the exceedance levels, with no
 dependency, for an application that embeds them; the `solar` module that
 writes them as estimates stays AGPL ([0063](docs/decisions/0063-the-computations-of-a-pv-yield-are-mit.md)).
+So are the indicators of the activations of a flexible device,
+[`@nexgen-os/flexibility`](packages/flexibility/README.md): the realisation
+rate, the dispatchable capacity and the remuneration per MW, the formulas of
+`flexibility.monthly()` held equal to it by a test; the `flexibility` module stays AGPL.
 An MIT package reaches no AGPL package at run time: what a connector speaks
 is [`@nexgen-os/connector`](packages/connector/README.md), MIT, and the
 continuous integration refuses an MIT package that brings an AGPL one with it ([0064](docs/decisions/0064-an-mit-package-reaches-no-agpl-package.md)).

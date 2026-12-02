@@ -28,6 +28,7 @@
   },
   "workspaces": [
     "packages/solar",
+    "packages/flexibility",
     "packages/formats/*",
     "packages/connector",
     "packages/core",

@@ -1,0 +1,34 @@
+{
+  "name": "@nexgen-os/flexibility",
+  "version": "0.6.0",
+  "description": "The indicators of the activations of a flexible device as plain functions, the formulas of flexibility.monthly(): the realisation rate, the power the device can be asked in a direction and the remuneration per MW of it. No database, no network, no dependency.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nexgen-os/nexgen-os.git",
+    "directory": "packages/flexibility"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  }
+}

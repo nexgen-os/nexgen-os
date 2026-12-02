@@ -129,6 +129,11 @@ select month, activations, settled, adjusted_kwh, realisation, remuneration, cur
 from flexibility.monthly('<device>', '2026-01-01T00:00:00Z', '2027-01-01T00:00:00Z');
 ```
 
+The same figures, by the same formulas, as plain functions an application
+embeds without the database: [`@nexgen-os/flexibility`](../../packages/flexibility/README.md),
+MIT and without dependency, each function naming the column and the SQL
+expression of `monthly()` it reproduces, held equal to it by a test.
+
 An aggregator, a grid operator or an energy manager whose platform asks
 activations is a connector of the core: `collectActivations()` of
 `@nexgen-os/core` keeps what it asked, each activation through
