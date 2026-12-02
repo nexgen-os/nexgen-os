@@ -54,6 +54,11 @@ gestures accept any id.
 
 **Issuing an invoice is not this module's.** The invoice is issued in
 Ekwo OS from a settlement line, and recorded here with
-`billing.record_invoice()`.
+`billing.record_invoice()`. The lines of a settlement are written as the
+drafts Ekwo OS creates by
+[`@nexgen-os/ekwo-document`](../../packages/formats/ekwo-document/README.md):
+one per side, counterparty and currency, with the tax code
+`billing.tax_of()` names and a reference that makes sending the same
+settlement again return the drafts Ekwo OS holds.
 
 Install: `npx nexgen-os init --modules billing`.

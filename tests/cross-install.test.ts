@@ -630,7 +630,7 @@ describe.each(CASES)('Nexgen OS and Ekwo OS on one database, Ekwo OS in %s, %s',
           // What Ekwo's own client does before create_document: a tax and an account resolved by their codes.
           const { lines, ...header } = document;
           await db.exec(`set search_path = ${E}, extensions`);
-          const resolved = [];
+          const resolved: Record<string, unknown>[] = [];
           for (const { tax_code: code, ...line } of lines) {
             const { id } = await one<{ id: string }>(db, `select id from ${E}.taxes where company_id = $1 and code = $2`, [companyId, code]);
             resolved.push({ ...line, tax_id: id, account_id: account });

@@ -166,6 +166,17 @@ The participant is the one who is billed, and its billing contact is the
 core's `participants.contact_id`; the amounts, the currency, the tax and the
 lines are read from Ekwo by the invoice's id.
 
+**From a settlement to its invoice.** The lines a settlement gives are
+written as the drafts Ekwo OS creates by
+[`@nexgen-os/ekwo-document`](../packages/formats/ekwo-document/README.md):
+a sale of the organisation's Ekwo company to a contact it sells to, a
+purchase from a contact it buys from, one per counterparty and currency,
+taxed by the code `billing.tax_of()` names. Ekwo's `create_document` writes
+each draft — a reference made of the settlement makes a second sending
+return the first — and `billing.record_invoice()` keeps it beside the
+participant with its settlement. Nexgen OS computes no tax and writes no
+invoice; Ekwo's untaxed total reads back the engine's amount.
+
 When both share the database, the Ekwo ids are real foreign keys, to the
 tables of the schema Ekwo OS lives in: `ekwo_company_id` to
 `ekwo.companies`, `ekwo_contact_id` to `ekwo.contacts`, and the id of

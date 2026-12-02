@@ -9,7 +9,8 @@
 // and how it reads an index is its own: the example engine
 // (packages/connectors/settlement-example) multiplies a fixed price by the volume, and
 // is meant to be copied and replaced. No invoice comes out of an engine:
-// a line goes to Ekwo, which knows who is legally a party (decision 0010).
+// a line goes to Ekwo, which knows who is legally a party (decision 0010),
+// as the draft `@nexgen-os/ekwo-document` writes (packages/formats/ekwo-document).
 
 import type { EngineSpec } from './runner.js';
 import type { EngineSeries } from './pvlib.js';

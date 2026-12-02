@@ -16,7 +16,9 @@ computed by a program from the contracts in force and their prices
 ([0013](../../docs/decisions/0013-a-program-connector-reads-one-request.md),
 [`settlement-example`](../../packages/connectors/settlement-example/README.md)),
 and the invoice is the invoicing side's
-([0010](../../docs/decisions/0010-the-participant-is-billed-ekwo-os-keeps-the-invoice.md)).
+([0010](../../docs/decisions/0010-the-participant-is-billed-ekwo-os-keeps-the-invoice.md)):
+the lines of a settlement become Ekwo OS drafts through
+[`@nexgen-os/ekwo-document`](../../packages/formats/ekwo-document/README.md).
 The support contract of a producing device under a scheme of its country
 stays the grid's (`grid.support_contracts`,
 [0049](../../docs/decisions/0049-the-market-follows-the-place-a-scheme-is-the-countrys-its-contract-the-devices.md)).
