@@ -515,6 +515,12 @@ export async function rotateApiKey(db: Db, apiKeyId: string, overlap?: string) {
     : first<Rotated>(db, 'select * from nexgen.rotate_api_key($1, $2::interval)', [apiKeyId, overlap]);
 }
 
+/** Names the networks a key is used from (`restrict_api_key()`, `203.0.113.0/24`…); an empty list lifts the restriction. */
+export async function restrictApiKey(db: Db, apiKeyId: string, networks: string[]) {
+  return first<{ id: string; prefix: string; allowed_networks: string[] | null }>(db,
+    'select * from nexgen.restrict_api_key($1, $2::cidr[])', [apiKeyId, `{${networks.join(',')}}`]);
+}
+
 /** Withdraws a key, at once. */
 export async function revokeApiKey(db: Db, apiKeyId: string): Promise<{ id: string; revoked: true }> {
   await db.query('select nexgen.revoke_api_key($1)', [apiKeyId]);

@@ -15,8 +15,11 @@ import type { Db } from './db.js';
 import { explain } from './refusal.js';
 import type { SqlClient } from './sql.js';
 
-/** Who the transactions act as. */
-export type Acting = { kind: 'user'; userId: string } | { kind: 'key'; secret: string };
+/**
+ * Who the transactions act as. A key carries the address of the client when the surface knows it, which
+ * `use_api_key()` checks against the networks the key is restricted to.
+ */
+export type Acting = { kind: 'user'; userId: string } | { kind: 'key'; secret: string; address?: string };
 
 export interface Session {
   /** What the transactions act as, for a status line: a user id, or the prefix of a key. */
@@ -50,7 +53,7 @@ export function personSession(client: SqlClient, acting: Acting, options: { writ
         await client.exec('begin');
         try {
           if (acting.kind === 'key') {
-            await client.query('select * from nexgen.use_api_key($1)', [acting.secret]);
+            await client.query('select * from nexgen.use_api_key($1, $2::inet)', [acting.secret, acting.address ?? null]);
           } else {
             await client.query(`select set_config('request.jwt.claims', $1, true)`,
               [JSON.stringify({ sub: acting.userId, role: 'authenticated' })]);

@@ -135,6 +135,16 @@ presents it at the top of a transaction. The key acts as its issuer, within
 its organisation and the capabilities on its list only, and a key holding
 only `.read` capabilities runs its transactions read only.
 
+`rotate_api_key(api_key_id, overlap)` replaces a key without a gap: a new
+key with its name, capabilities, lifetime and networks, the old one valid
+for the overlap (one day by default), then refused as `api_key_expired`.
+`restrict_api_key(api_key_id, networks)` names the networks a key is used
+from (`cidr`, an empty list for anywhere); `use_api_key(secret, address)`
+is told the address of the client by the surface — the MCP server over HTTP
+gives it — and refuses a restricted key from elsewhere
+(`api_key_address_refused`) or where no address is known
+(`api_key_address_unknown`).
+
 ## A portal is an application
 
 A supplier portal — the end customer's screens, its brand, the switches a

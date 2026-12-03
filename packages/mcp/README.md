@@ -119,7 +119,12 @@ endpoint is `405`: this server never speaks first. `handleHttpRequest()`
 **Who a request acts as is decided per request**, from its bearer:
 
 - **A key of Nexgen OS** (`Authorization: Bearer ngk_…`), presented to the
-  database by `use_api_key()`: its issuer, within its organisation.
+  database by `use_api_key()`: its issuer, within its organisation. A key
+  its owner restricted to networks (`restrict_api_key()`) is checked against
+  the address of the client: `handleNodeRequest()` gives the address of the
+  connection; a host behind its own proxy passes `clientAddress(request)`,
+  the address it trusts. Over stdio no address is known, and a restricted
+  key is refused there (`api_key_address_unknown`).
 - **A person's access token**, verified by the installation's Supabase Auth;
   it writes only when the token carries the scope `energy.write`.
 
@@ -176,7 +181,7 @@ client can ask before calling them.
 | `import_project_sheet` | A project sheet ([`@nexgen-os/project-sheet`](../formats/project-sheet/README.md)), as the text of the CSV a spreadsheet saves (`sheet`) or as its `.xlsx` workbook in base64 (`workbook`, the worksheet named by `worksheet`, the first otherwise), each of its projects imported as `import_project` does (`importProjectSheet()`); a sheet with a cell it cannot read is refused whole, `sheet_unreadable`, each problem with its line |
 | `store_series` | Values through `store()`, each dated at the start of its interval, with their source |
 | `import_series` | The readings of a file read by its format library — `homeassistant` — written through `store()` |
-| `create_api_key` · `rotate_api_key` · `revoke_api_key` | A key issued by a person who holds `members.manage`, signed in, with capabilities they hold (`data.read`, `data.write`…); its replacement without a gap, a new secret with the same name, capabilities and lifetime while the old one still works for the overlap (one day by default); and its withdrawal. A key does not issue keys |
+| `create_api_key` · `rotate_api_key` · `restrict_api_key` · `revoke_api_key` | A key issued by a person who holds `members.manage`, signed in, with capabilities they hold (`data.read`, `data.write`…); its replacement without a gap, a new secret with the same name, capabilities, lifetime and networks while the old one still works for the overlap (one day by default); the networks it is used from (an empty list for anywhere); and its withdrawal. A key does not issue keys |
 | `list_modules` | The modules installed and the tools each adds here |
 
 **The modules.** A module installed on the database gets its tools, under

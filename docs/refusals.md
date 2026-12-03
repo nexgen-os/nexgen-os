@@ -12,13 +12,13 @@ command line, the MCP server and the Python client it is the start of the
 line or of the `error` they report. A named refusal is fixed, never retried
 as it is.
 
-This page lists the 312 names the schema of the core and of the modules raise, from
+This page lists the 314 names the schema of the core and of the modules raise, from
 their migrations. "What it says" is the text after the name, `…` standing
 for the value the database puts in at the time. The refusals of a format
 library, a connector, an engine and the command line are named in their
 own README.
 
-- [Core](#core) — 113
+- [Core](#core) — 115
 - [Module `actions`](#module-actions) — 15
 - [Module `battery`](#module-battery) — 5
 - [Module `billing`](#module-billing) — 18
@@ -40,13 +40,15 @@ own README.
 | Name | Raised by | What it says |
 |---|---|---|
 | `already_member` | `nexgen.add_member()` | … is already a member of … |
+| `api_key_address_refused` | `nexgen.use_api_key()` | the key … is not used from …; its owner names its networks with restrict_api_key() |
+| `api_key_address_unknown` | `nexgen.use_api_key()` | the key … is used from named networks only, and this surface does not know the address of its client; use it through the MCP server over HTTP |
 | `api_key_expired` | `nexgen.rotate_api_key()`, `nexgen.use_api_key()` | the key … expired on … |
 | `api_key_expiry_past` | `nexgen.create_api_key()` | … is already past |
 | `api_key_issuer_left` | `nexgen.use_api_key()` | the person who issued the key … is no longer a member of its organisation |
 | `api_key_overlap_invalid` | `nexgen.rotate_api_key()` | the overlap is a duration of zero or more, during which the old key still works |
 | `api_key_revoked` | `nexgen.rotate_api_key()`, `nexgen.use_api_key()` | the key … was withdrawn on … |
 | `api_key_rotated` | `nexgen.rotate_api_key()` | the key … was already replaced by …; rotate that one |
-| `api_key_unknown` | `nexgen.revoke_api_key()`, `nexgen.rotate_api_key()`, `nexgen.use_api_key()` | no key … on an organisation you manage<br>this key was not issued by this installation |
+| `api_key_unknown` | `nexgen.restrict_api_key()`, `nexgen.revoke_api_key()`, `nexgen.rotate_api_key()`, `nexgen.use_api_key()` | no key … on an organisation you manage<br>this key was not issued by this installation |
 | `api_key_without_capability` | `nexgen.create_api_key()` | name what the key may do, data.read or data.write |
 | `as_of_or_horizon` | `nexgen.forecast_at()` | a forecast is read as known at a time, or at a horizon, not both |
 | `attribute_type_not_applicable` | `nexgen.attributes_check()` | … does not apply to a … |
@@ -91,7 +93,7 @@ own README.
 | `meter_not_open` | `nexgen.close_meter()` | … |
 | `municipality_scheme_required` | `nexgen.regions_check()` | … lists municipalities and declares no municipality scheme |
 | `not_a_forecast` | `nexgen.forecast_at()`, `nexgen.series_store_check()`, `nexgen.store()` | series … is …<br>series … is …, its values go to series_values<br>series … is …, its values have no issue time |
-| `not_allowed` | `nexgen.create_api_key()`, `nexgen.publish()`, `nexgen.set_device_status()`, `nexgen.withdraw()` | a document is published by a person who holds publications.manage on its organisation, an owner<br>a key does not issue keys; its issuer does, signed in<br>a key is issued on an organisation by a person who holds members.manage on it<br>a publication is withdrawn by a person who holds publications.manage on its organisation, an owner<br>… is read, not changed, by this person: a device moves under the rights that change it |
+| `not_allowed` | `nexgen.create_api_key()`, `nexgen.publish()`, `nexgen.restrict_api_key()`, `nexgen.set_device_status()`, `nexgen.withdraw()` | a document is published by a person who holds publications.manage on its organisation, an owner<br>a key does not change keys; its issuer does, signed in<br>a key does not issue keys; its issuer does, signed in<br>a key is issued on an organisation by a person who holds members.manage on it<br>a publication is withdrawn by a person who holds publications.manage on its organisation, an owner<br>… is read, not changed, by this person: a device moves under the rights that change it |
 | `object_in_other_organisation` | `nexgen.attach()` | … … |
 | `object_not_found` | `nexgen.object_organisation()`, `nexgen.store()` | …<br>… … |
 | `organisation_not_found` | `nexgen.invite_member()` | … |

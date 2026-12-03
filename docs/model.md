@@ -98,7 +98,8 @@ erDiagram
   organisation by whoever holds `members.manage`, in the columns of Ekwo
   OS's keys: a name, the visible `prefix`, the `key_hash` only,
   `capabilities` (codes of `capabilities` its issuer holds), `created_by`, `expires_at`, `last_used_at`, `revoked_at`,
-  and `replaces`, the key a rotation replaced.
+  `replaces`, the key a rotation replaced, and `allowed_networks`, where it
+  is used from (`restrict_api_key()`, null for anywhere).
   `create_api_key()` returns the secret once, `list_api_keys()` never shows
   it, `rotate_api_key()` replaces a key without a gap — a new key with its
   name, capabilities and lifetime, the old one valid for the overlap, one day

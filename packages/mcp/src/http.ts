@@ -64,6 +64,12 @@ export interface HttpOptions {
   computations?: Computations;
   geocoder?: Geocoder;
   fetch?: typeof globalThis.fetch;
+  /**
+   * The address of the client of a request, which a key restricted to networks is checked against
+   * (`restrict_api_key()`). `handleNodeRequest()` gives the address of the connection; a host behind its own
+   * proxy gives the one it trusts. Without it, a restricted key is refused (`api_key_address_unknown`).
+   */
+  clientAddress?: (request: Request) => string | undefined;
 }
 
 /** RFC 9728: what this resource is, and who authorizes access to it. */
@@ -141,7 +147,8 @@ async function sessionFor(request: Request, options: HttpOptions): Promise<Sessi
   if (bearer.startsWith('ngk_')) {
     // The database checks the key at the top of every transaction; a key
     // without write runs read only, whatever this says.
-    return personSession(await options.connect(), { kind: 'key', secret: bearer }, { writable: true });
+    const address = options.clientAddress?.(request);
+    return personSession(await options.connect(), { kind: 'key', secret: bearer, ...(address ? { address } : {}) }, { writable: true });
   }
   let userId: string;
   try {
@@ -213,7 +220,8 @@ export async function handleNodeRequest(req: IncomingMessage, res: ServerRespons
     headers,
     ...(method === 'GET' || method === 'HEAD' ? {} : { body: Buffer.concat(chunks) }),
   });
-  const response = await handleHttpRequest(request, options);
+  // The address of the connection, unless the host says which one it trusts behind its proxy.
+  const response = await handleHttpRequest(request, { clientAddress: () => req.socket.remoteAddress, ...options });
   res.statusCode = response.status;
   response.headers.forEach((value, name) => res.setHeader(name, value));
   res.end(Buffer.from(await response.arrayBuffer()));

@@ -161,6 +161,14 @@ export const WRITE_TOOLS: Tool[] = [
     run: ({ db }, a) => core.rotateApiKey(db, a.api_key_id, a.overlap),
   }),
   tool({
+    name: 'restrict_api_key',
+    title: 'Name the networks a key is used from',
+    description: 'Restricts a key of an organisation you own to the networks it is used from, in CIDR ("203.0.113.0/24", "2001:db8::/32", one address as /32): from any other address, or where the address of the client is unknown, the key is refused. An empty list lifts the restriction. Only on the person\'s word.',
+    input: z.object({ api_key_id: uuid, networks: z.array(z.string().max(64)).max(100) }),
+    writes: true,
+    run: ({ db }, a) => core.restrictApiKey(db, a.api_key_id, a.networks),
+  }),
+  tool({
     name: 'revoke_api_key',
     title: 'Withdraw a key',
     description: 'Withdraws a key of an organisation you own, at once and for good. Only on the person\'s word.',
