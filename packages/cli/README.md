@@ -152,7 +152,9 @@ repository, `npx tsx modules/cli.ts size …` carries it.
 
 ## Refusals
 
-Every refusal starts with a name: `postgis_required` (with the line to run),
+The refusals the database raises are listed in
+[`docs/refusals.md`](../../docs/refusals.md). Those of the command line
+itself also start with a name: `postgis_required` (with the line to run),
 `not_installed`, `package_too_old` (the database is newer than this package),
 `database_too_old` (the database is below this package's floor: run the
 release named first), `unknown_module`, `unknown_pack`,

@@ -154,7 +154,9 @@ Four things only you do here:
 Every refusal is named: `invalid_identifier`, `time_zone_required`,
 `series_not_found`, `forecast_values_required`, `participant_group_carries`,
 `weather_source_unknown`, `already_imported`, `crs_required`… The name says
-what to fix. Report it with the name; do not retry blindly.
+what to fix. Report it with the name; do not retry blindly. Every name the
+schema of the core and of the modules raises, with the function that raises
+it and what it says, is listed in [docs/refusals.md](docs/refusals.md).
 
 ## For an agent working on the code
 
