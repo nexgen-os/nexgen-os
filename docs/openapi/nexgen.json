@@ -2482,7 +2482,7 @@
       "post": {
         "operationId": "nexgen.list_api_keys",
         "summary": "nexgen.list_api_keys()",
-        "description": "The keys of an organisation, as whoever holds members.manage sees them: never the secret, never its hash. replaces names the key a rotation replaced.",
+        "description": "The keys of an organisation, as whoever holds members.manage sees them: never the secret, never its hash. replaces names the key a rotation replaced, allowed_networks where the key is used from (null for anywhere).",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -2557,6 +2557,12 @@
                       "replaces": {
                         "type": "string",
                         "format": "uuid"
+                      },
+                      "allowed_networks": {
+                        "type": "array",
+                        "items": {
+                          "description": "Postgres type cidr"
+                        }
                       }
                     }
                   }
@@ -3801,6 +3807,78 @@
         }
       }
     },
+    "/rpc/restrict_api_key": {
+      "post": {
+        "operationId": "nexgen.restrict_api_key",
+        "summary": "nexgen.restrict_api_key()",
+        "description": "Sets the networks a key is used from, as whoever holds members.manage on its organisation; an empty or null list lifts the restriction. Refusals: api_key_unknown, not_allowed.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_api_key_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_networks": {
+                    "type": "array",
+                    "items": {
+                      "description": "Postgres type cidr"
+                    }
+                  }
+                },
+                "required": [
+                  "p_api_key_id",
+                  "p_networks"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "prefix": {
+                        "type": "string"
+                      },
+                      "allowed_networks": {
+                        "type": "array",
+                        "items": {
+                          "description": "Postgres type cidr"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/retire_device": {
       "post": {
         "operationId": "nexgen.retire_device",
@@ -4906,7 +4984,7 @@
       "post": {
         "operationId": "nexgen.use_api_key",
         "summary": "nexgen.use_api_key()",
-        "description": "Presents a key for the rest of the transaction: refuses an unknown, revoked or expired key and one whose issuer left (api_key_unknown, api_key_revoked, api_key_expired, api_key_issuer_left), records the use, puts the issuer in the claims (auth.uid() is that person, within the key's organisation), and makes the transaction read only for a key that holds only .read capabilities.",
+        "description": "Presents a key for the rest of the transaction, from the address of the client the surface gives: refuses an unknown, revoked or expired key, a key restricted to networks the address is not in or used where no address is known, and one whose issuer left (api_key_unknown, api_key_revoked, api_key_expired, api_key_address_refused, api_key_address_unknown, api_key_issuer_left), records the use, puts the issuer in the claims (auth.uid() is that person, within the key's organisation), and makes the transaction read only for a key that holds only .read capabilities.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -4921,6 +4999,9 @@
                 "properties": {
                   "p_secret": {
                     "type": "string"
+                  },
+                  "p_address": {
+                    "description": "Postgres type inet"
                   }
                 },
                 "required": [
