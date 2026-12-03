@@ -107,4 +107,55 @@ describe('api keys', () => {
     await db.query('delete from organisation_members where organisation_id = $1 and user_id = $2', [org, USER_B]);
     await expect(withKey(keyOfB.secret, 'select 1')).rejects.toThrow(/^api_key_issuer_left:/);
   });
+
+  it('is replaced without a gap: a new secret, the old one until the overlap ends', async () => {
+    const lifetime = 90 * 24 * 3600_000;
+    const old = await issue(['data.read', 'data.write'], new Date(Date.now() + lifetime).toISOString());
+    const [next] = await as<{ api_key_id: string; secret: string; prefix: string; capabilities: string[]; expires_at: Date; replaces: string; replaced_until: Date }>(USER_A,
+      `select * from rotate_api_key($1, interval '1 hour')`, [old.api_key_id]);
+    expect(next!.secret).toMatch(new RegExp(`^ngk_${next!.prefix}_[0-9a-f]{64}$`));
+    expect(next!.secret).not.toBe(old.secret);
+    expect(next!.capabilities).toEqual(['data.read', 'data.write']);
+    expect(next!.replaces).toBe(old.api_key_id);
+    // The same lifetime from now, and the old key one hour more.
+    expect(Math.abs(new Date(next!.expires_at).getTime() - Date.now() - lifetime)).toBeLessThan(60_000);
+    expect(Math.abs(new Date(next!.replaced_until).getTime() - Date.now() - 3600_000)).toBeLessThan(60_000);
+
+    // Both work during the overlap, each as its issuer.
+    expect(await withKey(old.secret, 'select auth.uid() as uid')).toEqual([{ uid: USER_A }]);
+    expect(await withKey(next!.secret, 'select auth.uid() as uid')).toEqual([{ uid: USER_A }]);
+    const listed = await as<{ id: string; name: string; replaces: string | null }>(USER_A,
+      'select id, name, replaces from list_api_keys($1) where id in ($2, $3)', [org, old.api_key_id, next!.api_key_id]);
+    expect(listed).toContainEqual({ id: next!.api_key_id, name: 'Nightly import', replaces: old.api_key_id });
+
+    // A key is replaced once; then the old one ends on its own.
+    await expect(as(USER_A, 'select * from rotate_api_key($1)', [old.api_key_id])).rejects.toThrow(/^api_key_rotated:/);
+    await db.query(`update api_keys set expires_at = created_at + interval '1 millisecond' where id = $1`, [old.api_key_id]);
+    await expect(withKey(old.secret, 'select 1')).rejects.toThrow(/^api_key_expired:/);
+    expect(await withKey(next!.secret, 'select 1 as one')).toEqual([{ one: 1 }]);
+  });
+
+  it('keeps a key without an expiry without one, and never extends the old key', async () => {
+    const forever = await issue(['data.read']);
+    const [next] = await as<{ expires_at: Date | null; replaced_until: Date }>(USER_A,
+      `select * from rotate_api_key($1)`, [forever.api_key_id]);
+    expect(next!.expires_at).toBeNull();
+    // One day by default.
+    expect(Math.abs(new Date(next!.replaced_until).getTime() - Date.now() - 24 * 3600_000)).toBeLessThan(60_000);
+
+    const soon = new Date(Date.now() + 10 * 60_000);
+    const short = await issue(['data.read'], soon.toISOString());
+    const [after] = await as<{ replaced_until: Date }>(USER_A, `select * from rotate_api_key($1, interval '7 days')`, [short.api_key_id]);
+    expect(new Date(after!.replaced_until).getTime()).toBe(soon.getTime());
+  });
+
+  it('is refused to anybody but an owner, to a key, and for a key withdrawn or a negative overlap', async () => {
+    const key = await issue(['data.read']);
+    await expect(as(USER_B, 'select * from rotate_api_key($1)', [key.api_key_id])).rejects.toThrow(/^api_key_unknown:/);
+    await expect(as(USER_A, `select * from rotate_api_key($1, interval '-1 hour')`, [key.api_key_id])).rejects.toThrow(/^api_key_overlap_invalid:/);
+    const writer = await issue(['data.read', 'members.manage']);
+    await expect(withKey(writer.secret, 'select * from rotate_api_key($1)', [key.api_key_id])).rejects.toThrow(/^not_allowed:/);
+    await as(USER_A, 'select revoke_api_key($1)', [key.api_key_id]);
+    await expect(as(USER_A, 'select * from rotate_api_key($1)', [key.api_key_id])).rejects.toThrow(/^api_key_revoked:/);
+  });
 });
