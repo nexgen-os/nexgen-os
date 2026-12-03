@@ -1,0 +1,173 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Nexgen OS — the functions of the schema battery",
+    "version": "unreleased",
+    "description": "The functions of this schema as the REST API of an installation serves them (PostgREST): POST /rest/v1/rpc/<name> with the schema in the Content-Profile header and the named arguments as one JSON object. Every function acts as the person whose session or key calls it, under row level security. A refusal starts with its name: docs/refusals.md."
+  },
+  "servers": [
+    {
+      "url": "https://{project}.supabase.co/rest/v1",
+      "variables": {
+        "project": {
+          "default": "your-project-ref"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/rpc/battery_of": {
+      "post": {
+        "operationId": "battery.battery_of",
+        "summary": "battery.battery_of()",
+        "description": "The figures a dispatch of a battery reads at a moment, each {value, level} with where it came from: usable capacity (the device, else its product times its unit count; capacity_required), charge and discharge power (the device, its battery product, its rated power, its product's unit power, else capacity times the battery_c_rate parameter_of() resolves), round-trip efficiency (the device, its battery product, else parameter_of()), the band of state of charge in percent, the objective, the perimeter, the peak threshold, the cycle life. Refuses device_not_found, battery_not_described, capacity_required, and what parameter_of() refuses.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_device_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_device_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/parameter_or_null": {
+      "post": {
+        "operationId": "battery.parameter_or_null",
+        "summary": "battery.parameter_or_null()",
+        "description": "parameter_of(), null where the value is missing or not decided (parameter_missing, parameter_not_decided); parameter_ambiguous still raises.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_attribute_type": {
+                    "type": "string"
+                  },
+                  "p_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_kind",
+                  "p_id",
+                  "p_attribute_type",
+                  "p_at"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The access token of a session of the installation (Supabase Auth); the project key goes in the apikey header"
+      }
+    },
+    "parameters": {
+      "ContentProfile": {
+        "name": "Content-Profile",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "const": "battery"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "description": "A refusal of the database; `message` starts with its name (docs/refusals.md)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "details": {},
+                "hint": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

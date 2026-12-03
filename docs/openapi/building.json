@@ -1,0 +1,1007 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Nexgen OS — the functions of the schema building",
+    "version": "unreleased",
+    "description": "The functions of this schema as the REST API of an installation serves them (PostgREST): POST /rest/v1/rpc/<name> with the schema in the Content-Profile header and the named arguments as one JSON object. Every function acts as the person whose session or key calls it, under row level security. A refusal starts with its name: docs/refusals.md."
+  },
+  "servers": [
+    {
+      "url": "https://{project}.supabase.co/rest/v1",
+      "variables": {
+        "project": {
+          "default": "your-project-ref"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/rpc/add_building": {
+      "post": {
+        "operationId": "building.add_building",
+        "summary": "building.add_building()",
+        "description": "Describes a building of a participant, on its ground when a site is named, with the identifier its source gives it. The metadata carry what the file it was read from says and no column holds. Refuses participant_not_found, building_site_of_other_participant, invalid_geometry. Returns its id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_name": {
+                    "type": "string"
+                  },
+                  "p_footprint": {
+                    "type": "object",
+                    "description": "GeoJSON geometry (PostGIS)"
+                  },
+                  "p_elevation_m": {
+                    "type": "number"
+                  },
+                  "p_height_m": {
+                    "type": "number"
+                  },
+                  "p_use": {
+                    "type": "string"
+                  },
+                  "p_source_code": {
+                    "type": "string"
+                  },
+                  "p_metadata": {},
+                  "p_site_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_global_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_participant_id",
+                  "p_name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/add_model": {
+      "post": {
+        "operationId": "building.add_model",
+        "summary": "building.add_model()",
+        "description": "Describes a georeferenced model of a building or a ground (a site): its file by address, format, size and checksum, its placement by origin (in the frame p_srid names, else in WGS 84), heading, scale, units, up axis and vertical datum, its bounds and the source's georeferencing block. Refuses model_host_kind, model_origin_required, crs_unknown, already_imported. Returns its id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_host_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_name": {
+                    "type": "string"
+                  },
+                  "p_format": {
+                    "type": "string"
+                  },
+                  "p_uri": {
+                    "type": "string"
+                  },
+                  "p_origin": {
+                    "type": "object",
+                    "description": "GeoJSON geometry (PostGIS)"
+                  },
+                  "p_srid": {
+                    "type": "integer"
+                  },
+                  "p_heading_deg": {
+                    "type": "number"
+                  },
+                  "p_scale": {
+                    "type": "number"
+                  },
+                  "p_unit_m": {
+                    "type": "number"
+                  },
+                  "p_up_axis": {
+                    "type": "string"
+                  },
+                  "p_vertical_datum": {
+                    "type": "string"
+                  },
+                  "p_bounds": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "p_lod": {
+                    "type": "string"
+                  },
+                  "p_checksum": {
+                    "type": "string"
+                  },
+                  "p_byte_size": {
+                    "type": "integer"
+                  },
+                  "p_media_type": {
+                    "type": "string"
+                  },
+                  "p_georeference": {},
+                  "p_source_code": {
+                    "type": "string"
+                  },
+                  "p_captured_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_metadata": {}
+                },
+                "required": [
+                  "p_host_id",
+                  "p_name",
+                  "p_format",
+                  "p_uri",
+                  "p_origin"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/add_site": {
+      "post": {
+        "operationId": "building.add_site",
+        "summary": "building.add_site()",
+        "description": "Describes the ground of a participant: its parcel, its area, its use, with the source it came from. Refuses participant_not_found, invalid_geometry. Returns its id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_name": {
+                    "type": "string"
+                  },
+                  "p_geometry": {
+                    "type": "object",
+                    "description": "GeoJSON geometry (PostGIS)"
+                  },
+                  "p_area_m2": {
+                    "type": "number"
+                  },
+                  "p_use": {
+                    "type": "string"
+                  },
+                  "p_source_code": {
+                    "type": "string"
+                  },
+                  "p_metadata": {}
+                },
+                "required": [
+                  "p_participant_id",
+                  "p_name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/add_space": {
+      "post": {
+        "operationId": "building.add_space",
+        "summary": "building.add_space()",
+        "description": "Describes a floor, a room, a zone or a unit of a building, under another space when a parent is given, with the source it came from and the metadata of its file. Refuses space_outside_building, space_cycle. Returns its id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_building_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_name": {
+                    "type": "string"
+                  },
+                  "p_parent_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_level": {
+                    "type": "integer"
+                  },
+                  "p_geometry": {
+                    "type": "object",
+                    "description": "GeoJSON geometry (PostGIS)"
+                  },
+                  "p_elevation_m": {
+                    "type": "number"
+                  },
+                  "p_height_m": {
+                    "type": "number"
+                  },
+                  "p_source_code": {
+                    "type": "string"
+                  },
+                  "p_metadata": {},
+                  "p_global_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_building_id",
+                  "p_kind",
+                  "p_name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/add_surface": {
+      "post": {
+        "operationId": "building.add_surface",
+        "summary": "building.add_surface()",
+        "description": "Describes a roof face, a facade, a ground area or a carport on a building or on the ground of a participant (a site); a roof or facade without an orientation takes the one of its 3D polygon. Refuses surface_host_kind, orientation_unknown, invalid_geometry. Returns its id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_host_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_name": {
+                    "type": "string"
+                  },
+                  "p_geometry": {
+                    "type": "object",
+                    "description": "GeoJSON geometry (PostGIS)"
+                  },
+                  "p_azimuth_deg": {
+                    "type": "number"
+                  },
+                  "p_tilt_deg": {
+                    "type": "number"
+                  },
+                  "p_source_code": {
+                    "type": "string"
+                  },
+                  "p_metadata": {},
+                  "p_global_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_host_id",
+                  "p_kind",
+                  "p_name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/building_of": {
+      "post": {
+        "operationId": "building.building_of",
+        "summary": "building.building_of()",
+        "description": "The building an object (its kind and id) is in or on — itself, a space, a surface. Null when it is in none.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_kind",
+                  "p_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/building_volume": {
+      "post": {
+        "operationId": "building.building_volume",
+        "summary": "building.building_volume()",
+        "description": "Level-of-detail 1 block of a building: its footprint extruded from its elevation by its height. Derived, never stored.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_building_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_building_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "GeoJSON geometry (PostGIS)"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/footprint_volume": {
+      "post": {
+        "operationId": "building.footprint_volume",
+        "summary": "building.footprint_volume()",
+        "description": "The level-of-detail 1 block of a footprint between two heights, as a polyhedral surface.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_footprint": {
+                    "type": "object",
+                    "description": "GeoJSON geometry (PostGIS)"
+                  },
+                  "p_base": {
+                    "type": "number"
+                  },
+                  "p_top": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "p_footprint",
+                  "p_base",
+                  "p_top"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "GeoJSON geometry (PostGIS)"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/heating_need": {
+      "post": {
+        "operationId": "building.heating_need",
+        "summary": "building.heating_need()",
+        "description": "The transmission heat need of a building over [from, to) by the degree-day method, in kWh: H_T (building.transmission_heat_loss) x the heating degree-days of a temperature series against the base the caller gives (weather.degree_days) x 24 h. {kwh, h_t_w_per_k, degree_days, base, days, days_missing, series_id, method, transmission_heat_loss}. kwh is null when H_T is unknown or no day has a temperature; a day without a temperature is counted in days_missing, never as zero. Gains (solar, internal) and ventilation are not modelled. Refuses building_not_found, weather_module_required, and what weather.degree_days() refuses (base_required, series_not_found, temperature_required, time_zone_required).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_building_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_series_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_base": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "p_building_id",
+                  "p_series_id",
+                  "p_from",
+                  "p_to",
+                  "p_base"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/model_footprint": {
+      "post": {
+        "operationId": "building.model_footprint",
+        "summary": "building.model_footprint()",
+        "description": "The plan of a model's bounding box at its lowest height, placed in WGS 84 (model_to_world). Null without bounds.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_model_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_model_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "GeoJSON geometry (PostGIS)"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/model_to_world": {
+      "post": {
+        "operationId": "building.model_to_world",
+        "summary": "building.model_to_world()",
+        "description": "A geometry in a model's coordinates and units, placed in WGS 84 by the model's frame, origin, heading, scale, units and up axis. Refuses model_not_found.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_model_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_local": {
+                    "type": "object",
+                    "description": "GeoJSON geometry (PostGIS)"
+                  }
+                },
+                "required": [
+                  "p_model_id",
+                  "p_local"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "GeoJSON geometry (PostGIS)"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/participant_of": {
+      "post": {
+        "operationId": "building.participant_of",
+        "summary": "building.participant_of()",
+        "description": "The participant a site, a building, a space, a surface or a model belongs to, through their foreign keys.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_kind",
+                  "p_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/places_of": {
+      "post": {
+        "operationId": "building.places_of",
+        "summary": "building.places_of()",
+        "description": "What is built above an object, nearest first: a space's spaces, building and ground; a surface's building and ground; a building's ground.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_kind",
+                  "p_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string"
+                      },
+                      "object_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/surface_orientation": {
+      "post": {
+        "operationId": "building.surface_orientation",
+        "summary": "building.surface_orientation()",
+        "description": "Azimuth (degrees clockwise from true north) and tilt (degrees from horizontal) of a planar 3D polygon. Null when the polygon has no height; the azimuth of a flat face is null.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_geom": {
+                    "type": "object",
+                    "description": "GeoJSON geometry (PostGIS)"
+                  }
+                },
+                "required": [
+                  "p_geom"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "azimuth_deg": {
+                      "type": "number"
+                    },
+                    "tilt_deg": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/transmission_heat_loss": {
+      "post": {
+        "operationId": "building.transmission_heat_loss",
+        "summary": "building.transmission_heat_loss()",
+        "description": "The direct transmission heat transfer coefficient of the envelope of a building, H_T in W/K: the sum of area_m2 x u_value over its faces facing outside (is_external), the direct term of EN ISO 13789. {h_t_w_per_k, area_m2, faces: [{surface_id, name, kind, area_m2, u_value, w_per_k}], missing: [{surface_id, name, kind, lacks}], undecided: [{surface_id, name, kind}], method, not_modelled}. h_t_w_per_k is null when a face facing outside lacks its area or its transmittance, when a face does not say which side it faces, or when no face is described. Thermal bridges, the ground, unheated spaces and ventilation are not modelled. Refuses building_not_found.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_building_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_building_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The access token of a session of the installation (Supabase Auth); the project key goes in the apikey header"
+      }
+    },
+    "parameters": {
+      "ContentProfile": {
+        "name": "Content-Profile",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "const": "building"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "description": "A refusal of the database; `message` starts with its name (docs/refusals.md)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "details": {},
+                "hint": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

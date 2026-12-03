@@ -1,0 +1,5051 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Nexgen OS — the functions of the schema nexgen",
+    "version": "unreleased",
+    "description": "The functions of this schema as the REST API of an installation serves them (PostgREST): POST /rest/v1/rpc/<name> with the schema in the Content-Profile header and the named arguments as one JSON object. Every function acts as the person whose session or key calls it, under row level security. A refusal starts with its name: docs/refusals.md."
+  },
+  "servers": [
+    {
+      "url": "https://{project}.supabase.co/rest/v1",
+      "variables": {
+        "project": {
+          "default": "your-project-ref"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/rpc/accept_invitation": {
+      "post": {
+        "operationId": "nexgen.accept_invitation",
+        "summary": "nexgen.accept_invitation()",
+        "description": "The signed-in person takes the invitation of a link: a member of the organisation, or of the project, in the role offered, or the account of the participant. Refuses participant_has_account, sign_in_required, invitation_not_found, invitation_revoked, invitation_already_accepted, invitation_expired, invitation_for_other_email.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_token": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_token"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/accept_invitations": {
+      "post": {
+        "operationId": "nexgen.accept_invitations",
+        "summary": "nexgen.accept_invitations()",
+        "description": "Takes every open invitation sent to the address of the person signed in, as they sign in; returns how many. Refuses sign_in_required.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/add_identifier": {
+      "post": {
+        "operationId": "nexgen.add_identifier",
+        "summary": "nexgen.add_identifier()",
+        "description": "Records an identifier an object (its kind and id) is known by elsewhere. Refuses kind_unknown, object_not_found, invalid_identifier, identifier_taken.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_object_kind": {
+                    "type": "string"
+                  },
+                  "p_object_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_scheme": {
+                    "type": "string"
+                  },
+                  "p_value": {
+                    "type": "string"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_object_kind",
+                  "p_object_id",
+                  "p_scheme",
+                  "p_value"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/add_member": {
+      "post": {
+        "operationId": "nexgen.add_member",
+        "summary": "nexgen.add_member()",
+        "description": "Gives a person a role in an organisation. Owners only (row level security); already_member when they have one.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_organisation_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_user_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_role": {
+                    "description": "Postgres type member_role"
+                  }
+                },
+                "required": [
+                  "p_organisation_id",
+                  "p_user_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/aggregate": {
+      "post": {
+        "operationId": "nexgen.aggregate",
+        "summary": "nexgen.aggregate()",
+        "description": "Several series of one summable quantity added up on a regular step, each read by resample() on the same buckets: the total, how many series held a value in the bucket, their samples and expected counts, and the worst quality. Refuses series_required, series_not_found, quantities_differ, quantity_not_summable, time_zone_required (series in several time zones and none given), step_unsupported.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_series_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_step": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  },
+                  "p_time_zone": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_series_ids",
+                  "p_from",
+                  "p_to",
+                  "p_step"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "bucket": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "series": {
+                        "type": "integer"
+                      },
+                      "samples": {
+                        "type": "integer"
+                      },
+                      "expected": {
+                        "type": "integer"
+                      },
+                      "quality": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/area_m2": {
+      "post": {
+        "operationId": "nexgen.area_m2",
+        "summary": "nexgen.area_m2()",
+        "description": "Horizontal (plan) area in square metres of a WGS 84 polygon.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_geom": {
+                    "type": "object",
+                    "description": "GeoJSON geometry (PostGIS)"
+                  }
+                },
+                "required": [
+                  "p_geom"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/assign_meter": {
+      "post": {
+        "operationId": "nexgen.assign_meter",
+        "summary": "nexgen.assign_meter()",
+        "description": "Gives a meter to another participant (a new tenant, a new owner). Refuses meter_not_found, participant_group_carries, parent_in_other_organisation.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_meter_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_meter_id",
+                  "p_participant_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/attach_document": {
+      "post": {
+        "operationId": "nexgen.attach_document",
+        "summary": "nexgen.attach_document()",
+        "description": "Attaches a file to an object (its kind and id): a permit, a datasheet, a report, a photo, with its size in bytes and its checksum when known; the user who calls is its uploader. Refuses kind_unknown, object_not_found. Returns its id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_object_kind": {
+                    "type": "string"
+                  },
+                  "p_object_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_name": {
+                    "type": "string"
+                  },
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_uri": {
+                    "type": "string"
+                  },
+                  "p_media_type": {
+                    "type": "string"
+                  },
+                  "p_source_code": {
+                    "type": "string"
+                  },
+                  "p_source": {
+                    "type": "string"
+                  },
+                  "p_captured_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_byte_size": {
+                    "type": "integer"
+                  },
+                  "p_checksum": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_object_kind",
+                  "p_object_id",
+                  "p_name",
+                  "p_kind",
+                  "p_uri"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/attribute_at": {
+      "post": {
+        "operationId": "nexgen.attribute_at",
+        "summary": "nexgen.attribute_at()",
+        "description": "The attribute row of one object and attribute type holding at a moment; null when none. The installed power of a participant or a project whose producing devices carry a power is computed from them (installed_power()) and answered as a row that is stored nowhere, with the object's id; the attribute declared by hand is read only when no device carries it.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_object_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_attribute_type": {
+                    "type": "string"
+                  },
+                  "p_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_object_id",
+                  "p_attribute_type",
+                  "p_at"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type attributes"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/attribute_value_check": {
+      "post": {
+        "operationId": "nexgen.attribute_value_check",
+        "summary": "nexgen.attribute_value_check()",
+        "description": "Refuses, as invalid_value, a value that does not fit its attribute type: datatype, range, allowed values.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_attribute_type": {
+                    "type": "string"
+                  },
+                  "p_value": {}
+                },
+                "required": [
+                  "p_attribute_type",
+                  "p_value"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/attributes_of": {
+      "post": {
+        "operationId": "nexgen.attributes_of",
+        "summary": "nexgen.attributes_of()",
+        "description": "Every attribute of an object holding at a moment, as one JSON object. The one place attributes are read from.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_object_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_object_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/caller_bypasses_rls": {
+      "post": {
+        "operationId": "nexgen.caller_bypasses_rls",
+        "summary": "nexgen.caller_bypasses_rls()",
+        "description": "True when the calling role bypasses row level security (a superuser, service_role): the one case where a read function skips the organisation check.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/close_meter": {
+      "post": {
+        "operationId": "nexgen.close_meter",
+        "summary": "nexgen.close_meter()",
+        "description": "Ends the period an identifier names a connection point: the register retired it. Refuses meter_not_open.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_meter_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_on": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "p_meter_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/condition_check": {
+      "post": {
+        "operationId": "nexgen.condition_check",
+        "summary": "nexgen.condition_check()",
+        "description": "Returns a condition in its one shape — {project_kind, segment, device_type, density_class, attribute: {attribute_type, op, value}}, every key optional — or refuses condition_invalid, naming what is wrong. Read by defaults and by the action templates.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_condition": {}
+                },
+                "required": [
+                  "p_condition"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/condition_facts": {
+      "post": {
+        "operationId": "nexgen.condition_facts",
+        "summary": "nexgen.condition_facts()",
+        "description": "What a condition is matched against for an object of the core at a moment: {object_kind, object_id, at, project_kind, segment, device_type, density_class}, each when the object has it.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_kind",
+                  "p_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/condition_matches": {
+      "post": {
+        "operationId": "nexgen.condition_matches",
+        "summary": "nexgen.condition_matches()",
+        "description": "Whether an object meets a condition, by its facts (condition_facts()): every criterion given holds, a kind, a segment or a device type matching its refinements too; an attribute criterion reads the object's own attribute at the moment of the facts, and answers null when the object has none. One matcher for parameter_of() and actions.plan().",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_condition": {},
+                  "p_facts": {}
+                },
+                "required": [
+                  "p_condition",
+                  "p_facts"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/condition_specificity": {
+      "post": {
+        "operationId": "nexgen.condition_specificity",
+        "summary": "nexgen.condition_specificity()",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_condition": {}
+                },
+                "required": [
+                  "p_condition"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/convert_unit": {
+      "post": {
+        "operationId": "nexgen.convert_unit",
+        "summary": "nexgen.convert_unit()",
+        "description": "A value converted from one unit to another, each named by its code or symbol, through the factor and offset of the units vocabulary; two currencies never convert. Refuses unit_unknown, unit_incompatible.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_value": {
+                    "type": "number"
+                  },
+                  "p_from": {
+                    "type": "string"
+                  },
+                  "p_to": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_value",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/country_of": {
+      "post": {
+        "operationId": "nexgen.country_of",
+        "summary": "nexgen.country_of()",
+        "description": "The country of the place of the participant an object belongs to. Selects the country packs and the country level of parameter_of().",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_kind",
+                  "p_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/coverage": {
+      "post": {
+        "operationId": "nexgen.coverage",
+        "summary": "nexgen.coverage()",
+        "description": "The gaps of a regular series between two instants: each stretch of expected values that are absent or missing, with its bounds and its count. Refuses series_not_found, series_step_required, step_unsupported.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_series_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_series_id",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "gap_from": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "gap_to": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "missing": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/create_api_key": {
+      "post": {
+        "operationId": "nexgen.create_api_key",
+        "summary": "nexgen.create_api_key()",
+        "description": "Issues a key on an organisation, acting as the person who issues it (members.manage), with capabilities that person holds, and returns the secret once. Only its sha256 is kept. Refusals: not_allowed, api_key_without_capability, unknown_capability, capability_not_held, api_key_expiry_past.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_organisation_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_name": {
+                    "type": "string"
+                  },
+                  "p_capabilities": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "p_expires_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_organisation_id",
+                  "p_name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "api_key_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "secret": {
+                        "type": "string"
+                      },
+                      "prefix": {
+                        "type": "string"
+                      },
+                      "capabilities": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "expires_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/create_organisation": {
+      "post": {
+        "operationId": "nexgen.create_organisation",
+        "summary": "nexgen.create_organisation()",
+        "description": "Creates an organisation; the signed-in user becomes its owner. Returns its id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/create_project": {
+      "post": {
+        "operationId": "nexgen.create_project",
+        "summary": "nexgen.create_project()",
+        "description": "Opens a project in an organisation, in the country whose rules apply, with the frame it is carried out in (project_kinds) or none. Refusals: country_required, project_kind_unknown, project_kind_foreign, and row level security for a caller who does not write the organisation.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_organisation_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_name": {
+                    "type": "string"
+                  },
+                  "p_country": {
+                    "type": "string"
+                  },
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_start_date": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "p_organisation_id",
+                  "p_name",
+                  "p_country"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/currency_of": {
+      "post": {
+        "operationId": "nexgen.currency_of",
+        "summary": "nexgen.currency_of()",
+        "description": "The currency of the country of an object (its participant's place, or its project's country); null for an organisation or a country no pack declares.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_kind",
+                  "p_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/currency_units": {
+      "post": {
+        "operationId": "nexgen.currency_units",
+        "summary": "nexgen.currency_units()",
+        "description": "Copies the currency pattern of the units vocabulary (XXX-PER-MegaW-HR, ¤/MWh) for a currency (EUR-PER-MegaW-HR, EUR/MWh); written for every currency a country declares. Returns the units added. Refuses currency_invalid.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_currency": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_currency"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/current_api_key_organisation": {
+      "post": {
+        "operationId": "nexgen.current_api_key_organisation",
+        "summary": "nexgen.current_api_key_organisation()",
+        "description": "The organisation the key presented in this transaction was issued on, null when the caller is a person's own session.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/declare_meter": {
+      "post": {
+        "operationId": "nexgen.declare_meter",
+        "summary": "nexgen.declare_meter()",
+        "description": "Declares a connection point carried by a participant under the identifier its operator knows. Refuses participant_not_found, invalid_identifier, meter_already_open, participant_group_carries. Returns its id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_identifier": {
+                    "type": "string"
+                  },
+                  "p_scheme": {
+                    "type": "string"
+                  },
+                  "p_resource": {
+                    "type": "string"
+                  },
+                  "p_direction": {
+                    "type": "string"
+                  },
+                  "p_valid_from": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "p_name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_participant_id",
+                  "p_identifier",
+                  "p_scheme"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/device_type_is_a": {
+      "post": {
+        "operationId": "nexgen.device_type_is_a",
+        "summary": "nexgen.device_type_is_a()",
+        "description": "True when the type is the ancestor or one of its refinements (is_a() on device_types).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_type": {
+                    "type": "string"
+                  },
+                  "p_ancestor": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_type",
+                  "p_ancestor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/export_rows": {
+      "post": {
+        "operationId": "nexgen.export_rows",
+        "summary": "nexgen.export_rows()",
+        "description": "The values of several series between two instants as the rows of the files door — series, instant, value, quality — sorted by series and time. Refuses series_not_found.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_series_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_series_ids",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "series_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "quality": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/fill": {
+      "post": {
+        "operationId": "nexgen.fill",
+        "summary": "nexgen.fill()",
+        "description": "resample() on every bucket of the period, empty buckets filled on the fly (none, zero, previous, linear) and flagged estimated, or missing when they cannot be filled. Writes nothing. Refuses fill_method_unknown and what resample() refuses.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_series_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_step": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  },
+                  "p_method": {
+                    "type": "string"
+                  },
+                  "p_time_zone": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_series_id",
+                  "p_from",
+                  "p_to",
+                  "p_step"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "bucket": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "quality": {
+                        "type": "integer"
+                      },
+                      "samples": {
+                        "type": "integer"
+                      },
+                      "expected": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/forecast_at": {
+      "post": {
+        "operationId": "nexgen.forecast_at",
+        "summary": "nexgen.forecast_at()",
+        "description": "A forecast between two instants as known at p_as_of, or issued at least p_horizon before each instant, or its latest issue; each value with its issue time. Refuses series_not_found, not_a_forecast, as_of_or_horizon.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_series_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_as_of": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_horizon": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  }
+                },
+                "required": [
+                  "p_series_id",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "issued_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/has_capability": {
+      "post": {
+        "operationId": "nexgen.has_capability",
+        "summary": "nexgen.has_capability()",
+        "description": "Whether the signed-in user may do one named thing (a capabilities code) on one object of the core named by its kind and id: the question every policy and every gesture asks. Resolves the organisation membership, the project share and the account of the participant (row_has_capability).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_object_kind": {
+                    "type": "string"
+                  },
+                  "p_object_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_capability": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_object_kind",
+                  "p_object_id",
+                  "p_capability"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/identifier_valid": {
+      "post": {
+        "operationId": "nexgen.identifier_valid",
+        "summary": "nexgen.identifier_valid()",
+        "description": "True when the value matches the pattern of its scheme, or the scheme has none.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_scheme": {
+                    "type": "string"
+                  },
+                  "p_value": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_scheme",
+                  "p_value"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/install_device": {
+      "post": {
+        "operationId": "nexgen.install_device",
+        "summary": "nexgen.install_device()",
+        "description": "Installs a device behind the meters of a participant, as an instance of a product when one is named (its manufacturer, model and power by default), else with the manufacturer, model and serial number of its nameplate. In the status given, else planned until its installation date. Refuses participant_not_found, device_type_unknown, product_not_found, participant_group_carries. Returns its id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_device_type": {
+                    "type": "string"
+                  },
+                  "p_name": {
+                    "type": "string"
+                  },
+                  "p_product_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_rated_power_kw": {
+                    "type": "number"
+                  },
+                  "p_installed_on": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "p_source_code": {
+                    "type": "string"
+                  },
+                  "p_unit_count": {
+                    "type": "integer"
+                  },
+                  "p_nameplate": {},
+                  "p_status": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_participant_id",
+                  "p_device_type",
+                  "p_name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/installed_power": {
+      "post": {
+        "operationId": "nexgen.installed_power",
+        "summary": "nexgen.installed_power()",
+        "description": "The installed power of a participant or of a project at a moment, in kW: the sum of the rated powers of the electricity-producing devices (type generator and its refinements) behind the participant, or behind the participants of the project, that are not removed at that moment. A planned device counts: a project under study describes what will be installed. Null when no such device carries a power.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_object_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_object_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/invitation_token_hash": {
+      "post": {
+        "operationId": "nexgen.invitation_token_hash",
+        "summary": "nexgen.invitation_token_hash()",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_token": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_token"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/invite_member": {
+      "post": {
+        "operationId": "nexgen.invite_member",
+        "summary": "nexgen.invite_member()",
+        "description": "Offers a person, by email, a membership of an organisation (owner, editor, viewer) or of one of its projects (editor, viewer), for fourteen days unless said otherwise; returns (invitation_id, token, expires_at), the token to send in a link, once: only its hash is kept. Re-inviting the same address revokes the invitation still open to it. The gesture of Ekwo OS of the same name. Refuses organisation_not_found, owner_required, project_in_other_organisation, invitations_role, invitations_email_format.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_organisation_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_email": {
+                    "type": "string"
+                  },
+                  "p_role": {
+                    "type": "string"
+                  },
+                  "p_project_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_valid_for": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  }
+                },
+                "required": [
+                  "p_organisation_id",
+                  "p_email",
+                  "p_role"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "invitation_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "token": {
+                        "type": "string"
+                      },
+                      "expires_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/invite_participant": {
+      "post": {
+        "operationId": "nexgen.invite_participant",
+        "summary": "nexgen.invite_participant()",
+        "description": "Offers the account of a participant to the end customer it is, by email, for fourteen days unless said otherwise; returns (invitation_id, token, expires_at), the token once. On acceptance (accept_invitation(), accept_invitations()) the person becomes participants.user_id and reads that participant, the participants it groups and everything under them. Re-inviting revokes the invitation still open. Whoever holds shares.manage on the organisation. Refuses participant_not_found, invitations_email_format.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_email": {
+                    "type": "string"
+                  },
+                  "p_valid_for": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  }
+                },
+                "required": [
+                  "p_participant_id",
+                  "p_email"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "invitation_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "token": {
+                        "type": "string"
+                      },
+                      "expires_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/is_a": {
+      "post": {
+        "operationId": "nexgen.is_a",
+        "summary": "nexgen.is_a()",
+        "description": "True when the code of a vocabulary with a tree (device_types, project_kinds, segments) is the ancestor or one of its refinements. Refuses vocabulary_unknown.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_vocabulary": {
+                    "type": "string"
+                  },
+                  "p_code": {
+                    "type": "string"
+                  },
+                  "p_ancestor": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_vocabulary",
+                  "p_code",
+                  "p_ancestor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/join_project": {
+      "post": {
+        "operationId": "nexgen.join_project",
+        "summary": "nexgen.join_project()",
+        "description": "An actor joins a project in its category — producer, consumer or prosumer — from a day, with its place in the standard shape, or none for a group; the time zone defaults to the region's, else the country's first, from the country pack. Refuses project_not_found, country_required, country_invalid, time_zone_unknown, region_unknown, invalid_geometry, place_key_unknown, participant_parent_not_a_group, participant_contact_in_other_organisation. Returns the participant.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_project_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_name": {
+                    "type": "string"
+                  },
+                  "p_place": {},
+                  "p_category": {
+                    "type": "string"
+                  },
+                  "p_contact_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_join_date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "p_status": {
+                    "type": "string"
+                  },
+                  "p_time_zone": {
+                    "type": "string"
+                  },
+                  "p_parent_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_project_id",
+                  "p_name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/latest": {
+      "post": {
+        "operationId": "nexgen.latest",
+        "summary": "nexgen.latest()",
+        "description": "The latest value that is not missing of each series, from the view series_latest: one row per series that has one. Refuses series_not_found.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_series_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                },
+                "required": [
+                  "p_series_ids"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "series_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "quality": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/leave_project": {
+      "post": {
+        "operationId": "nexgen.leave_project",
+        "summary": "nexgen.leave_project()",
+        "description": "A participant leaves its project on a day; it may join again later. Refuses participant_not_in_project.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_on": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "p_participant_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/list_api_keys": {
+      "post": {
+        "operationId": "nexgen.list_api_keys",
+        "summary": "nexgen.list_api_keys()",
+        "description": "The keys of an organisation, as whoever holds members.manage sees them: never the secret, never its hash.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_organisation_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_organisation_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "prefix": {
+                        "type": "string"
+                      },
+                      "capabilities": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "created_by": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "expires_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "last_used_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "revoked_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/locate_participant": {
+      "post": {
+        "operationId": "nexgen.locate_participant",
+        "summary": "nexgen.locate_participant()",
+        "description": "Places a participant again from a place in the standard shape: the keys given replace, the others are kept, identifiers are added. Refuses participant_not_found, participant_is_group, country_is_final, invalid_geometry.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_place": {}
+                },
+                "required": [
+                  "p_participant_id",
+                  "p_place"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/metric_srid": {
+      "post": {
+        "operationId": "nexgen.metric_srid",
+        "summary": "nexgen.metric_srid()",
+        "description": "EPSG code of the UTM zone a WGS 84 geometry falls in, for areas, lengths and distances in metres anywhere.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_geom": {
+                    "type": "object",
+                    "description": "GeoJSON geometry (PostGIS)"
+                  }
+                },
+                "required": [
+                  "p_geom"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/municipality_of": {
+      "post": {
+        "operationId": "nexgen.municipality_of",
+        "summary": "nexgen.municipality_of()",
+        "description": "The municipality of a participant's place as a regions row (FR-75056), when the country's pack lists it; null otherwise.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_participant_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/my_capabilities": {
+      "post": {
+        "operationId": "nexgen.my_capabilities",
+        "summary": "nexgen.my_capabilities()",
+        "description": "The capabilities the signed-in user holds on one object of the core, presets resolved.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_object_kind": {
+                    "type": "string"
+                  },
+                  "p_object_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_object_kind",
+                  "p_object_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/nexgen_schema_version": {
+      "post": {
+        "operationId": "nexgen.nexgen_schema_version",
+        "summary": "nexgen.nexgen_schema_version()",
+        "description": "The version of the Nexgen OS schema in this database. Packages refuse to run below their floor.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/object_organisation": {
+      "post": {
+        "operationId": "nexgen.object_organisation",
+        "summary": "nexgen.object_organisation()",
+        "description": "The organisation of an object named by its kind (organisation, project, participant, meter, device, series) and its id, read in the table of its kind. Refuses kind_unknown, object_not_found.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_kind",
+                  "p_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/organisation_role": {
+      "post": {
+        "operationId": "nexgen.organisation_role",
+        "summary": "nexgen.organisation_role()",
+        "description": "The preset of the signed-in user in an organisation, null when not a member. For display: no policy reads it, every policy asks has_capability().",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_organisation_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_organisation_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type member_role"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/pack_value": {
+      "post": {
+        "operationId": "nexgen.pack_value",
+        "summary": "nexgen.pack_value()",
+        "description": "The defaults row of a pack at one level (country, region or municipality; the generic level for a null country) holding on a day for an object of the given facts (condition_facts()): of the rows whose condition it meets (condition_matches()), the most specific. Null when none; parameter_ambiguous when two are as specific as each other.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_attribute_type": {
+                    "type": "string"
+                  },
+                  "p_country": {
+                    "type": "string"
+                  },
+                  "p_region": {
+                    "type": "string"
+                  },
+                  "p_day": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "p_facts": {}
+                },
+                "required": [
+                  "p_attribute_type",
+                  "p_country",
+                  "p_region",
+                  "p_day"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type defaults"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/parameter_of": {
+      "post": {
+        "operationId": "nexgen.parameter_of",
+        "summary": "nexgen.parameter_of()",
+        "description": "The value of a parameter for an object (its kind and id) at a moment: its own attribute, its parents' nearest first along the foreign keys (parents_of), its organisation's, then the pack's for the municipality of its participant's place (municipality_of), its region, its parent regions nearest first, and the country (a project's own country when it has no participant's place), then the generic level a module publishes for a technology figure (a null country, decision 0053) — at each level of the pack the most specific row whose condition the object meets (the kind of its project, the segment of its participant, its device's type, the density class of its municipality, an attribute: condition_facts, condition_matches, pack_value). {value, level, region or country, conditions, source_code, reference, quality (value_quality), valid_from}. No value chosen by the core for every country: parameter_missing names the attribute type and the level reached; parameter_not_decided gives the reference of a place that decides no single value; parameter_ambiguous names two rows as specific as each other.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_object_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_attribute_type": {
+                    "type": "string"
+                  },
+                  "p_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_kind",
+                  "p_object_id",
+                  "p_attribute_type"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/parents_of": {
+      "post": {
+        "operationId": "nexgen.parents_of",
+        "summary": "nexgen.parents_of()",
+        "description": "The parents of an object of the core along its foreign keys, nearest first: a participant's group and project; a meter's or a device's participant, then its parents; a series' object, then its parents.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_kind",
+                  "p_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string"
+                      },
+                      "object_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/participant_meters": {
+      "post": {
+        "operationId": "nexgen.participant_meters",
+        "summary": "nexgen.participant_meters()",
+        "description": "The connection points a participant carries (meters.participant_id), and those the participants it groups carry.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_participant_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "meter_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/participant_of": {
+      "post": {
+        "operationId": "nexgen.participant_of",
+        "summary": "nexgen.participant_of()",
+        "description": "The participant an object named by its kind and its id belongs to: itself, its own foreign key for a meter or a device, its object's for a series. Null for an organisation or a project. Refuses kind_unknown.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_kind",
+                  "p_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/participant_series": {
+      "post": {
+        "operationId": "nexgen.participant_series",
+        "summary": "nexgen.participant_series()",
+        "description": "The series an amount of a participant is read from, for a quantity and a kind, holding values in the period when one is given: its own, else its meters', else its devices' — every measured series of that level, the latest simulated one of each object; a device's consumption is never its participant's whole; a planned device's simulated energy adds to an estimate of the participant or its meters; a figure an indicator wrote back is never read. The one path of consumption.curve() and kpis.series_of(). Under the caller's row level security.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_quantity": {
+                    "type": "string"
+                  },
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_participant_id",
+                  "p_quantity"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/place_check": {
+      "post": {
+        "operationId": "nexgen.place_check",
+        "summary": "nexgen.place_check()",
+        "description": "Returns the place when it is the standard shape (the keys of place_of()), else refuses by name: place_invalid, place_key_unknown.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_place": {}
+                },
+                "required": [
+                  "p_place"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/place_of": {
+      "post": {
+        "operationId": "nexgen.place_of",
+        "summary": "nexgen.place_of()",
+        "description": "A participant's place in the one standard shape: address, country, region, municipality, GeoJSON geometry, precision, source and identifiers. Null for a group.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_participant_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/project_of": {
+      "post": {
+        "operationId": "nexgen.project_of",
+        "summary": "nexgen.project_of()",
+        "description": "The project an object of the core belongs to (itself, its participant's, its object's for a series); null for an organisation. Read by the policies of a project shared with a person.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_kind",
+                  "p_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/publication_digest": {
+      "post": {
+        "operationId": "nexgen.publication_digest",
+        "summary": "nexgen.publication_digest()",
+        "description": "The sha256, in hex, of a publication: over the JSON text of its organisation, version, name, kind, uri, media type, size, checksum, licence, sources, date (UTC) and publisher. What document_publications.sha256 holds; recomputed, it shows the row is as published.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p": {
+                    "description": "Postgres type document_publications"
+                  }
+                },
+                "required": [
+                  "p"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/publish": {
+      "post": {
+        "operationId": "nexgen.publish",
+        "summary": "nexgen.publish()",
+        "description": "Publishes a document of the organisation (decision 0015), acting as an owner (publications.manage): a new version, frozen with its licence, the sources it draws on (those named and the document's own) and the sha256 the database writes. Refuses document_not_found, not_allowed, license_required, checksum_required, source_unknown, source_not_redistributable. Returns the publication's id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_document_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_license": {
+                    "type": "string"
+                  },
+                  "p_sources": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "p_document_id",
+                  "p_license"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/quantity_priced": {
+      "post": {
+        "operationId": "nexgen.quantity_priced",
+        "summary": "nexgen.quantity_priced()",
+        "description": "True when the quantity is a price: its unit is a currency pattern (XXX-PER-…), its values kept in a currency.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_quantity": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_quantity"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/quantity_unit": {
+      "post": {
+        "operationId": "nexgen.quantity_unit",
+        "summary": "nexgen.quantity_unit()",
+        "description": "The unit a value of a quantity is stored in: the quantity's unit, or for a price the copy of its pattern in the currency given (EUR-PER-MegaW-HR for energy_price in EUR). Refuses quantity_unknown, currency_required, unit_unknown.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_quantity": {
+                    "type": "string"
+                  },
+                  "p_currency": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_quantity"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/remove_member": {
+      "post": {
+        "operationId": "nexgen.remove_member",
+        "summary": "nexgen.remove_member()",
+        "description": "Removes a member. Owners only; last_owner when it is the last owner.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_organisation_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_user_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_organisation_id",
+                  "p_user_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/replace_device": {
+      "post": {
+        "operationId": "nexgen.replace_device",
+        "summary": "nexgen.replace_device()",
+        "description": "Replaces a device on a day: a new device of the same participant (of another product when one is named), installed the day the old one is retired. Refuses device_retired. Returns the new id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_device_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_on": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "p_product_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_name": {
+                    "type": "string"
+                  },
+                  "p_serial_number": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_device_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/resample": {
+      "post": {
+        "operationId": "nexgen.resample",
+        "summary": "nexgen.resample()",
+        "description": "A series on a regular step, the amount of each bucket: combined by its quantity's aggregation, the consumption of the bucket for a cumulative register (resets handled). Durations bin from local midnight; days and months cut in the participant's time zone. Reads hourly and daily rollups when they cover the buckets. Returns samples, expected (regular series) and the worst quality. Refuses series_not_found, time_zone_required, step_unsupported.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_series_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_step": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  },
+                  "p_time_zone": {
+                    "type": "string"
+                  },
+                  "p_issued_before": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_series_id",
+                  "p_from",
+                  "p_to",
+                  "p_step"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "bucket": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "samples": {
+                        "type": "integer"
+                      },
+                      "expected": {
+                        "type": "integer"
+                      },
+                      "quality": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/retire_device": {
+      "post": {
+        "operationId": "nexgen.retire_device",
+        "summary": "nexgen.retire_device()",
+        "description": "Takes a device out on a day: status removed, removal date set; its series take no value after it. Refuses device_retired.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_device_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_on": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "p_device_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/revoke_api_key": {
+      "post": {
+        "operationId": "nexgen.revoke_api_key",
+        "summary": "nexgen.revoke_api_key()",
+        "description": "Withdraws a key, at once and for good. Revoking twice keeps the first date.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_api_key_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_api_key_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/revoke_invitation": {
+      "post": {
+        "operationId": "nexgen.revoke_invitation",
+        "summary": "nexgen.revoke_invitation()",
+        "description": "Withdraws an invitation not yet accepted, as Ekwo OS's gesture of the same name; a second call changes nothing. Read and written under the caller's row level security: an owner or an editor of the organisation. Refuses invitation_not_found, invitation_already_accepted.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_invitation_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_invitation_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type invitations"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/row_has_capability": {
+      "post": {
+        "operationId": "nexgen.row_has_capability",
+        "summary": "nexgen.row_has_capability()",
+        "description": "Whether the signed-in user holds a capability on a row of an organisation, of a project (null when none) and of a participant (null when none): as a member of the organisation, as a person the project is shared with, or as the account of the participant or of a group it is part of. A key presented in the transaction narrows it to its organisation and its list. False, never null.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_organisation_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_project_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_capability": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_organisation_id",
+                  "p_project_id",
+                  "p_participant_id",
+                  "p_capability"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/series_bucket": {
+      "post": {
+        "operationId": "nexgen.series_bucket",
+        "summary": "nexgen.series_bucket()",
+        "description": "The start of the bucket of an instant: date_bin from the origin for a duration, local days or months counted from the origin's for a calendar step.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_step": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  },
+                  "p_origin": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_time_zone": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_at",
+                  "p_step",
+                  "p_origin",
+                  "p_time_zone"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/series_bucket_starts": {
+      "post": {
+        "operationId": "nexgen.series_bucket_starts",
+        "summary": "nexgen.series_bucket_starts()",
+        "description": "The start of every bucket of a step between two instants, in the time zone for a calendar step.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_step": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  },
+                  "p_time_zone": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_from",
+                  "p_to",
+                  "p_step",
+                  "p_time_zone"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/series_ensure": {
+      "post": {
+        "operationId": "nexgen.series_ensure",
+        "summary": "nexgen.series_ensure()",
+        "description": "The series of an identity (object by its kind and id, quantity, kind, source code, source, name), found or created once, with the device that produces it and where a connector finds it. Refuses quantity_unknown, series_calculation_required, series_value_kind_mismatch, series_step_mismatch. Returns its id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_object_kind": {
+                    "type": "string"
+                  },
+                  "p_object_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_quantity_code": {
+                    "type": "string"
+                  },
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_value_kind": {
+                    "type": "string"
+                  },
+                  "p_step": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  },
+                  "p_device_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_external_ref": {
+                    "type": "string"
+                  },
+                  "p_source_code": {
+                    "type": "string"
+                  },
+                  "p_name": {
+                    "type": "string"
+                  },
+                  "p_metadata": {},
+                  "p_source": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_object_kind",
+                  "p_object_id",
+                  "p_quantity_code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/series_for_read": {
+      "post": {
+        "operationId": "nexgen.series_for_read",
+        "summary": "nexgen.series_for_read()",
+        "description": "The series when the caller may read it (a member of its organisation, or a role that bypasses row level security); series_not_found otherwise.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_series_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_series_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type series"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/series_origin": {
+      "post": {
+        "operationId": "nexgen.series_origin",
+        "summary": "nexgen.series_origin()",
+        "description": "The local midnight of an instant in a time zone (UTC when none): the origin of a read's buckets.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_time_zone": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_from",
+                  "p_time_zone"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/series_step_shape": {
+      "post": {
+        "operationId": "nexgen.series_step_shape",
+        "summary": "nexgen.series_step_shape()",
+        "description": "time (under a day, binned in absolute time), days or months (calendar bins in a time zone); refuses step_unsupported.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_step": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  }
+                },
+                "required": [
+                  "p_step"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/series_time_zone": {
+      "post": {
+        "operationId": "nexgen.series_time_zone",
+        "summary": "nexgen.series_time_zone()",
+        "description": "The time zone of the participant a series' object belongs to; null when there is none, never a default.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_series_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_series_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/series_values_partition": {
+      "post": {
+        "operationId": "nexgen.series_values_partition",
+        "summary": "nexgen.series_values_partition()",
+        "description": "Creates the weekly partition holding a date, bounds in UTC, and moves the week's rows out of the default partition. pg_partman does the same on a schedule.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_week": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "p_week"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/set_attribute": {
+      "post": {
+        "operationId": "nexgen.set_attribute",
+        "summary": "nexgen.set_attribute()",
+        "description": "Sets an attribute of an object (its kind and id) from a moment on, with its source and its quality (value_quality; estimated when not given): the value holding then is closed there, the new one opens. Refuses kind_unknown, object_not_found, attribute_type_not_applicable, invalid_value, overlapping_value. Returns its id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_object_kind": {
+                    "type": "string"
+                  },
+                  "p_object_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_attribute_type": {
+                    "type": "string"
+                  },
+                  "p_value": {},
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_source_code": {
+                    "type": "string"
+                  },
+                  "p_source": {
+                    "type": "string"
+                  },
+                  "p_quality": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_object_kind",
+                  "p_object_id",
+                  "p_attribute_type",
+                  "p_value"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/set_device_status": {
+      "post": {
+        "operationId": "nexgen.set_device_status",
+        "summary": "nexgen.set_device_status()",
+        "description": "Moves a device on a day by a named transition: planned to installed or in_service (the day becomes its installation date), installed to in_service or out_of_service, in_service to out_of_service and back. Refuses device_not_found, device_retired, device_status_invalid (another move, or removed, which is retire_device()'s), device_day_invalid (a day to come, or before its installation), not_allowed (a person who reads the device without the right to change it).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_device_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_status": {
+                    "type": "string"
+                  },
+                  "p_on": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "p_device_id",
+                  "p_status"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/set_member_role": {
+      "post": {
+        "operationId": "nexgen.set_member_role",
+        "summary": "nexgen.set_member_role()",
+        "description": "Changes a member's role. Owners only; last_owner when the organisation would lose its last owner.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_organisation_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_user_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_role": {
+                    "description": "Postgres type member_role"
+                  }
+                },
+                "required": [
+                  "p_organisation_id",
+                  "p_user_id",
+                  "p_role"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/store": {
+      "post": {
+        "operationId": "nexgen.store",
+        "summary": "nexgen.store()",
+        "description": "The one way values are written: the series by id or by identity (series_ensure()), values converted from p_unit to the quantity's unit (for a price, in the series' currency, which a first write in a currency unit sets for a series that has none), qualities checked (none given: 0, or 1 in a simulated series), a forecast stored with its issue time, equal values left untouched, the rollups of the hours written refreshed. Refuses series_required, object_not_found, series_not_found, series_read_only, values_misaligned, instant_required, values_duplicated, quality_unknown, value_required, series_calculation_required, unit_unknown, currency_required, series_unit_mismatch, series_step_mismatch, device_retired, issued_at_required, not_a_forecast. Returns the series and the rows changed.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_series_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_at": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "p_value": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "p_quality": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  "p_unit": {
+                    "type": "string"
+                  },
+                  "p_issued_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_series": {}
+                },
+                "required": [
+                  "p_series_id",
+                  "p_at",
+                  "p_value"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "series_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "changed": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/to_core_geometry": {
+      "post": {
+        "operationId": "nexgen.to_core_geometry",
+        "summary": "nexgen.to_core_geometry()",
+        "description": "Any geometry, in any CRS, comes out valid, in EPSG:4326 and three-dimensional. Every geometry column of the core goes through it.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_geom": {
+                    "type": "object",
+                    "description": "GeoJSON geometry (PostGIS)"
+                  }
+                },
+                "required": [
+                  "p_geom"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "GeoJSON geometry (PostGIS)"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/unit_code": {
+      "post": {
+        "operationId": "nexgen.unit_code",
+        "summary": "nexgen.unit_code()",
+        "description": "The QUDT code of a unit given by its code or its symbol (kWh, °C). Refuses unit_unknown: a unit is never guessed from its spelling.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_unit": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_unit"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/use_api_key": {
+      "post": {
+        "operationId": "nexgen.use_api_key",
+        "summary": "nexgen.use_api_key()",
+        "description": "Presents a key for the rest of the transaction: refuses an unknown, revoked or expired key and one whose issuer left (api_key_unknown, api_key_revoked, api_key_expired, api_key_issuer_left), records the use, puts the issuer in the claims (auth.uid() is that person, within the key's organisation), and makes the transaction read only for a key that holds only .read capabilities.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_secret": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_secret"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "api_key_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "organisation_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "acts_as": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "capabilities": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/window": {
+      "post": {
+        "operationId": "nexgen.window",
+        "summary": "nexgen.window()",
+        "description": "The stored values of a series between two instants, in time order, at most p_limit (a forecast: its latest issue). Call it as nexgen.window(): window is a reserved word. Refuses series_not_found.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_series_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_limit": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "p_series_id",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "quality": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/withdraw": {
+      "post": {
+        "operationId": "nexgen.withdraw",
+        "summary": "nexgen.withdraw()",
+        "description": "Withdraws a publication, acting as an owner (publications.manage): its only change, once. Refuses publication_not_found, not_allowed, publication_withdrawn. Returns when.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_publication_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_publication_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The access token of a session of the installation (Supabase Auth); the project key goes in the apikey header"
+      }
+    },
+    "parameters": {
+      "ContentProfile": {
+        "name": "Content-Profile",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "const": "nexgen"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "description": "A refusal of the database; `message` starts with its name (docs/refusals.md)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "details": {},
+                "hint": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

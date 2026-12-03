@@ -1,0 +1,303 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Nexgen OS — the functions of the schema consumption",
+    "version": "unreleased",
+    "description": "The functions of this schema as the REST API of an installation serves them (PostgREST): POST /rest/v1/rpc/<name> with the schema in the Content-Profile header and the named arguments as one JSON object. Every function acts as the person whose session or key calls it, under row level security. A refusal starts with its name: docs/refusals.md."
+  },
+  "servers": [
+    {
+      "url": "https://{project}.supabase.co/rest/v1",
+      "variables": {
+        "project": {
+          "default": "your-project-ref"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/rpc/curve": {
+      "post": {
+        "operationId": "consumption.curve",
+        "summary": "consumption.curve()",
+        "description": "The consumption of a participant over a period on a step, measured when it is, estimated otherwise, the sum of the series read with each of them and its kind.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_step": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  }
+                },
+                "required": [
+                  "p_participant_id",
+                  "p_from",
+                  "p_to",
+                  "p_step"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "bucket": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "series": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/curve_series": {
+      "post": {
+        "operationId": "consumption.curve_series",
+        "summary": "consumption.curve_series()",
+        "description": "The series the consumption of a participant is read from over a period, with their kind: measured first (its own, else its meters', added up; never a device's alone), otherwise the latest estimate with the simulated consumption of its planned devices; participant_series() chooses them.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_participant_id",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "series_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "kind": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/recognise_device": {
+      "post": {
+        "operationId": "consumption.recognise_device",
+        "summary": "consumption.recognise_device()",
+        "description": "Records an equipment a disaggregation source recognised behind the meters of a participant: a device of the participant signed by the source, its confidence (recognition_confidence, 0 to 1), the simulated series of its estimated consumption (consumption_energy on an hourly step unless said otherwise) whose values the source stores, and the recommendation that asks the end customer to confirm it. Once per participant, device type and source: a second call returns what the first created (created = false) and updates the confidence. Refuses participant_not_found, device_type_unknown, source_unknown, invalid_value. Returns (device_id, series_id, action_id, created).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_device_type": {
+                    "type": "string"
+                  },
+                  "p_source_code": {
+                    "type": "string"
+                  },
+                  "p_confidence": {
+                    "type": "number"
+                  },
+                  "p_name": {
+                    "type": "string"
+                  },
+                  "p_quantity_code": {
+                    "type": "string"
+                  },
+                  "p_step": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  },
+                  "p_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_participant_id",
+                  "p_device_type",
+                  "p_source_code",
+                  "p_confidence"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "device_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "series_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "action_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "created": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The access token of a session of the installation (Supabase Auth); the project key goes in the apikey header"
+      }
+    },
+    "parameters": {
+      "ContentProfile": {
+        "name": "Content-Profile",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "const": "consumption"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "description": "A refusal of the database; `message` starts with its name (docs/refusals.md)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "details": {},
+                "hint": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

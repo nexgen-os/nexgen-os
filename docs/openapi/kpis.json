@@ -1,0 +1,1067 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Nexgen OS — the functions of the schema kpis",
+    "version": "unreleased",
+    "description": "The functions of this schema as the REST API of an installation serves them (PostgREST): POST /rest/v1/rpc/<name> with the schema in the Content-Profile header and the named arguments as one JSON object. Every function acts as the person whose session or key calls it, under row level security. A refusal starts with its name: docs/refusals.md."
+  },
+  "servers": [
+    {
+      "url": "https://{project}.supabase.co/rest/v1",
+      "variables": {
+        "project": {
+          "default": "your-project-ref"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/rpc/compile": {
+      "post": {
+        "operationId": "kpis.compile",
+        "summary": "kpis.compile()",
+        "description": "A formula (numbers, declared variables, + - * /, unary minus, parentheses, min, max, abs) compiled into its reverse Polish program. Refuses formula_invalid, function_unknown, variable_unknown.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_formula": {
+                    "type": "string"
+                  },
+                  "p_variables": {}
+                },
+                "required": [
+                  "p_formula",
+                  "p_variables"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/compute": {
+      "post": {
+        "operationId": "kpis.compute",
+        "summary": "kpis.compute()",
+        "description": "Computes an indicator for an object over a period (kpis.measure()), keeps it as a figure with its inputs and provenance, and writes the value of each bucket as a simulated series of the object named after the indicator, through store(); the same indicator, object, period and granularity computed again replaces the figure. Returns the figure.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_object_kind": {
+                    "type": "string"
+                  },
+                  "p_object_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_indicator": {
+                    "type": "string"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_granularity": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  }
+                },
+                "required": [
+                  "p_object_kind",
+                  "p_object_id",
+                  "p_indicator",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/evaluate": {
+      "post": {
+        "operationId": "kpis.evaluate",
+        "summary": "kpis.evaluate()",
+        "description": "The value of a compiled formula on the values of its variables; null when a value is missing or a divisor is zero. Refuses variable_missing.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_program": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "p_values": {}
+                },
+                "required": [
+                  "p_program",
+                  "p_values"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/measure": {
+      "post": {
+        "operationId": "kpis.measure",
+        "summary": "kpis.measure()",
+        "description": "An indicator for an object over a period, by buckets of a granularity (null: the period), computed and written nowhere: the value and variables of each bucket and of the period, the series, prices and parameters read, and how each quantity variable was had (measured, simulated, or computed from its otherwise formula when the object has no series of it; fallbacks: a variable weighted by a series computed from its without_times formula when there is none, the hourly emission factor of its zone giving way to the monthly default, a parameter chosen by segment read as the variable names it when the participants of a project differ in segment). A parameter variable naming by_segment reads the attribute type parameter_by_segment() chooses. Refuses indicator_unknown, indicator_not_applicable, period_invalid, object_not_found, time_zone_required, quantity_unknown, series_not_found, prices_required, and what parameter_of() and resample() refuse.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_object_kind": {
+                    "type": "string"
+                  },
+                  "p_object_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_indicator": {
+                    "type": "string"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_granularity": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  }
+                },
+                "required": [
+                  "p_object_kind",
+                  "p_object_id",
+                  "p_indicator",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/of": {
+      "post": {
+        "operationId": "kpis.of",
+        "summary": "kpis.of()",
+        "description": "The indicators of an object over a period: the latest figure of each indicator and granularity within it, its value over its period, the target holding over it and whether it is met.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_object_kind": {
+                    "type": "string"
+                  },
+                  "p_object_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_object_kind",
+                  "p_object_id",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "indicator_code": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "quantity_code": {
+                        "type": "string"
+                      },
+                      "unit": {
+                        "type": "string"
+                      },
+                      "display_unit": {
+                        "type": "string"
+                      },
+                      "granularity": {
+                        "type": "string",
+                        "description": "ISO 8601 duration or Postgres interval"
+                      },
+                      "period_from": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "period_to": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "target": {
+                        "type": "number"
+                      },
+                      "met": {
+                        "type": "boolean"
+                      },
+                      "figure_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "series_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/parameter_by_segment": {
+      "post": {
+        "operationId": "kpis.parameter_by_segment",
+        "summary": "kpis.parameter_by_segment()",
+        "description": "The attribute type a parameter variable of an indicator reads for an object: for each of its participants, the one by_segment names for the most specific segment its own segment is or refines, else the parameter of the variable; the one they share; null when they differ. An object without participants reads the parameter of the variable. Under the caller's row level security.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_spec": {}
+                },
+                "required": [
+                  "p_kind",
+                  "p_id",
+                  "p_spec"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/portfolio": {
+      "post": {
+        "operationId": "kpis.portfolio",
+        "summary": "kpis.portfolio()",
+        "description": "An indicator over the projects the caller may read, without a table: the projects' figures added for an additive indicator, the formula over their added amounts for a rate; amounts of money by currency. Lists the projects it could not measure with their refusal.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_indicator": {
+                    "type": "string"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_indicator",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "currency": {
+                        "type": "string"
+                      },
+                      "projects": {
+                        "type": "integer"
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "variables": {},
+                      "skipped": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/price_series_of": {
+      "post": {
+        "operationId": "kpis.price_series_of",
+        "summary": "kpis.price_series_of()",
+        "description": "The price series an energy of an object is weighted by: the object's, its parents' nearest first, its organisation's; measured first unless a kind is named; given a zone, only the series whose bidding_zone attribute is the object's bidding zone (none when the object has no zone).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_quantity": {
+                    "type": "string"
+                  },
+                  "p_series_kind": {
+                    "type": "string"
+                  },
+                  "p_zone": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "p_kind",
+                  "p_id",
+                  "p_quantity",
+                  "p_series_kind"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "ids": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "kind": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/program_variables": {
+      "post": {
+        "operationId": "kpis.program_variables",
+        "summary": "kpis.program_variables()",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_program": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "p_program"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/read_amounts": {
+      "post": {
+        "operationId": "kpis.read_amounts",
+        "summary": "kpis.read_amounts()",
+        "description": "The amount of a set of series in each read bucket of a period, summed (or averaged for a mean quantity), read shifted and dated back; buckets without a value are absent.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "p_aggregation": {
+                    "type": "string"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_step": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  },
+                  "p_tz": {
+                    "type": "string"
+                  },
+                  "p_shift": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  }
+                },
+                "required": [
+                  "p_ids",
+                  "p_aggregation",
+                  "p_from",
+                  "p_to",
+                  "p_step",
+                  "p_tz",
+                  "p_shift"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "v": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/report": {
+      "post": {
+        "operationId": "kpis.report",
+        "summary": "kpis.report()",
+        "description": "The rows of an export template for an object over a period, from the figures already computed at its granularity; not_computed, with no value, when an indicator has none. Refuses template_unknown.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_template": {
+                    "type": "string"
+                  },
+                  "p_object_kind": {
+                    "type": "string"
+                  },
+                  "p_object_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_template",
+                  "p_object_kind",
+                  "p_object_id",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "sheet": {
+                        "type": "string"
+                      },
+                      "section": {
+                        "type": "string"
+                      },
+                      "position": {
+                        "type": "integer"
+                      },
+                      "indicator_code": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "unit": {
+                        "type": "string"
+                      },
+                      "display_unit": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "target": {
+                        "type": "number"
+                      },
+                      "met": {
+                        "type": "boolean"
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "figure_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/series_of": {
+      "post": {
+        "operationId": "kpis.series_of",
+        "summary": "kpis.series_of()",
+        "description": "The series of a quantity and kind an object's amount is read from, holding values in the period when one is given: for a participant, participant_series(); for a project, each participant's; for a meter or a device, its own.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_quantity": {
+                    "type": "string"
+                  },
+                  "p_series_kind": {
+                    "type": "string"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_kind",
+                  "p_id",
+                  "p_quantity"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/time_zone_of": {
+      "post": {
+        "operationId": "kpis.time_zone_of",
+        "summary": "kpis.time_zone_of()",
+        "description": "The time zone of the participant of an object, or the one the participants of a project share; null when there is none or they differ.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_kind",
+                  "p_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/variable_series": {
+      "post": {
+        "operationId": "kpis.variable_series",
+        "summary": "kpis.variable_series()",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_quantity": {
+                    "type": "string"
+                  },
+                  "p_series_kind": {
+                    "type": "string"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_kind",
+                  "p_id",
+                  "p_quantity",
+                  "p_series_kind"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "ids": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "kind": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The access token of a session of the installation (Supabase Auth); the project key goes in the apikey header"
+      }
+    },
+    "parameters": {
+      "ContentProfile": {
+        "name": "Content-Profile",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "const": "kpis"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "description": "A refusal of the database; `message` starts with its name (docs/refusals.md)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "details": {},
+                "hint": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

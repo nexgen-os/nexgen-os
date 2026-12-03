@@ -1,0 +1,233 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Nexgen OS — the functions of the schema charging",
+    "version": "unreleased",
+    "description": "The functions of this schema as the REST API of an installation serves them (PostgREST): POST /rest/v1/rpc/<name> with the schema in the Content-Profile header and the named arguments as one JSON object. Every function acts as the person whose session or key calls it, under row level security. A refusal starts with its name: docs/refusals.md."
+  },
+  "servers": [
+    {
+      "url": "https://{project}.supabase.co/rest/v1",
+      "variables": {
+        "project": {
+          "default": "your-project-ref"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/rpc/limit": {
+      "post": {
+        "operationId": "charging.limit",
+        "summary": "charging.limit()",
+        "description": "Asks a charger to keep a charging profile: {evse_id, purpose (station_max, tx_default, tx, external_constraints), stack_level, kind (absolute, relative, recurring), recurrency, rate_unit (W or A), starts_at, duration_s, valid_from, valid_to, transaction_id, periods [{start_s, limit, phases}]}. Creates the command action on its setpoint series of power or current (actions.command()) and keeps the schedule in charging.profiles. Refuses charger_not_described, module_required, schedule_periods_required, schedule_periods_invalid, rate_unit_invalid, connector_unknown, and what charging.profiles checks. Returns the action id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_device_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_schedule": {},
+                  "p_source": {
+                    "type": "string"
+                  },
+                  "p_source_ref": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_device_id",
+                  "p_schedule"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/record": {
+      "post": {
+        "operationId": "charging.record",
+        "summary": "charging.record()",
+        "description": "Records a charging session of a charger once per (source, transaction id): {transaction_id, evse_id, connector_id, started_at, ended_at, energy_kwh, peak_power_kw, id_token, id_token_type, vehicle, stop_reason, metadata}; a later message of the same transaction completes it. Refuses charger_not_described, transaction_id_required, connector_unknown, session_start_required. Returns its id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_device_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_session": {},
+                  "p_source": {
+                    "type": "string"
+                  },
+                  "p_source_ref": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_device_id",
+                  "p_session"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/report": {
+      "post": {
+        "operationId": "charging.report",
+        "summary": "charging.report()",
+        "description": "What a charger answered to a charging profile: accepted at an instant, its command is done and the periods still to come are stored in its setpoint series (kW or A), the one running at that instant from that instant; with a failure (refused, not supported, timeout), the command failed and says why. Refuses profile_not_found, and what actions.report() refuses.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_action_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_failure": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_action_id",
+                  "p_at"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The access token of a session of the installation (Supabase Auth); the project key goes in the apikey header"
+      }
+    },
+    "parameters": {
+      "ContentProfile": {
+        "name": "Content-Profile",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "const": "charging"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "description": "A refusal of the database; `message` starts with its name (docs/refusals.md)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "details": {},
+                "hint": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

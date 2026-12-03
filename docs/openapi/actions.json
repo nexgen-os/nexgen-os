@@ -1,0 +1,477 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Nexgen OS — the functions of the schema actions",
+    "version": "unreleased",
+    "description": "The functions of this schema as the REST API of an installation serves them (PostgREST): POST /rest/v1/rpc/<name> with the schema in the Content-Profile header and the named arguments as one JSON object. Every function acts as the person whose session or key calls it, under row level security. A refusal starts with its name: docs/refusals.md."
+  },
+  "servers": [
+    {
+      "url": "https://{project}.supabase.co/rest/v1",
+      "variables": {
+        "project": {
+          "default": "your-project-ref"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/rpc/command": {
+      "post": {
+        "operationId": "actions.command",
+        "summary": "actions.command()",
+        "description": "Proposes a command: a value asked of a device at an instant, on a setpoint or command series of the device (in the unit of its quantity), carried out by a connector. Refuses series_not_found, command_series_invalid. Returns its id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_series_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_value": {
+                    "type": "number"
+                  },
+                  "p_due_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_name": {
+                    "type": "string"
+                  },
+                  "p_source": {
+                    "type": "string"
+                  },
+                  "p_source_ref": {
+                    "type": "string"
+                  },
+                  "p_connector_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_series_id",
+                  "p_value",
+                  "p_due_at"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/decide": {
+      "post": {
+        "operationId": "actions.decide",
+        "summary": "actions.decide()",
+        "description": "Validates or dismisses a recommendation, as the person it is made to: whoever holds account.decide on its object (the account of its participant, an editor, an owner). Refuses action_not_found, action_not_decided, action_status_invalid.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_action_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_status": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_action_id",
+                  "p_status"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/move": {
+      "post": {
+        "operationId": "actions.move",
+        "summary": "actions.move()",
+        "description": "Moves an action along its lifecycle — proposed → validated → launched (on its actual start) → done (on its actual end) or failed (with why), dismissed from any status but done and failed, restored from dismissed or failed to proposed. Refuses action_not_found, action_day_required, action_failure_required, action_status_invalid.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_action_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_status": {
+                    "type": "string"
+                  },
+                  "p_on": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "p_failure": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_action_id",
+                  "p_status"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/plan": {
+      "post": {
+        "operationId": "actions.plan",
+        "summary": "actions.plan()",
+        "description": "Creates the actions of a project, validated, from the templates of its country and of the regions of its participants whose condition it meets (condition_matches()), once; says what it created, what already was there and what it could not decide (attribute_missing, region_missing). Writes under the caller's row level security.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_project_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_project_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/progress": {
+      "post": {
+        "operationId": "actions.progress",
+        "summary": "actions.progress()",
+        "description": "Where a participant or a project stands on a day: actions by status, share done, the late ones (not done, failed or dismissed), the current phase; and its devices by status, the share in service among those not removed, the ones not yet in service. Reads under the caller's row level security.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_object_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_on": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "p_object_id",
+                  "p_on"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/propose": {
+      "post": {
+        "operationId": "actions.propose",
+        "summary": "actions.propose()",
+        "description": "Proposes an action about an object of the core: its phase, its name, where it comes from and, for a recommendation, the estimate of a module that gives its expected gain (the table and the row's id, with the gain per year and its horizon); a step without one. Refuses estimate_kind_unknown, kind_unknown, object_not_found. Returns its id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_object_kind": {
+                    "type": "string"
+                  },
+                  "p_object_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_phase": {
+                    "type": "string"
+                  },
+                  "p_name": {
+                    "type": "string"
+                  },
+                  "p_source": {
+                    "type": "string"
+                  },
+                  "p_source_ref": {
+                    "type": "string"
+                  },
+                  "p_estimate_kind": {
+                    "type": "string"
+                  },
+                  "p_estimate_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_gain_per_year": {
+                    "type": "number"
+                  },
+                  "p_horizon_years": {
+                    "type": "integer"
+                  },
+                  "p_role": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_object_kind",
+                  "p_object_id",
+                  "p_phase",
+                  "p_name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/report": {
+      "post": {
+        "operationId": "actions.report",
+        "summary": "actions.report()",
+        "description": "What the connector that carried a command out reports: acknowledged at an instant, the command is done and its value stored in its series at that instant; with a failure, it failed and says why. Refuses action_not_found, action_not_command, action_status_invalid, time_zone_required, action_failure_required.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_action_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_failure": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_action_id",
+                  "p_at"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The access token of a session of the installation (Supabase Auth); the project key goes in the apikey header"
+      }
+    },
+    "parameters": {
+      "ContentProfile": {
+        "name": "Content-Profile",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "const": "actions"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "description": "A refusal of the database; `message` starts with its name (docs/refusals.md)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "details": {},
+                "hint": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

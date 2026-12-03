@@ -1,0 +1,808 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Nexgen OS — the functions of the schema grid",
+    "version": "unreleased",
+    "description": "The functions of this schema as the REST API of an installation serves them (PostgREST): POST /rest/v1/rpc/<name> with the schema in the Content-Profile header and the named arguments as one JSON object. Every function acts as the person whose session or key calls it, under row level security. A refusal starts with its name: docs/refusals.md."
+  },
+  "servers": [
+    {
+      "url": "https://{project}.supabase.co/rest/v1",
+      "variables": {
+        "project": {
+          "default": "your-project-ref"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/rpc/authorise_reading": {
+      "post": {
+        "operationId": "grid.authorise_reading",
+        "summary": "grid.authorise_reading()",
+        "description": "The one mandate check: what a connector asks before reading a meter. When its source reads under mandate (sources.auth = mandate), the approved mandate its organisation holds on the meter, valid on the day, whose data period covers the readings asked for, whose scope holds what is read (load_curve by default) and whose granularity is as fine as the step asked (an ISO 8601 duration) — its id; null when the source needs none. Refuses connector_not_found, meter_not_found, object_in_other_organisation, invalid_duration, mandate_missing, mandate_expired, mandate_scope.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_connector_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_meter_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "p_on": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "p_scope": {
+                    "type": "string"
+                  },
+                  "p_granularity": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_connector_id",
+                  "p_meter_id",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/connect_to_operator": {
+      "post": {
+        "operationId": "grid.connect_to_operator",
+        "summary": "grid.connect_to_operator()",
+        "description": "Says which operator runs a connection point of the core, at which voltage level it is connected and the substation it sits downstream of; a second call updates it. Refuses meter_not_found, grid_operator_unknown, substation_not_found, substation_of_other_operator.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_meter_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_operator_code": {
+                    "type": "string"
+                  },
+                  "p_voltage_level": {
+                    "type": "string"
+                  },
+                  "p_substation_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_meter_id",
+                  "p_operator_code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/decide_mandate": {
+      "post": {
+        "operationId": "grid.decide_mandate",
+        "summary": "grid.decide_mandate()",
+        "description": "Records the customer's answer to a mandate draft or sent: approved (with the signed copy, a document of the meter, and the operator's reference) or refused (with the reason). Refuses mandate_not_found, mandate_already_decided, document_of_other_object.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_mandate_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_approved": {
+                    "type": "boolean"
+                  },
+                  "p_document_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_external_reference": {
+                    "type": "string"
+                  },
+                  "p_reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_mandate_id",
+                  "p_approved"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/expire_mandates": {
+      "post": {
+        "operationId": "grid.expire_mandates",
+        "summary": "grid.expire_mandates()",
+        "description": "Marks expired the approved mandates whose validity ended on or before a day; returns how many. The day is always given.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_on": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "p_on"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/injection_revenue": {
+      "post": {
+        "operationId": "grid.injection_revenue",
+        "summary": "grid.injection_revenue()",
+        "description": "The revenue of a device's injection under its support contract over a period, hour by hour: kWh of each hour (resample of the injection series) at the tariff (feed-in tariff) or the strike (contract for difference: market revenue plus premium), none in an hour of negative price when the scheme obliges it to stop (read from the price series). {injected_kwh, paid_kwh, stopped_kwh, revenue, currency, provenance}. Refuses support_not_found, support_formula_not_priced, price_series_required.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_device_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_injection_series": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_price_series": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_device_id",
+                  "p_injection_series",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/market_of": {
+      "post": {
+        "operationId": "grid.market_of",
+        "summary": "grid.market_of()",
+        "description": "The market an object of the core (a meter, a participant, a project…) trades in, from its place: bidding_zone, control_area and imbalance_settlement_period as parameter_of() resolves them from the pack (each with its value, level, source and status; {value: null, refusal} when the place has none or the pack decides none), the transmission_operator of its country serving its region ({operator, eic_code}; null when none or several), and the country.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_kind",
+                  "p_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/operator_of": {
+      "post": {
+        "operationId": "grid.operator_of",
+        "summary": "grid.operator_of()",
+        "description": "The operator that runs a connection point of the core, from the most precise level up: the one named on the point (grid.meters), the longest identifier prefix an operator of its country issues, an operator serving the municipality of its participant's place, the one distribution operator of its region or of a region above it — {operator, by, and the prefix, municipality or region that decided}. Refuses meter_not_found, grid_operator_not_found.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_meter_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_meter_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/request_mandate": {
+      "post": {
+        "operationId": "grid.request_mandate",
+        "summary": "grid.request_mandate()",
+        "description": "Asks the customer of a meter for the permission to read it at its operator's hub: a mandate sent, with its step, scope, purpose and periods; the operator is the one named or grid.operator_of(). Refuses meter_not_found, grid_operator_not_found. Returns its id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_meter_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_granularity": {
+                    "type": "string"
+                  },
+                  "p_scope": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "p_purpose": {
+                    "type": "string"
+                  },
+                  "p_valid_from": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "p_valid_to": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "p_data_from": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "p_data_to": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "p_operator": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_meter_id",
+                  "p_granularity",
+                  "p_scope",
+                  "p_purpose",
+                  "p_valid_from"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/revoke_mandate": {
+      "post": {
+        "operationId": "grid.revoke_mandate",
+        "summary": "grid.revoke_mandate()",
+        "description": "Records that the customer withdrew an approved mandate, with the reason: it allows nothing from now. Refuses mandate_not_found, mandate_not_approved.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_mandate_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_mandate_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/same_substation": {
+      "post": {
+        "operationId": "grid.same_substation",
+        "summary": "grid.same_substation()",
+        "description": "Whether participants sit downstream of the same substation: {same, substations: {participant: substation}, unknown: [participants that say none]}; same is null when one of them says none.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                },
+                "required": [
+                  "p_participant_ids"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/substation_of": {
+      "post": {
+        "operationId": "grid.substation_of",
+        "summary": "grid.substation_of()",
+        "description": "The substation a participant sits downstream of, read on the meters it carries; null when none says one. Refuses participant_not_found, substations_differ.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_participant_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/support_of": {
+      "post": {
+        "operationId": "grid.support_of",
+        "summary": "grid.support_of()",
+        "description": "The support contract a device is under on a day: scheme, kind and formula, tariff in the currency of its country, period, references; and negative_price_stop — whether the scheme's rule holding that day obliges a device of its rated power to stop while the price is negative, with the threshold and its legal reference. Null when the device has no contract that day.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_device_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_on": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "p_device_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/zone_series": {
+      "post": {
+        "operationId": "grid.zone_series",
+        "summary": "grid.zone_series()",
+        "description": "The series of an organisation of one quantity whose bidding_zone attribute names a zone: its day-ahead price, its grid carbon intensity. Oldest first.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_organisation_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_bidding_zone": {
+                    "type": "string"
+                  },
+                  "p_quantity": {
+                    "type": "string"
+                  },
+                  "p_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_organisation_id",
+                  "p_bidding_zone",
+                  "p_quantity"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The access token of a session of the installation (Supabase Auth); the project key goes in the apikey header"
+      }
+    },
+    "parameters": {
+      "ContentProfile": {
+        "name": "Content-Profile",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "const": "grid"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "description": "A refusal of the database; `message` starts with its name (docs/refusals.md)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "details": {},
+                "hint": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,448 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Nexgen OS — the functions of the schema flexibility",
+    "version": "unreleased",
+    "description": "The functions of this schema as the REST API of an installation serves them (PostgREST): POST /rest/v1/rpc/<name> with the schema in the Content-Profile header and the named arguments as one JSON object. Every function acts as the person whose session or key calls it, under row level security. A refusal starts with its name: docs/refusals.md."
+  },
+  "servers": [
+    {
+      "url": "https://{project}.supabase.co/rest/v1",
+      "variables": {
+        "project": {
+          "default": "your-project-ref"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/rpc/activate": {
+      "post": {
+        "operationId": "flexibility.activate",
+        "summary": "flexibility.activate()",
+        "description": "An activation of a flexible device: its direction (up or down), its start and end, the power asked (kW), who asked, in which role, with which reference, and the offer it is asked under, if any. Checked against what the device declares (power up or down, minimum step, shortest and longest activation) and against its offer (accepted, one of its devices, its direction, inside its window), kept in flexibility.activations, and carried out as a command of the actions module on the setpoint series of power of the device at its start (actions.command(), source ref flexibility.activations:<id>). Refuses device_not_flexible, module_required, direction_invalid, activation_period_invalid, activation_duration_invalid, activation_power_invalid, activation_step_invalid, offer_not_accepted, activation_outside_offer, and what actions.command() refuses. Returns its id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_device_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_direction": {
+                    "type": "string"
+                  },
+                  "p_start_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_end_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_requested_kw": {
+                    "type": "number"
+                  },
+                  "p_requested_by": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_requested_role": {
+                    "type": "string"
+                  },
+                  "p_external_ref": {
+                    "type": "string"
+                  },
+                  "p_source": {
+                    "type": "string"
+                  },
+                  "p_offer_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_device_id",
+                  "p_direction",
+                  "p_start_at",
+                  "p_end_at",
+                  "p_requested_kw"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/monthly": {
+      "post": {
+        "operationId": "flexibility.monthly",
+        "summary": "flexibility.monthly()",
+        "description": "What the activations of a flexible device gave, month by month, read each time from the activations and their settlements of one baseline method (meter_before_meter_after by default): per month (cut in the time zone of the participant of the device, an activation counting in the month it starts), direction and currency of its offer, the activations asked and settled, the energy asked and adjusted (kWh), the realisation rate (energy adjusted over energy asked, of the settled activations), the realisation against the ramp the device declares, the remuneration, the power the device can be asked in that direction (kW) and the remuneration per MW of it. Nothing is stored. Refuses device_not_flexible, period_invalid, baseline_method_unknown, time_zone_required.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_device_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_method": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_device_id",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "month": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "direction": {
+                        "type": "string"
+                      },
+                      "currency": {
+                        "type": "string"
+                      },
+                      "activations": {
+                        "type": "integer"
+                      },
+                      "settled": {
+                        "type": "integer"
+                      },
+                      "requested_kwh": {
+                        "type": "number"
+                      },
+                      "adjusted_kwh": {
+                        "type": "number"
+                      },
+                      "realisation": {
+                        "type": "number"
+                      },
+                      "realisation_at_ramp": {
+                        "type": "number"
+                      },
+                      "remuneration": {
+                        "type": "number"
+                      },
+                      "capacity_kw": {
+                        "type": "number"
+                      },
+                      "remuneration_per_mw": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/power_down_available": {
+      "post": {
+        "operationId": "flexibility.power_down_available",
+        "summary": "flexibility.power_down_available()",
+        "description": "The power a generator can give up, bucket by bucket (kW, the mean of the bucket, dated at its start): its operating point read from a production series of the device (production_power, or production_energy turned into its mean power), capped by the power_down_kw of flexibility.devices when the device declares one, never below zero. A bucket without a value is left out. Stored nowhere. Refuses series_not_found, production_series_required, step_unsupported, and what resample() refuses.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_series_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_step": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  }
+                },
+                "required": [
+                  "p_series_id",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "bucket": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "operating_kw": {
+                        "type": "number"
+                      },
+                      "available_kw": {
+                        "type": "number"
+                      },
+                      "quality": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/ramped_kw": {
+      "post": {
+        "operationId": "flexibility.ramped_kw",
+        "summary": "flexibility.ramped_kw()",
+        "description": "The mean power a device could reach at its ramp from p_from_min to p_to_min minutes after the start of an activation: the mean of min(asked, ramp x t) over the interval, kW. A ramp null reaches the power asked at once.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_asked_kw": {
+                    "type": "number"
+                  },
+                  "p_ramp": {
+                    "type": "number"
+                  },
+                  "p_from_min": {
+                    "type": "number"
+                  },
+                  "p_to_min": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "p_asked_kw",
+                  "p_ramp",
+                  "p_from_min",
+                  "p_to_min"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/settle": {
+      "post": {
+        "operationId": "flexibility.settle",
+        "summary": "flexibility.settle()",
+        "description": "What an activation delivered, kept in flexibility.settlements: read from a measured power or energy series of the device or of a meter of its participant (production and injection count as more injection, consumption and offtake as more offtake), each bucket of the step (15 minutes by default) as a mean power, against the baseline of the method — meter_before_meter_after (NAESB): the mean power of the bucket just before the activation, held for its whole length. Gives the power delivered bucket by bucket in the direction asked, its mean, the energy asked and adjusted (kWh), the deviation from the power asked (kW and per cent), the realisation rate (energy adjusted over energy asked), the power and the energy the device could reach at the ramp it declares and the realisation against them, the remuneration (the energy adjusted, never below zero, at the price per MWh of the offer the activation is asked under, in the currency of the country of its product; null outside an offer or without a price), and the worst quality read. A new computation of the same method replaces the settlement. Refuses activation_not_found, baseline_method_unknown, series_not_found, delivery_series_required, step_unsupported, baseline_values_required, delivery_values_required, and what resample() refuses. Returns its id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_activation_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_series_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_method": {
+                    "type": "string"
+                  },
+                  "p_step": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  }
+                },
+                "required": [
+                  "p_activation_id",
+                  "p_series_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The access token of a session of the installation (Supabase Auth); the project key goes in the apikey header"
+      }
+    },
+    "parameters": {
+      "ContentProfile": {
+        "name": "Content-Profile",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "const": "flexibility"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "description": "A refusal of the database; `message` starts with its name (docs/refusals.md)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "details": {},
+                "hint": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

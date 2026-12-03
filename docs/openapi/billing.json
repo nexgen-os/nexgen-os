@@ -1,0 +1,1022 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Nexgen OS — the functions of the schema billing",
+    "version": "unreleased",
+    "description": "The functions of this schema as the REST API of an installation serves them (PostgREST): POST /rest/v1/rpc/<name> with the schema in the Content-Profile header and the named arguments as one JSON object. Every function acts as the person whose session or key calls it, under row level security. A refusal starts with its name: docs/refusals.md."
+  },
+  "servers": [
+    {
+      "url": "https://{project}.supabase.co/rest/v1",
+      "variables": {
+        "project": {
+          "default": "your-project-ref"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/rpc/ekwo_identifiers": {
+      "post": {
+        "operationId": "billing.ekwo_identifiers",
+        "summary": "billing.ekwo_identifiers()",
+        "description": "The legal numbers Ekwo OS holds for a company (companies) or a contact (contacts), in the schema Ekwo OS lives in: the registration number under its country's party scheme, the VAT number under its VAT scheme (ISO 6523 codes of Ekwo's country_defaults), and its identifiers by scheme; nothing when Ekwo OS does not share the database. Read under Ekwo's row level security.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_table": {
+                    "type": "string"
+                  },
+                  "p_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_table",
+                  "p_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "scheme": {
+                        "type": "string"
+                      },
+                      "icd": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/ekwo_line_taxes": {
+      "post": {
+        "operationId": "billing.ekwo_line_taxes",
+        "summary": "billing.ekwo_line_taxes()",
+        "description": "The tax of each product line of an Ekwo invoice, in the schema Ekwo OS lives in; nothing when Ekwo OS does not share the database.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_ekwo_invoice_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_ekwo_invoice_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "line_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "tax_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/ekwo_present": {
+      "post": {
+        "operationId": "billing.ekwo_present",
+        "summary": "billing.ekwo_present()",
+        "description": "Whether Ekwo OS shares the database, by its own marker in ekwo or in public (billing.ekwo_schema()), never by a table name another application may use.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/ekwo_reach": {
+      "post": {
+        "operationId": "billing.ekwo_reach",
+        "summary": "billing.ekwo_reach()",
+        "description": "The email and phone Ekwo OS holds for one of its contacts, in the schema Ekwo OS lives in, under its row level security; nothing when Ekwo OS does not share the database.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_ekwo_contact_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_ekwo_contact_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "email": {
+                        "type": "string"
+                      },
+                      "phone": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/ekwo_row_exists": {
+      "post": {
+        "operationId": "billing.ekwo_row_exists",
+        "summary": "billing.ekwo_row_exists()",
+        "description": "Whether a row of an Ekwo OS table (companies, contacts, documents, in the schema Ekwo OS lives in) has this id; null when Ekwo OS does not share the database.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_table": {
+                    "type": "string"
+                  },
+                  "p_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_table",
+                  "p_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/ekwo_schema": {
+      "post": {
+        "operationId": "billing.ekwo_schema",
+        "summary": "billing.ekwo_schema()",
+        "description": "The schema Ekwo OS lives in on this database — ekwo from Ekwo OS 0.23, public before — found by its own marker (ekwo_schema_version() beside its instance table), looked for in ekwo then public and never assumed; null when Ekwo OS does not share the database.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/ekwo_table": {
+      "post": {
+        "operationId": "billing.ekwo_table",
+        "summary": "billing.ekwo_table()",
+        "description": "An Ekwo OS table by its name (companies, or public.companies as the functions written before Ekwo OS moved name it), qualified in the schema Ekwo OS lives in (billing.ekwo_schema()); null when Ekwo OS does not share the database or has no such table.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_table": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_table"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/ekwo_tax": {
+      "post": {
+        "operationId": "billing.ekwo_tax",
+        "summary": "billing.ekwo_tax()",
+        "description": "Ekwo OS's tax of a code for a company, and its percentage on a day (its tax_rate_at()), in the schema Ekwo OS lives in; nothing when Ekwo OS does not share the database.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_company_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_code": {
+                    "type": "string"
+                  },
+                  "p_on": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "p_company_id",
+                  "p_code",
+                  "p_on"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "percent": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/identifier_norm": {
+      "post": {
+        "operationId": "billing.identifier_norm",
+        "summary": "billing.identifier_norm()",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_value": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_value"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/invoices_of": {
+      "post": {
+        "operationId": "billing.invoices_of",
+        "summary": "billing.invoices_of()",
+        "description": "The Ekwo invoices of a participant, by period: what a page or an agent lists without knowing Ekwo; the amounts are read from Ekwo by the id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_participant_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "description": "Postgres type billing.invoices"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/legal_identifiers": {
+      "post": {
+        "operationId": "billing.legal_identifiers",
+        "summary": "billing.legal_identifiers()",
+        "description": "The legal numbers of an organisation or a contact — scheme, ISO 6523 code, value, and who holds them (ekwo or nexgen) — read from Ekwo OS when the party is linked to it on this database, from the identifiers of the organisation otherwise; never from both. Refuses organisation_not_found, contact_not_found, kind_unknown.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_object_kind": {
+                    "type": "string"
+                  },
+                  "p_object_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_object_kind",
+                  "p_object_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "scheme": {
+                        "type": "string"
+                      },
+                      "icd": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "string"
+                      },
+                      "held_by": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/link_contact": {
+      "post": {
+        "operationId": "billing.link_contact",
+        "summary": "billing.link_contact()",
+        "description": "Says which Ekwo contact a contact of the core is; null unlinks it. On a database Ekwo OS shares, the email and phone kept here move to Ekwo OS: dropped when Ekwo holds the same, refused otherwise (contact_reach_conflict). Refuses contact_not_found and, when Ekwo OS shares the database, ekwo_contact_not_found.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_contact_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_ekwo_contact_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_contact_id",
+                  "p_ekwo_contact_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/link_organisation": {
+      "post": {
+        "operationId": "billing.link_organisation",
+        "summary": "billing.link_organisation()",
+        "description": "Says which Ekwo company an organisation is; a second call changes it. On a database Ekwo OS shares, the legal numbers of the organisation (its identifiers under a scheme with an ISO 6523 code) move to Ekwo OS: dropped when the company holds the same, refused otherwise (legal_identifier_conflict). Refuses organisation_not_found and, when Ekwo OS shares the database, ekwo_company_not_found.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_organisation_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_ekwo_company_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_organisation_id",
+                  "p_ekwo_company_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type void"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/reach_of": {
+      "post": {
+        "operationId": "billing.reach_of",
+        "summary": "billing.reach_of()",
+        "description": "The email and phone a contact is reached at, and who holds them: Ekwo OS once the contact is linked to it on this database (ekwo), this module while it is not (nexgen); no row when nothing is known. The one way to read how a contact is reached. Refuses contact_not_found.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_contact_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_contact_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "email": {
+                        "type": "string"
+                      },
+                      "phone": {
+                        "type": "string"
+                      },
+                      "held_by": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/record_invoice": {
+      "post": {
+        "operationId": "billing.record_invoice",
+        "summary": "billing.record_invoice()",
+        "description": "Records that an Ekwo invoice was issued for or to a participant, over a period, from a settlement; returns its Ekwo id. Refuses participant_not_found, participant_contact_missing (a billed participant names its contact), invoice_already_recorded and, when Ekwo OS shares the database, ekwo_invoice_not_found and, for the invoice of a settlement, invoice_tax_mismatch (a product line not taxed by Ekwo's tax of the code its pack names, billing.tax_of()). Issuing the invoice is not this function's.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_ekwo_invoice_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_kind": {
+                    "type": "string"
+                  },
+                  "p_period_from": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "p_period_to": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "p_counterparty_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_settlement_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_participant_id",
+                  "p_ekwo_invoice_id",
+                  "p_kind",
+                  "p_period_from",
+                  "p_period_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/tax_of": {
+      "post": {
+        "operationId": "billing.tax_of",
+        "summary": "billing.tax_of()",
+        "description": "The tax of an invoice line for a participant on a day: the code its pack names beside the rate (vat_code_electricity), and the rate as a ratio — Ekwo OS's tax of that code for the company of the organisation, at its rate on that day, when Ekwo OS shares the database (held_by ekwo, with its id); the pack's rate, for a simulation, otherwise (held_by nexgen). Refuses participant_not_found, tax_code_missing, ekwo_tax_not_found, ekwo_tax_not_in_force.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_on": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "p_code_type": {
+                    "type": "string"
+                  },
+                  "p_rate_type": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_participant_id",
+                  "p_on"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "tax_code": {
+                        "type": "string"
+                      },
+                      "rate": {
+                        "type": "number"
+                      },
+                      "ekwo_tax_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "held_by": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/verify_remote_invoice": {
+      "post": {
+        "operationId": "billing.verify_remote_invoice",
+        "summary": "billing.verify_remote_invoice()",
+        "description": "Whether an Ekwo OS reached through its API, named by its source, holds this invoice. This module does not reach another database: raises ekwo_remote_not_supported.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_source_code": {
+                    "type": "string"
+                  },
+                  "p_ekwo_invoice_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_source_code",
+                  "p_ekwo_invoice_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The access token of a session of the installation (Supabase Auth); the project key goes in the apikey header"
+      }
+    },
+    "parameters": {
+      "ContentProfile": {
+        "name": "Content-Profile",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "const": "billing"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "description": "A refusal of the database; `message` starts with its name (docs/refusals.md)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "details": {},
+                "hint": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

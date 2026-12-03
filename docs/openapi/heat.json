@@ -1,0 +1,730 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Nexgen OS — the functions of the schema heat",
+    "version": "unreleased",
+    "description": "The functions of this schema as the REST API of an installation serves them (PostgREST): POST /rest/v1/rpc/<name> with the schema in the Content-Profile header and the named arguments as one JSON object. Every function acts as the person whose session or key calls it, under row level security. A refusal starts with its name: docs/refusals.md."
+  },
+  "servers": [
+    {
+      "url": "https://{project}.supabase.co/rest/v1",
+      "variables": {
+        "project": {
+          "default": "your-project-ref"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/rpc/balance": {
+      "post": {
+        "operationId": "heat.balance",
+        "summary": "heat.balance()",
+        "description": "Computes and keeps in heat.balances what a heat network supplied, delivered, stored and lost over [from, to) by the method supply_minus_delivery (EN 15316-4-5): the measured heat_energy series of each source and sink of the participants it joins, read day by day (heat.measured_total), summed by role, and what each tank stored (heat.storage_change: its measured charge_level at to minus at from, times its capacity); lost_kwh = supplied_kwh - delivered_kwh - stored_kwh, lost_pct of the supply. A source or a sink without one measured heat_energy series or with a day without a value, a tank without a capacity, one measured charge_level series or a level at either instant, is named in missing and leaves the figures unknown (null). Replaces the balance of the same period and method. Returns its id. Refuses network_not_found, method_unknown, period_invalid, and what resample() refuses (time_zone_required).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_network_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_method": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_network_id",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/carnot_cop": {
+      "post": {
+        "operationId": "heat.carnot_cop",
+        "summary": "heat.carnot_cop()",
+        "description": "The coefficient of performance of a heat pump lifting heat from a source at source °C to a sink at sink °C, by the Carnot method: efficiency × T_sink / (T_sink − T_source), temperatures in kelvin; the efficiency is the second-law efficiency of the machine, in (0, 1], the caller's, never assumed. Stored nowhere. Refuses efficiency_invalid, temperatures_invalid (a sink not warmer than its source, a source at or below absolute zero).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_sink_temperature_c": {
+                    "type": "number"
+                  },
+                  "p_source_temperature_c": {
+                    "type": "number"
+                  },
+                  "p_efficiency": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "p_sink_temperature_c",
+                  "p_source_temperature_c",
+                  "p_efficiency"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/energy_reuse_factor": {
+      "post": {
+        "operationId": "heat.energy_reuse_factor",
+        "summary": "heat.energy_reuse_factor()",
+        "description": "The energy reuse factor of a participant over [from, to), EN 50600-4-6 (ISO/IEC 30134-6): the measured heat_energy of its waste heat recovery devices (device type waste_heat, role source, removed devices left out) over its measured consumption_energy (participant_series()), each summed day by day (heat.series_total). {erf, reused_kwh, consumed_kwh, heat: [{device_id, name, series_id, kwh}], consumption: [{series_id, kwh}], missing: [{quantity_code, lacks, ...}], method}. erf is null when the participant has no waste heat device, a series is missing, a day lacks a value, or nothing was consumed. Stored nowhere. Refuses participant_not_found, period_invalid, and what resample() refuses (time_zone_required).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_participant_id",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/levelised_cost": {
+      "post": {
+        "operationId": "heat.levelised_cost",
+        "summary": "heat.levelised_cost()",
+        "description": "The levelised cost of heat delivered, by the annuity method of VDI 2067: (investment × CRF + fixed_cost + energy_cost) / (delivered_kwh / 1000), CRF = r(1+r)^n/((1+r)^n-1), 1/n at a rate of zero; costs a year and heat delivered a year, every figure the caller's, in the currency of the place. {cost_per_mwh, capital_recovery_factor, investment_per_year, cost_per_year, shares: {investment, fixed, energy}, method}. Stored nowhere. Refuses cost_invalid, delivered_invalid, discount_rate_invalid (outside [0, 1)), lifetime_invalid (under one year).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_investment": {
+                    "type": "number"
+                  },
+                  "p_fixed_cost": {
+                    "type": "number"
+                  },
+                  "p_energy_cost": {
+                    "type": "number"
+                  },
+                  "p_delivered_kwh": {
+                    "type": "number"
+                  },
+                  "p_discount_rate": {
+                    "type": "number"
+                  },
+                  "p_lifetime_years": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "p_investment",
+                  "p_fixed_cost",
+                  "p_energy_cost",
+                  "p_delivered_kwh",
+                  "p_discount_rate",
+                  "p_lifetime_years"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/measured_total": {
+      "post": {
+        "operationId": "heat.measured_total",
+        "summary": "heat.measured_total()",
+        "description": "The sum over [from, to) of the one measured series of a quantity of a device, read day by day (resample) in the time zone of its participant: {series_id, kwh, days, days_expected}, or {lacks: <quantity>_series | one_<quantity>_series | days, ...} when the device has no such series, more than one, or a day without a value. Read by heat.balance() and heat.seasonal_performance(); stored nowhere.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_device_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_quantity": {
+                    "type": "string"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_device_id",
+                  "p_quantity",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/network_devices": {
+      "post": {
+        "operationId": "heat.network_devices",
+        "summary": "heat.network_devices()",
+        "description": "The heat devices of the participants a network joins, removed devices left out: {device_id, participant_id, name, device_type, role, carrier, supply_temperature_c, return_temperature_c, thermal_power_kw, capacity_kwh}, by role then name. Stored nowhere: the role is the device's. Refuses network_not_found.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_network_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_network_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "device_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "participant_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "device_type": {
+                        "type": "string"
+                      },
+                      "role": {
+                        "type": "string"
+                      },
+                      "carrier": {
+                        "type": "string"
+                      },
+                      "supply_temperature_c": {
+                        "type": "number"
+                      },
+                      "return_temperature_c": {
+                        "type": "number"
+                      },
+                      "thermal_power_kw": {
+                        "type": "number"
+                      },
+                      "capacity_kwh": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/recovered_heat": {
+      "post": {
+        "operationId": "heat.recovered_heat",
+        "summary": "heat.recovered_heat()",
+        "description": "The heat a participant recovered over [from, to) against the heat it could recover: for each of its waste heat recovery devices (heat.recoveries()), its measured heat_energy summed day by day (heat.measured_total) and its design thermal_power_kw times the hours of the period; capacity_factor = recovered_kwh / recoverable_kwh, full_load_hours = recovered_kwh / thermal_power_kw. {recovered_kwh, recoverable_kwh, capacity_factor, hours, devices: [{device_id, name, series_id, thermal_power_kw, recovered_kwh, recoverable_kwh, capacity_factor, full_load_hours}], missing: [{lacks, ...}], method}. The totals are null when the participant has no waste heat device, a device has no thermal power, a series is missing, or a day lacks a value. Stored nowhere. Refuses participant_not_found, period_invalid, and what resample() refuses (time_zone_required).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_participant_id",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/recoveries": {
+      "post": {
+        "operationId": "heat.recoveries",
+        "summary": "heat.recoveries()",
+        "description": "The waste heat recovery devices of a participant: its devices of type waste_heat with the role source, removed devices left out, by name, with their design thermal power (kW thermal, null when not written). Read by heat.energy_reuse_factor() and heat.recovered_heat().",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_participant_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "device_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "thermal_power_kw": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/seasonal_performance": {
+      "post": {
+        "operationId": "heat.seasonal_performance",
+        "summary": "heat.seasonal_performance()",
+        "description": "The seasonal performance factor of a heat device over [from, to): its measured heat_energy over its measured consumption_energy, each summed day by day (heat.measured_total). {spf, heat_kwh, electricity_kwh, heat_series_id, electricity_series_id, missing: [{quantity_code, lacks, ...}], method}. spf is null when a series is missing, more than one, a day lacks a value, or no electricity was drawn. Stored nowhere. Refuses device_not_found, period_invalid, and what resample() refuses (time_zone_required).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_device_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_device_id",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/series_total": {
+      "post": {
+        "operationId": "heat.series_total",
+        "summary": "heat.series_total()",
+        "description": "The sum over [from, to) of one series, read day by day (resample) in the time zone of its participant: {series_id, kwh, days, days_expected}, or {lacks: days, ...} when a day has no value. Read by heat.measured_total() and heat.energy_reuse_factor(); stored nowhere.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_series_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_series_id",
+                  "p_participant_id",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/storage_change": {
+      "post": {
+        "operationId": "heat.storage_change",
+        "summary": "heat.storage_change()",
+        "description": "The heat a tank stored over [from, to): its measured charge_level (percent of its capacity) read at to minus read at from, each the value stamped at the instant itself, times heat.devices.capacity_kwh, kWh thermal, negative when it released heat. {series_id, capacity_kwh, level_from_pct, level_to_pct, kwh}, or {lacks: capacity_kwh | charge_level_series | one_charge_level_series | charge_level_at, ...}. Read by heat.balance(); stored nowhere.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_device_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_device_id",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The access token of a session of the installation (Supabase Auth); the project key goes in the apikey header"
+      }
+    },
+    "parameters": {
+      "ContentProfile": {
+        "name": "Content-Profile",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "const": "heat"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "description": "A refusal of the database; `message` starts with its name (docs/refusals.md)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "details": {},
+                "hint": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
