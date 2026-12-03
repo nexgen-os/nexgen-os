@@ -124,7 +124,7 @@ export const WRITE_TOOLS: Tool[] = [
       value_kind: z.enum(['interval', 'instant', 'cumulative']).default('interval'),
       step: z.string().nullable().default(null).describe('A Postgres interval, 15 minutes; null when irregular'),
       unit: z.string().optional(),
-      values: z.array(z.object({ at: z.string(), value: z.number() })).min(1).max(100_000),
+      values: z.array(z.object({ at: z.string(), value: z.number() })).min(1).max(core.MAX_VALUES),
     }),
     writes: true,
     run: ({ db }, a) => core.storeSeries(db, targetOf(a), {

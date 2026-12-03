@@ -8,7 +8,7 @@ import { tool, type Tool } from './tool.js';
 
 const uuid = z.string().uuid();
 const instant = z.string().describe('An ISO 8601 instant, 2026-01-01T00:00:00Z');
-const limit = z.number().int().min(1).max(1000).optional().describe('At most this many rows; 100 by default');
+const limit = z.number().int().min(1).max(core.MAX_ROWS).optional().describe('At most this many rows; 100 by default');
 
 /** One list per object of the core, filtered by the columns its list takes. */
 const lists: Tool[] = [

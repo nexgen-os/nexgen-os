@@ -16,6 +16,7 @@ import { placeFields } from './address.js';
 import { GestureError } from './refusal.js';
 import { readHomeAssistant, type HaSnapshot } from '@nexgen-os/homeassistant';
 import { storeSeries, type SeriesTarget } from './connectors/interfaces.js';
+import { rowLimit } from './limits.js';
 import { resample } from './series.js';
 
 /** The six objects of the core (decision 0006), by the name of their table. */
@@ -106,7 +107,7 @@ export async function listObjects(db: Db, kind: string, filters: Record<string, 
     params.push(value);
     where.push(`${column} = $${params.length}`);
   }
-  params.push(Math.min(Math.max(limit, 1), 1000));
+  params.push(rowLimit(limit));
   return rows(db, `select ${LIST_COLUMNS[k]} from ${OBJECT_TABLES[k]}${where.length ? ` where ${where.join(' and ')}` : ''}
     order by ${k === 'series' ? 'created_at' : 'name'} limit $${params.length}`, params);
 }
@@ -234,7 +235,7 @@ export async function chargingSessionsOf(db: Db, filters: { device_id?: string; 
     where ($1::uuid is null or s.device_id = $1) and ($2::uuid is null or d.participant_id = $2)
       and ($3::timestamptz is null or s.started_at >= $3) and ($4::timestamptz is null or s.started_at < $4)
     order by s.started_at desc limit $5`,
-    [filters.device_id ?? null, filters.participant_id ?? null, filters.from ?? null, filters.to ?? null, Math.min(Math.max(limit, 1), 1000)]);
+    [filters.device_id ?? null, filters.participant_id ?? null, filters.from ?? null, filters.to ?? null, rowLimit(limit)]);
 }
 
 /** The actions of a project and of its participants (`actions.actions`). */

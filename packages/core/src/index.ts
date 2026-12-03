@@ -10,6 +10,7 @@ export { atomically, type Db } from './db.js';
 export { orientation, polygonWkt, closed, type Point as Vertex } from './geometry.js';
 export * from './address.js';
 export * from './series.js';
+export * from './limits.js';
 export * from './time.js';
 export * from './connectors/interfaces.js';
 export * from './connectors/measured.js';

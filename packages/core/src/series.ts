@@ -11,6 +11,7 @@
 
 import type { SeriesPoint } from '@nexgen-os/solar';
 import type { Db } from './db.js';
+import { MAX_VALUES } from './limits.js';
 
 /** One value at one instant: the type the computations of `@nexgen-os/solar` read, one definition for both. */
 export type { SeriesPoint };
@@ -137,7 +138,7 @@ export async function aggregate(
 }
 
 /** The stored values themselves, in time order (`window()`): how a register's index is read. */
-export async function window(db: Db, seriesId: string, from: string, to: string, limit = 100_000): Promise<Reading[]> {
+export async function window(db: Db, seriesId: string, from: string, to: string, limit = MAX_VALUES): Promise<Reading[]> {
   const r = await db.query<Omit<Reading, 'at'> & { at: string | Date }>(
     `select at, value, quality from nexgen.window($1, $2::timestamptz, $3::timestamptz, $4)`, [seriesId, from, to, limit]);
   return r.rows.map((v) => ({ ...v, at: iso(v.at) }));
