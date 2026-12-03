@@ -57,10 +57,11 @@ export interface MeasureSeries {
 
 /**
  * The series of a `ConsultationMesuresDetaillees` answer. Its points are the
- * `<mesure>` elements of the v2.0 samples (`<points>` read too, for the next
- * version), each `d` the END of its step with an offset: the start is `d`
- * minus `p`. A stamp without an offset is refused (`date_offset_required`):
- * that would be the file convention, not the web services'.
+ * `<points>` elements of v3.0 (the `<mesure>` elements of v2.0 read too, so
+ * that a recorded answer of the earlier version still reads), each `d` the
+ * END of its step with an offset: the start is `d` minus `p`. A stamp
+ * without an offset is refused (`date_offset_required`): that would be the
+ * file convention, not the web services'.
  */
 export function detailedMeasures(status: number, xml: string): MeasureSeries[] {
   const body = soapBody(status, xml);
@@ -133,7 +134,7 @@ export function technicalData(status: number, xml: string): TechnicalData {
   };
 }
 
-/** The case number of a `CommandeCollectePublicationMesures` answer. */
+/** The case number of a `CommandeServicesAccesDonnees` answer (`affaires/affaire/affaireId`). */
 export function collectionCase(status: number, xml: string): string {
   const body = soapBody(status, xml);
   const id = findFirst(body, 'affaireId')?.text.trim();

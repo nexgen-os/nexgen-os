@@ -16,16 +16,26 @@ transport. What only the contract and the homologation settle is listed
 |---|---|---|
 | `searchPoint()` | `RecherchePoint` v2.0 | a point by its holder and address, outside the third party's perimeter (`rechercheHorsPerimetre`) |
 | `technicalData()` | `ConsultationDonneesTechniquesContractuelles` v1.0 | segment, state, subscribed power, grid tariff; under mandate (`technical_data`) |
-| `detailedMeasures()`, `readings()` | `ConsultationMesuresDetaillees` v2.0 | the load curve (`COURBE`, `PA`), offtake and injection, in windows of 7 days; under mandate (`load_curve`), the customer's agreement declared (`accordClient`) |
-| `orderCollection()` | `CommandeCollectePublicationMesures` v3.0 | turns the collection of a load curve on and subscribes its publication; refuses without the mandate and without the holder it declares (`declarationAccordClient`) |
+| `detailedMeasures()`, `readings()` | `ConsultationMesuresDetaillees` v3.0 | the load curve (`COURBE`, `PA`), offtake and injection (`sens`), in windows of 7 days; under mandate (`load_curve`), under the customer's agreement (`cadreAcces` `ACCORD_CLIENT`) |
+| `orderCollection()` | `CommandeServicesAccesDonnees` v1.0 | orders the access to a load curve (`CDC`) and its daily publication, until the end of the customer's agreement; refuses without the mandate and without the holder it declares (`declarationAccordClient`) |
 
-Names, paths and namespaces follow the public homologation samples of
-[consometers/sge-tiers](https://github.com/consometers/sge-tiers) (EUPL-1.2;
-cited, not copied: the answers in `tests/answers.ts` take their shape and
-invent their content). Where they differ from earlier assumptions, the
-samples are followed: the path is `/RecherchePoint/v2.0`; detailed measures
-are v2.0 and their points are `<mesure>` elements (`<points>` is read too);
-authentication is a client certificate **and** HTTP Basic.
+These are the services of the operator's catalogue of homologation cases for
+third parties, SGE 26.11 (November 2026). It retired
+`CommandeCollectePublicationMesures` and `RechercheServicesSouscritsMesures`
+for the access-to-data services, and tests detailed measures in v3.0 only: a
+connector of 0.6.0, which spoke v2.0 and the retired order, cannot pass it.
+
+Names, paths, namespaces and the order of elements follow the operator's
+WSDL and XSD files, as two public clients carry them:
+[lowatt/lowatt-enedis](https://github.com/lowatt/lowatt-enedis) (GPL-3.0) and
+[consometers/sge-tiers](https://github.com/consometers/sge-tiers) (EUPL-1.2).
+Both are cited, not copied: the answers in `tests/answers.ts` take their
+shape and invent their content. The gateway is `sge-homologation-ws`, the
+host the operator moved its web services to in September 2024; a v3.0 answer
+gives its points as `<points>` elements (the `<mesure>` elements of v2.0 are
+read too); an access starts on the day it is ordered, so the `from` of an
+order of 0.6.0 is accepted and not sent; authentication is a client
+certificate **and** HTTP Basic.
 
 ## Time: the web services' convention
 
@@ -77,13 +87,22 @@ What the contract with the operator and the homologation campaign settle,
 in `src/services.ts` and `src/answers.ts` only:
 
 - the production endpoint, and the homologation one confirmed;
-- the versions in force (detailed measures v2.0 or v3, and whether v3 reads
-  `points`), the exact element names and their order;
+- how a v3.0 answer dates a step on a real point: the reader expects the end
+  of the step with its offset and refuses anything else by name
+  (`date_offset_required`), so a different convention shows on the first
+  call instead of shifting a curve;
+- the other services of the catalogue, each with its cases: the access
+  searched, renewed, changed and stopped (`RechercheServicesAccesDonnees`,
+  `CommandeRenouvellementServicesAccesDonnees`,
+  `CommandeModificationOptionsServicesAccesDonnees`,
+  `CommandeArretServicesAccesDonnees`), and energy, maximum power and index
+  through detailed measures;
 - the `SGT*` error codes and what each one means for a retry;
-- the call limits: the days per call of detailed measures (7 here), the
-  calls per second, the history allowed;
-- the asynchronous history order (`CommandeTransmissionHistoriqueMesures`,
-  object `HDM`) and the channel its files and the recurring publications
+- the call limits: the days per call of detailed measures (7 here) and the
+  history allowed; the catalogue gives one call per second and per web
+  service, in homologation as in production, which the caller paces;
+- the asynchronous history order (`CommandeHistoriqueDonneesMesuresFines`
+  of the M023 services) and the channel its files and the recurring publications
   (R63, R64, R50, R151, R4Q, R171) arrive by, with their decryption;
 - reactive power (`PRI`, `PRC`) and voltage through detailed measures;
 - the renewal of the client certificate;

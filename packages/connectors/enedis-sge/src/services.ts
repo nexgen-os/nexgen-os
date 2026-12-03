@@ -1,10 +1,13 @@
 // The web services of the operator's third-party gateway (SGE) this
-// connector speaks, and the SOAP requests it sends. Names, paths and
-// namespaces follow the public homologation samples of consometers/sge-tiers
-// (https://github.com/consometers/sge-tiers, EUPL-1.2, cited, not copied);
-// what only the contract and the homologation pin down — the production
-// endpoints, the versions in force, the order of elements — is confirmed
-// there, in this file only.
+// connector speaks, and the SOAP requests it sends. The services are the
+// ones of the operator's homologation catalogue for third parties, SGE 26.11
+// (November 2026): detailed measures in v3.0, and the access-to-data order
+// that replaced the collection and publication order. Names, paths,
+// namespaces and the order of elements follow the operator's WSDL and XSD
+// files as two public clients carry them (lowatt/lowatt-enedis, GPL-3.0, and
+// consometers/sge-tiers, EUPL-1.2; cited, not copied); what only the
+// homologation pins down — the answers on real points, the error codes — is
+// confirmed there, in this file only.
 
 import { escapeXml } from '@nexgen-os/enedis-r6x';
 
@@ -15,8 +18,10 @@ export interface SgeService {
   path: string;
   /** The namespace of its operation element. */
   namespace: string;
-  /** The operation element, also its SOAPAction. */
+  /** The operation element. */
   operation: string;
+  /** The SOAPAction of the WSDL when it is not the operation's name; `''` is an empty action. */
+  action?: string;
 }
 
 export const SGE_SERVICES = {
@@ -37,16 +42,22 @@ export const SGE_SERVICES = {
   /** Detailed measures over a few days: load curve (PA, PRI, PRC), energy, maximum power. */
   detailedMeasures: {
     name: 'ConsultationMesuresDetaillees',
-    path: '/ConsultationMesuresDetaillees/v2.0',
-    namespace: 'http://www.enedis.fr/sge/b2b/services/consultationmesuresdetaillees/v2.0',
-    operation: 'consulterMesuresDetaillees',
+    path: '/ConsultationMesuresDetaillees/v3.0',
+    namespace: 'http://www.enedis.fr/sge/b2b/services/consultationmesuresdetaillees/common',
+    operation: 'consulterMesuresDetailleesV3',
+    action: 'http://www.enedis.fr/sge/b2b/services/consultationmesuresdetaillees/v3.0',
   },
-  /** The collection of a load curve turned on, and its recurring publication subscribed. */
+  /**
+   * The access to the data of a point ordered: the collection of its load
+   * curve turned on and its recurring publication subscribed. It replaced
+   * `CommandeCollectePublicationMesures`, which the operator retired.
+   */
   collectionOrder: {
-    name: 'CommandeCollectePublicationMesures',
-    path: '/CommandeCollectePublicationMesures/v3.0',
-    namespace: 'http://www.enedis.fr/sge/b2b/commandecollectepublicationmesures/v3.0',
-    operation: 'commanderCollectePublicationMesures',
+    name: 'CommandeServicesAccesDonnees',
+    path: '/CommandeServicesAccesDonnees/v1.0',
+    namespace: 'http://www.enedis.fr/sge/ws/commanderservicesaccesdonnees/v1.0',
+    operation: 'commanderServicesAccesDonnees',
+    action: '',
   },
 } as const satisfies Record<string, SgeService>;
 
@@ -88,10 +99,12 @@ export interface DetailedMeasuresQuery {
   from: string;
   to: string;
   direction: SgeDirection;
+  /** The step of daily or monthly measures (`P1D`, `P1M`); left out for a load curve. */
+  step?: 'P1D' | 'P1M';
   corrected?: boolean;
 }
 
-/** The request of detailed measures, declaring the customer's agreement (`accordClient`). */
+/** The request of detailed measures v3.0, under the customer's agreement (`cadreAcces` `ACCORD_CLIENT`). */
 export function detailedMeasuresRequest(login: string, q: DetailedMeasuresQuery): string {
   return soapEnvelope(SGE_SERVICES.detailedMeasures, {
     demande: {
@@ -99,12 +112,12 @@ export function detailedMeasuresRequest(login: string, q: DetailedMeasuresQuery)
       pointId: q.pointId,
       mesuresTypeCode: q.measureType,
       grandeurPhysique: q.physicalQuantity,
-      soutirage: q.direction === 'SOUTIRAGE',
-      injection: q.direction === 'INJECTION',
       dateDebut: q.from,
       dateFin: q.to,
+      mesuresPas: q.step,
       mesuresCorrigees: q.corrected ?? false,
-      accordClient: true,
+      sens: q.direction,
+      cadreAcces: 'ACCORD_CLIENT',
     },
   });
 }
@@ -138,7 +151,8 @@ export interface CollectionOrder {
   pointId: string;
   /** The third party's contract with the operator (`connectors.config.contract_id`; not a secret). */
   contractId: string;
-  from: string;
+  /** Not sent: an access starts on the day it is ordered. Kept so that a caller of 0.6.0 still compiles. */
+  from?: string;
   /** The end of the customer's agreement. */
   to: string;
   holder: Holder;
@@ -151,17 +165,20 @@ export function collectionOrderRequest(login: string, o: CollectionOrder): strin
     : { personnePhysique: { civilite: o.holder.title, nom: o.holder.lastName } };
   return soapEnvelope(SGE_SERVICES.collectionOrder, {
     demande: {
-      donneesGenerales: { objetCode: 'AME', pointId: o.pointId, initiateurLogin: login, contratId: o.contractId },
-      accesMesures: {
-        dateDebut: o.from,
+      donneesGenerales: {
+        pointId: o.pointId,
+        initiateurLogin: login,
+        contratId: o.contractId,
         dateFin: o.to,
+        sens: o.direction,
         declarationAccordClient: { accord: true, ...holder },
-        mesuresTypeCode: 'CDC',
-        soutirage: o.direction === 'SOUTIRAGE',
-        injection: o.direction === 'INJECTION',
-        mesuresCorrigees: false,
-        transmissionRecurrente: true,
-        periodiciteTransmission: 'P1D',
+      },
+      // The load curve (`CDC`), published every day; `mesuresCorrigees` is required with it.
+      servicesSouscrits: {
+        serviceSouscrit: {
+          typeDonnees: 'CDC',
+          optionsPublication: { optionPublication: { mesuresCorrigees: false, periodiciteTransmission: 'P1D' } },
+        },
       },
     },
   });

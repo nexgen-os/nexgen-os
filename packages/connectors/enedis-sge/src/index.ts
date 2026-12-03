@@ -1,11 +1,11 @@
 // Enedis SGE — the operator's own web services for a third party under
 // contract with it, as a connector. Source `enedis_sge` (the fr pack's).
 //
-// A skeleton until homologation: the SOAP requests and the readers of the
-// answers follow the public homologation samples; the endpoints, the
-// versions in force, the error codes, the call limits and the channel of
-// the files are named in the README as what the contract and homologation
-// settle. Everything else runs now, offline, on an injected transport.
+// A skeleton until homologation: the SOAP requests follow the operator's
+// schemas and its catalogue of homologation cases, SGE 26.11; the answers on
+// real points, the error codes and the channel of the files are named in the
+// README as what homologation settles. Everything else runs now, offline, on
+// an injected transport.
 //
 // Authentication is a client certificate (mutual TLS) and the gateway's
 // login and password (HTTP Basic), the login repeated in the body. Every
@@ -20,7 +20,7 @@ import {
 import { durationMs } from '@nexgen-os/enedis-r6x';
 import {
   SGE_SERVICES, collectionOrderRequest, detailedMeasuresRequest, searchPointRequest, technicalDataRequest,
-  type Holder, type PointSearch, type SgeDirection, type SgeService,
+  type CollectionOrder, type PointSearch, type SgeDirection, type SgeService,
 } from './services.js';
 import { collectionCase, detailedMeasures, foundPoints, technicalData, type FoundPoint, type MeasureSeries, type TechnicalData } from './answers.js';
 
@@ -70,8 +70,11 @@ export function mutualTlsTransport(credentials: SgeCredentials): SoapTransport {
   };
 }
 
-/** The homologation gateway, as the public samples name it; the production one comes with the contract. */
-export const SGE_HOMOLOGATION_URL = 'https://sge-homologation-b2b.enedis.fr';
+/**
+ * The homologation gateway, on the host the operator moved its web services
+ * to in September 2024; the production one comes with the contract.
+ */
+export const SGE_HOMOLOGATION_URL = 'https://sge-homologation-ws.enedis.fr';
 
 export interface EnedisSgeOptions {
   /** The gateway, from `connectors.config.base_url`: no default, homologation and production are two worlds. */
@@ -87,8 +90,8 @@ export interface EnedisSgeConnector extends MeterDataProvider {
   readonly source_code: 'enedis_sge';
   searchPoint(criteria: PointSearch): Promise<FoundPoint[]>;
   technicalData(pointId: string, mandate: MeterMandate | null | undefined): Promise<TechnicalData>;
-  /** Turns on the collection of a load curve and subscribes its publication; refuses without the mandate and its holder. */
-  orderCollection(order: { pointId: string; contractId: string; to: string; from: string; holder: Holder; direction: SgeDirection }, mandate: MeterMandate | null | undefined): Promise<string>;
+  /** Orders the access to a load curve and its daily publication; refuses without the mandate and its holder. */
+  orderCollection(order: CollectionOrder, mandate: MeterMandate | null | undefined): Promise<string>;
   /** The raw series of one call of detailed measures, steps at their start in UTC. */
   detailedMeasures(pointId: string, from: string, to: string, direction: SgeDirection, physical?: 'PA' | 'PRI' | 'PRC'): Promise<MeasureSeries[]>;
 }
@@ -102,7 +105,7 @@ export function enedisSge(options: EnedisSgeOptions): EnedisSgeConnector {
   const base = options.baseUrl.replace(/\/+$/, '');
   const windowDays = options.windowDays ?? 7;
   const send = async (service: SgeService, body: string) =>
-    options.transport({ url: `${base}${service.path}`, soapAction: service.operation, body });
+    options.transport({ url: `${base}${service.path}`, soapAction: service.action ?? service.operation, body });
 
   const connector: EnedisSgeConnector = {
     source_code: 'enedis_sge',
