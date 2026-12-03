@@ -158,4 +158,42 @@ describe('api keys', () => {
     await as(USER_A, 'select revoke_api_key($1)', [key.api_key_id]);
     await expect(as(USER_A, 'select * from rotate_api_key($1)', [key.api_key_id])).rejects.toThrow(/^api_key_revoked:/);
   });
+
+  it('is used from the networks its owner names, and from anywhere once lifted', async () => {
+    const key = await issue(['data.read']);
+    const from = async (address: string | null) => {
+      await db.exec('begin');
+      try {
+        await db.query('select use_api_key($1, $2::inet)', [key.secret, address]);
+      } finally {
+        await db.exec('rollback');
+      }
+    };
+    const [restricted] = await as<{ allowed_networks: string[] }>(USER_A,
+      `select * from restrict_api_key($1, array['203.0.113.0/24', '2001:db8::/32']::cidr[])`, [key.api_key_id]);
+    expect(restricted!.allowed_networks).toEqual(['203.0.113.0/24', '2001:db8::/32']);
+    await from('203.0.113.7');
+    await from('2001:db8::1');
+    await expect(from('198.51.100.1')).rejects.toThrow(/^api_key_address_refused: .* 198\.51\.100\.1;/);
+    await expect(from(null)).rejects.toThrow(/^api_key_address_unknown:/);
+    await expect(withKey(key.secret, 'select 1')).rejects.toThrow(/^api_key_address_unknown:/);
+
+    // The rotation carries the networks; the list shows them.
+    const [next] = await as<{ api_key_id: string; secret: string }>(USER_A, `select * from rotate_api_key($1, interval '1 hour')`, [key.api_key_id]);
+    const listed = await as<{ id: string; allowed_networks: string[] | null }>(USER_A,
+      'select id, allowed_networks from list_api_keys($1) where id = $2', [org, next!.api_key_id]);
+    expect(listed).toEqual([{ id: next!.api_key_id, allowed_networks: ['203.0.113.0/24', '2001:db8::/32'] }]);
+
+    const [lifted] = await as<{ allowed_networks: string[] | null }>(USER_A, `select * from restrict_api_key($1, '{}')`, [key.api_key_id]);
+    expect(lifted!.allowed_networks).toBeNull();
+    await from(null);
+    await from('198.51.100.1');
+  });
+
+  it('is restricted by an owner only, signed in', async () => {
+    const key = await issue(['data.read']);
+    await expect(as(USER_B, `select * from restrict_api_key($1, array['203.0.113.0/24']::cidr[])`, [key.api_key_id])).rejects.toThrow(/^api_key_unknown:/);
+    const manager = await issue(['data.read', 'members.manage']);
+    await expect(withKey(manager.secret, `select * from restrict_api_key($1, array['203.0.113.0/24']::cidr[])`, [key.api_key_id])).rejects.toThrow(/^not_allowed:/);
+  });
 });
