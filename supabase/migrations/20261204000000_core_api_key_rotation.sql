@@ -79,11 +79,11 @@ begin
       using errcode = 'P0002';
   end if;
   if k.revoked_at is not null then
-    raise exception 'api_key_revoked: the key % was withdrawn on %; issue a new one', k.prefix, k.revoked_at
+    raise exception 'api_key_revoked: the key % was withdrawn on %', k.prefix, k.revoked_at
       using errcode = '28000';
   end if;
   if k.expires_at is not null and k.expires_at <= now() then
-    raise exception 'api_key_expired: the key % expired on %; issue a new one', k.prefix, k.expires_at
+    raise exception 'api_key_expired: the key % expired on %', k.prefix, k.expires_at
       using errcode = '28000';
   end if;
   if exists (select 1 from api_keys r where r.replaces = k.id) then

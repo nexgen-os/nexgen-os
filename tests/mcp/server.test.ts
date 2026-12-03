@@ -194,6 +194,11 @@ describe('keys and geocoders', () => {
     const listed = await call(writer, 'list_api_keys', { organisation_id: org });
     expect(listed.text).not.toContain(issued.value.secret);
     expect(listed.value).toContainEqual(expect.objectContaining({ id: issued.value.api_key_id, capabilities: ['data.read', 'data.write'] }));
+    const rotated = await call(writer, 'rotate_api_key', { api_key_id: issued.value.api_key_id, overlap: '1 hour' });
+    expect(rotated.error, rotated.text).toBe(false);
+    expect(rotated.value).toEqual(expect.objectContaining({ replaces: issued.value.api_key_id, capabilities: ['data.read', 'data.write'] }));
+    expect((await call(await clientAs({ kind: 'key', secret: rotated.value.secret }), 'status')).error).toBe(false);
+    expect((await call(writer, 'rotate_api_key', { api_key_id: issued.value.api_key_id })).text).toMatch(/^api_key_rotated:/);
     expect((await call(writer, 'revoke_api_key', { api_key_id: issued.value.api_key_id })).error).toBe(false);
     expect((await call(await clientAs({ kind: 'key', secret: issued.value.secret }), 'status')).text).toMatch(/^api_key_revoked:/);
   });

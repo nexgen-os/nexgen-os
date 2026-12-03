@@ -176,7 +176,7 @@ client can ask before calling them.
 | `import_project_sheet` | A project sheet ([`@nexgen-os/project-sheet`](../formats/project-sheet/README.md)), as the text of the CSV a spreadsheet saves (`sheet`) or as its `.xlsx` workbook in base64 (`workbook`, the worksheet named by `worksheet`, the first otherwise), each of its projects imported as `import_project` does (`importProjectSheet()`); a sheet with a cell it cannot read is refused whole, `sheet_unreadable`, each problem with its line |
 | `store_series` | Values through `store()`, each dated at the start of its interval, with their source |
 | `import_series` | The readings of a file read by its format library — `homeassistant` — written through `store()` |
-| `create_api_key` · `revoke_api_key` | A key issued by a person who holds `members.manage`, signed in, with capabilities they hold (`data.read`, `data.write`…), and its withdrawal; a key does not issue keys |
+| `create_api_key` · `rotate_api_key` · `revoke_api_key` | A key issued by a person who holds `members.manage`, signed in, with capabilities they hold (`data.read`, `data.write`…); its replacement without a gap, a new secret with the same name, capabilities and lifetime while the old one still works for the overlap (one day by default); and its withdrawal. A key does not issue keys |
 | `list_modules` | The modules installed and the tools each adds here |
 
 **The modules.** A module installed on the database gets its tools, under

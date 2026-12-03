@@ -12,13 +12,13 @@ command line, the MCP server and the Python client it is the start of the
 line or of the `error` they report. A named refusal is fixed, never retried
 as it is.
 
-This page lists the 310 names the schema of the core and of the modules raise, from
+This page lists the 312 names the schema of the core and of the modules raise, from
 their migrations. "What it says" is the text after the name, `…` standing
 for the value the database puts in at the time. The refusals of a format
 library, a connector, an engine and the command line are named in their
 own README.
 
-- [Core](#core) — 111
+- [Core](#core) — 113
 - [Module `actions`](#module-actions) — 15
 - [Module `battery`](#module-battery) — 5
 - [Module `billing`](#module-billing) — 18
@@ -40,11 +40,13 @@ own README.
 | Name | Raised by | What it says |
 |---|---|---|
 | `already_member` | `nexgen.add_member()` | … is already a member of … |
-| `api_key_expired` | `nexgen.use_api_key()` | the key … expired on … |
+| `api_key_expired` | `nexgen.rotate_api_key()`, `nexgen.use_api_key()` | the key … expired on … |
 | `api_key_expiry_past` | `nexgen.create_api_key()` | … is already past |
 | `api_key_issuer_left` | `nexgen.use_api_key()` | the person who issued the key … is no longer a member of its organisation |
-| `api_key_revoked` | `nexgen.use_api_key()` | the key … was withdrawn on … |
-| `api_key_unknown` | `nexgen.revoke_api_key()`, `nexgen.use_api_key()` | no key … on an organisation you manage<br>this key was not issued by this installation |
+| `api_key_overlap_invalid` | `nexgen.rotate_api_key()` | the overlap is a duration of zero or more, during which the old key still works |
+| `api_key_revoked` | `nexgen.rotate_api_key()`, `nexgen.use_api_key()` | the key … was withdrawn on … |
+| `api_key_rotated` | `nexgen.rotate_api_key()` | the key … was already replaced by …; rotate that one |
+| `api_key_unknown` | `nexgen.revoke_api_key()`, `nexgen.rotate_api_key()`, `nexgen.use_api_key()` | no key … on an organisation you manage<br>this key was not issued by this installation |
 | `api_key_without_capability` | `nexgen.create_api_key()` | name what the key may do, data.read or data.write |
 | `as_of_or_horizon` | `nexgen.forecast_at()` | a forecast is read as known at a time, or at a horizon, not both |
 | `attribute_type_not_applicable` | `nexgen.attributes_check()` | … does not apply to a … |

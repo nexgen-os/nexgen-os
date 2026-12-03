@@ -2482,7 +2482,7 @@
       "post": {
         "operationId": "nexgen.list_api_keys",
         "summary": "nexgen.list_api_keys()",
-        "description": "The keys of an organisation, as whoever holds members.manage sees them: never the secret, never its hash.",
+        "description": "The keys of an organisation, as whoever holds members.manage sees them: never the secret, never its hash. replaces names the key a rotation replaced.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -2553,6 +2553,10 @@
                       "revoked_at": {
                         "type": "string",
                         "format": "date-time"
+                      },
+                      "replaces": {
+                        "type": "string",
+                        "format": "uuid"
                       }
                     }
                   }
@@ -3932,6 +3936,90 @@
               "application/json": {
                 "schema": {
                   "description": "Postgres type invitations"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/rotate_api_key": {
+      "post": {
+        "operationId": "nexgen.rotate_api_key",
+        "summary": "nexgen.rotate_api_key()",
+        "description": "Replaces a key without a gap: issues a new key with its name, organisation and capabilities, for the same lifetime, acting as the person who rotates it (members.manage, holding what it carries), returns the new secret once, and keeps the old key valid for the overlap (one day by default, never longer than it was), after which it is refused as api_key_expired. Refusals: api_key_unknown, api_key_revoked, api_key_expired, api_key_rotated, api_key_overlap_invalid, and those of create_api_key().",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_api_key_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_overlap": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  }
+                },
+                "required": [
+                  "p_api_key_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "api_key_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "secret": {
+                        "type": "string"
+                      },
+                      "prefix": {
+                        "type": "string"
+                      },
+                      "capabilities": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "expires_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "replaces": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "replaced_until": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  }
                 }
               }
             }

@@ -153,6 +153,14 @@ export const WRITE_TOOLS: Tool[] = [
     run: ({ db }, a) => core.createApiKey(db, a),
   }),
   tool({
+    name: 'rotate_api_key',
+    title: 'Replace a key without a gap',
+    description: 'Replaces a key of an organisation you own: a new key with its name, capabilities and lifetime, acting as you, its secret in this answer once (give it to the person, never store it), and the old key still valid for the overlap (an interval: "1 hour", "7 days"; one day when omitted), then refused as api_key_expired. A key is replaced once.',
+    input: z.object({ api_key_id: uuid, overlap: z.string().max(40).optional() }),
+    writes: true,
+    run: ({ db }, a) => core.rotateApiKey(db, a.api_key_id, a.overlap),
+  }),
+  tool({
     name: 'revoke_api_key',
     title: 'Withdraw a key',
     description: 'Withdraws a key of an organisation you own, at once and for good. Only on the person\'s word.',

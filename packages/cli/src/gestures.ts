@@ -44,6 +44,7 @@ import {
   readSurfaceConfig,
   removeMember,
   revokeApiKey,
+  rotateApiKey,
   setMemberRole,
   verifyAccessToken,
   type Computations,
@@ -59,7 +60,7 @@ type Flags = Map<string, string | true>;
 export const GESTURE_COMMANDS: Record<string, string[]> = {
   organisation: ['create'],
   member: ['add', 'list', 'role', 'remove'],
-  key: ['create', 'list', 'revoke'],
+  key: ['create', 'list', 'rotate', 'revoke'],
   project: ['create', 'import'],
   participant: ['add'],
   meter: ['declare'],
@@ -80,6 +81,7 @@ Gestures, as a person (NEXGEN_API_KEY, NEXGEN_ACCESS_TOKEN or NEXGEN_ACT_AS_USER
   nexgen-os member remove --organisation <id> --user <id>                           remove a member
   nexgen-os key create --organisation <id> --name <n> [--write] [--expires <iso>]   issue a key (an owner)
   nexgen-os key list --organisation <id>                                            the keys, never a secret
+  nexgen-os key rotate <id> [--overlap <interval>]                                  a new key, the old one valid one day more (or the overlap)
   nexgen-os key revoke <id>                                                         withdraw a key
   nexgen-os project create --organisation <id> --name <n> --country <cc> [--kind k]
   nexgen-os project import --organisation <id> --file <description.json|sheet.csv|sheet.xlsx> [--worksheet <name>] [--dry-run]   a project, its participants, meters, devices; again without a duplicate
@@ -176,6 +178,9 @@ async function gesture(db: Db, command: string, sub: string | undefined, operand
       });
     case 'key list':
       return listApiKeys(db, need(f, 'organisation'));
+    case 'key rotate':
+      if (operand === undefined) throw new NexgenError('usage', 'key rotate <id> [--overlap <interval>]');
+      return rotateApiKey(db, operand, optional(f, 'overlap'));
     case 'key revoke':
       if (operand === undefined) throw new NexgenError('usage', 'key revoke <id>');
       return revokeApiKey(db, operand);

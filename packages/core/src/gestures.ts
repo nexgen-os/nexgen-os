@@ -503,6 +503,18 @@ export async function listApiKeys(db: Db, organisationId: string) {
   return rows(db, 'select * from nexgen.list_api_keys($1)', [organisationId]);
 }
 
+/**
+ * Replaces a key without a gap (`rotate_api_key()`): a new key with its name, capabilities and lifetime, its
+ * secret in the answer once, and the old key still valid for the overlap (`'1 hour'`, `'7 days'`; one day when
+ * none is given), then refused as expired.
+ */
+export async function rotateApiKey(db: Db, apiKeyId: string, overlap?: string) {
+  type Rotated = { api_key_id: string; secret: string; prefix: string; capabilities: string[]; expires_at: string | null; replaces: string; replaced_until: string };
+  return overlap === undefined
+    ? first<Rotated>(db, 'select * from nexgen.rotate_api_key($1)', [apiKeyId])
+    : first<Rotated>(db, 'select * from nexgen.rotate_api_key($1, $2::interval)', [apiKeyId, overlap]);
+}
+
 /** Withdraws a key, at once. */
 export async function revokeApiKey(db: Db, apiKeyId: string): Promise<{ id: string; revoked: true }> {
   await db.query('select nexgen.revoke_api_key($1)', [apiKeyId]);

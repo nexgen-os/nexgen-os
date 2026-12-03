@@ -97,9 +97,12 @@ erDiagram
 - **api_keys** — a key for a machine or an agent, issued on an
   organisation by whoever holds `members.manage`, in the columns of Ekwo
   OS's keys: a name, the visible `prefix`, the `key_hash` only,
-  `capabilities` (codes of `capabilities` its issuer holds), `created_by`, `expires_at`, `last_used_at`, `revoked_at`.
+  `capabilities` (codes of `capabilities` its issuer holds), `created_by`, `expires_at`, `last_used_at`, `revoked_at`,
+  and `replaces`, the key a rotation replaced.
   `create_api_key()` returns the secret once, `list_api_keys()` never shows
-  it, `revoke_api_key()` withdraws a key; `use_api_key()`, at the top of a
+  it, `rotate_api_key()` replaces a key without a gap — a new key with its
+  name, capabilities and lifetime, the old one valid for the overlap, one day
+  by default, then expired — and `revoke_api_key()` withdraws a key; `use_api_key()`, at the top of a
   transaction, acts as its issuer within its organisation and its list, read
   only with `.read` capabilities only ([0046](decisions/0046-a-key-acts-as-its-issuer-an-agent-reaches-the-database-as-the-person.md)).
 - **contacts** — a person or a company the organisation deals with: a name
