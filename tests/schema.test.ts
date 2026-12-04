@@ -19,9 +19,9 @@ afterAll(async () => {
 // nothing else (decision 0006). A new table of the core is a decision.
 const CORE_TABLES = [
   'api_keys', 'attribute_types', 'attributes', 'capabilities', 'connectors', 'contacts', 'countries', 'currencies', 'defaults', 'device_types',
-  'devices', 'document_publications', 'documents', 'forecast_values', 'identifier_schemes', 'identifiers', 'import_job_lines', 'import_jobs', 'invitations', 'meters', 'modules',
+  'devices', 'document_publications', 'documents', 'event_types', 'forecast_values', 'identifier_schemes', 'identifiers', 'import_job_lines', 'import_jobs', 'invitations', 'meters', 'modules',
   'organisation_members', 'organisations', 'participants', 'products', 'project_kinds', 'project_shares', 'projects', 'quantities', 'regions', 'role_capabilities',
-  'schema_migrations', 'segments', 'series', 'series_rollups', 'series_values', 'sizing_criteria', 'sources', 'units',
+  'schema_migrations', 'segments', 'series', 'series_rollups', 'series_values', 'sizing_criteria', 'sources', 'units', 'webhook_deliveries', 'webhooks',
 ];
 
 describe('the nexgen schema', () => {

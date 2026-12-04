@@ -27,7 +27,7 @@ describe('doctor', () => {
     expect(r.problems).toEqual([]);
     expect(r.schemaVersion).toBe('0.6.0');
     expect(r.postgis).toMatch(/^3\./);
-    expect(r.applied).toEqual({ core: 33, 'module:grid': 2, 'module:solar': 7, 'module:weather': 3, 'pack:fr': 1 });
+    expect(r.applied).toEqual({ core: 34, 'module:grid': 2, 'module:solar': 7, 'module:weather': 3, 'pack:fr': 1 });
     expect(r.modules.map((m) => m.code)).toEqual(['grid', 'solar', 'weather']);
     expect(r.packs).toEqual(['fr']);
     expect(r.vocabularies.quantities).toBeGreaterThan(0);
@@ -150,8 +150,8 @@ describe('status and the command line', () => {
       const real = await run(['init', '--modules=grid'], empty);
       expect(real.out).toMatch(/applied 35 step\(s\), 0 already recorded\nnext: nexgen-os doctor, .*$/);
       const again = await run(['init', '--modules=grid'], empty);
-      expect(again.out).toBe('nothing to apply: 35 step(s) already recorded');
-      expect((await run(['migrate'], empty)).out).toBe('nothing to apply: 35 step(s) already recorded');
+      expect(again.out).toBe('nothing to apply: 36 step(s) already recorded');
+      expect((await run(['migrate'], empty)).out).toBe('nothing to apply: 36 step(s) already recorded');
     } finally {
       await empty.close();
     }
