@@ -441,6 +441,15 @@ same check.
   `published.documents`, the one view of the schema `published`, without
   the organisation's identifiers: the only relation the anonymous role is
   given.
+- **import_jobs** and **import_job_lines** — a file of lines to import,
+  one participant per line with its meters and devices, to join one project
+  ([0067](decisions/0067-a-file-of-lines-is-a-job-each-line-written-on-its-own.md)):
+  `submit_import_job()` queues the lines, `runImportJob()` of
+  `@nexgen-os/core` writes each through `importProject()` on its own, and a
+  line keeps its outcome — written with the objects it found or created, or
+  failed with its named refusal. `import_job_status()` counts the lines;
+  the state of a job is stored nowhere. Whoever holds `data.write` on the
+  organisation submits, follows and runs its jobs.
 
 ## Countries and defaults
 
