@@ -43,8 +43,8 @@ insert into event_types (code, description) values
   ('import_job.done', 'An import job has no line left queued: each was written or failed. The event carries the job as import_job_status() counts it.');
 
 alter table event_types enable row level security;
-create policy event_types_select on event_types for select using (true);
-grant select on event_types to anon, authenticated;
+create policy event_types_select on event_types for select to authenticated using (true);
+grant select on event_types to authenticated;
 grant all on event_types to service_role;
 
 create table webhooks (
@@ -144,6 +144,7 @@ create or replace function webhook_attempts_max()
 returns integer
 language sql
 immutable
+set search_path = nexgen, extensions, pg_temp
 as $$ select 6 $$;
 
 comment on function webhook_attempts_max() is

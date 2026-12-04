@@ -146,9 +146,9 @@ describe('status and the command line', () => {
     try {
       const dry = await run(['init', '--modules', 'grid', '--dry-run'], empty);
       expect(dry.code).toBe(0);
-      expect(dry.out).toMatch(/would apply 35 step\(s\), 0 already recorded — dry run, rolled back$/);
+      expect(dry.out).toMatch(/would apply 36 step\(s\), 0 already recorded — dry run, rolled back$/);
       const real = await run(['init', '--modules=grid'], empty);
-      expect(real.out).toMatch(/applied 35 step\(s\), 0 already recorded\nnext: nexgen-os doctor, .*$/);
+      expect(real.out).toMatch(/applied 36 step\(s\), 0 already recorded\nnext: nexgen-os doctor, .*$/);
       const again = await run(['init', '--modules=grid'], empty);
       expect(again.out).toBe('nothing to apply: 36 step(s) already recorded');
       expect((await run(['migrate'], empty)).out).toBe('nothing to apply: 36 step(s) already recorded');
