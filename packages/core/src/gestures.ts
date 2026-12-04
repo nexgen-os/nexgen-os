@@ -515,6 +515,12 @@ export async function rotateApiKey(db: Db, apiKeyId: string, overlap?: string) {
     : first<Rotated>(db, 'select * from nexgen.rotate_api_key($1, $2::interval)', [apiKeyId, overlap]);
 }
 
+/** Delegates a key to one participant of its organisation (`delegate_api_key()`), for the app of a final customer; `null` lifts the delegation. */
+export async function delegateApiKey(db: Db, apiKeyId: string, participantId: string | null) {
+  return first<{ id: string; prefix: string; participant_id: string | null }>(db,
+    'select * from nexgen.delegate_api_key($1, $2)', [apiKeyId, participantId]);
+}
+
 /** Names the networks a key is used from (`restrict_api_key()`, `203.0.113.0/24`…); an empty list lifts the restriction. */
 export async function restrictApiKey(db: Db, apiKeyId: string, networks: string[]) {
   return first<{ id: string; prefix: string; allowed_networks: string[] | null }>(db,

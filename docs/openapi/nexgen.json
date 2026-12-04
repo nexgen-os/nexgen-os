@@ -1503,6 +1503,74 @@
         }
       }
     },
+    "/rpc/delegate_api_key": {
+      "post": {
+        "operationId": "nexgen.delegate_api_key",
+        "summary": "nexgen.delegate_api_key()",
+        "description": "Delegates a key to one participant of its organisation, as whoever holds members.manage on it, so that it reaches the rows of that participant and of the participants it groups only; a null participant lifts the delegation. Refusals: api_key_unknown, not_allowed, api_key_participant_outside.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_api_key_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_api_key_id",
+                  "p_participant_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "prefix": {
+                        "type": "string"
+                      },
+                      "participant_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/device_type_is_a": {
       "post": {
         "operationId": "nexgen.device_type_is_a",
@@ -2482,7 +2550,7 @@
       "post": {
         "operationId": "nexgen.list_api_keys",
         "summary": "nexgen.list_api_keys()",
-        "description": "The keys of an organisation, as whoever holds members.manage sees them: never the secret, never its hash. replaces names the key a rotation replaced, allowed_networks where the key is used from (null for anywhere).",
+        "description": "The keys of an organisation, as whoever holds members.manage sees them: never the secret, never its hash. replaces names the key a rotation replaced, allowed_networks where the key is used from (null for anywhere), participant_id the participant it is delegated to (null for the whole organisation).",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -2563,6 +2631,10 @@
                         "items": {
                           "description": "Postgres type cidr"
                         }
+                      },
+                      "participant_id": {
+                        "type": "string",
+                        "format": "uuid"
                       }
                     }
                   }
@@ -4112,7 +4184,7 @@
       "post": {
         "operationId": "nexgen.row_has_capability",
         "summary": "nexgen.row_has_capability()",
-        "description": "Whether the signed-in user holds a capability on a row of an organisation, of a project (null when none) and of a participant (null when none): as a member of the organisation, as a person the project is shared with, or as the account of the participant or of a group it is part of. A key presented in the transaction narrows it to its organisation and its list. False, never null.",
+        "description": "Whether the signed-in user holds a capability on a row of an organisation, of a project (null when none) and of a participant (null when none): as a member of the organisation, as a person the project is shared with, or as the account of the participant or of a group it is part of. A key presented in the transaction narrows it to its organisation and its list, and a key delegated to a participant to the rows of that participant and of the participants it groups. False, never null.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -4984,7 +5056,7 @@
       "post": {
         "operationId": "nexgen.use_api_key",
         "summary": "nexgen.use_api_key()",
-        "description": "Presents a key for the rest of the transaction, from the address of the client the surface gives: refuses an unknown, revoked or expired key, a key restricted to networks the address is not in or used where no address is known, and one whose issuer left (api_key_unknown, api_key_revoked, api_key_expired, api_key_address_refused, api_key_address_unknown, api_key_issuer_left), records the use, puts the issuer in the claims (auth.uid() is that person, within the key's organisation), and makes the transaction read only for a key that holds only .read capabilities.",
+        "description": "Presents a key for the rest of the transaction, from the address of the client the surface gives: refuses an unknown, revoked or expired key, a key restricted to networks the address is not in or used where no address is known, and one whose issuer left (api_key_unknown, api_key_revoked, api_key_expired, api_key_address_refused, api_key_address_unknown, api_key_issuer_left), records the use, puts the issuer in the claims (auth.uid() is that person, within the key's organisation, and within its participant when it is delegated to one), and makes the transaction read only for a key that holds only .read capabilities.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

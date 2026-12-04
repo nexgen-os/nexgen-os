@@ -131,6 +131,7 @@ person, under row level security, in one transaction each:
 | `member role --organisation <id> --user <id> --role <r>` · `member remove --organisation <id> --user <id>` | `set_member_role()`, `remove_member()`, as an owner; `last_owner` when the organisation would have none left |
 | `key create --organisation <id> --name <n> [--write] [--expires <iso>]` | Issues a key, as a person who holds `members.manage` (an owner), with `data.read`, and `data.write` with `--write`; the secret is printed once |
 | `key list --organisation <id>` · `key revoke <id>` | The keys, never a secret; a withdrawal, at once |
+| `key delegate <id> [--participant <id>]` | The one participant a key reaches, for the app of a final customer: the rows of that participant and of the participants it groups, nothing else of the organisation; none for the whole organisation |
 | `key restrict <id> [--networks <cidr,…>]` | The networks a key is used from (`203.0.113.0/24,2001:db8::/32`), none for anywhere; a restricted key is refused from another address, and wherever the address of the client is unknown — the command line and the MCP server over stdio — so it serves through the MCP server over HTTP |
 | `key rotate <id> [--overlap <interval>]` | A new key with the name, capabilities, lifetime and networks of the one it replaces, its secret printed once; the old key works for the overlap (`'1 hour'`, `'7 days'`; one day by default), then is refused as `api_key_expired` |
 | `project create --organisation <id> --name <n> --country <cc> [--kind k]` | `create_project()` |

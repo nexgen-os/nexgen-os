@@ -161,6 +161,14 @@ export const WRITE_TOOLS: Tool[] = [
     run: ({ db }, a) => core.rotateApiKey(db, a.api_key_id, a.overlap),
   }),
   tool({
+    name: 'delegate_api_key',
+    title: 'Delegate a key to one participant',
+    description: 'Delegates a key of an organisation you own to one of its participants, for the app of a final customer: the key then reaches the rows of that participant and of the participants it groups, nothing else of the organisation. A null participant lifts the delegation. Only on the person\'s word.',
+    input: z.object({ api_key_id: uuid, participant_id: uuid.nullable() }),
+    writes: true,
+    run: ({ db }, a) => core.delegateApiKey(db, a.api_key_id, a.participant_id),
+  }),
+  tool({
     name: 'restrict_api_key',
     title: 'Name the networks a key is used from',
     description: 'Restricts a key of an organisation you own to the networks it is used from, in CIDR ("203.0.113.0/24", "2001:db8::/32", one address as /32): from any other address, or where the address of the client is unknown, the key is refused. An empty list lifts the restriction. Only on the person\'s word.',

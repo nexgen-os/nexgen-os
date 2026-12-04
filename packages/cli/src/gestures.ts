@@ -44,6 +44,7 @@ import {
   readSurfaceConfig,
   removeMember,
   restrictApiKey,
+  delegateApiKey,
   revokeApiKey,
   rotateApiKey,
   setMemberRole,
@@ -61,7 +62,7 @@ type Flags = Map<string, string | true>;
 export const GESTURE_COMMANDS: Record<string, string[]> = {
   organisation: ['create'],
   member: ['add', 'list', 'role', 'remove'],
-  key: ['create', 'list', 'rotate', 'restrict', 'revoke'],
+  key: ['create', 'list', 'rotate', 'restrict', 'delegate', 'revoke'],
   project: ['create', 'import'],
   participant: ['add'],
   meter: ['declare'],
@@ -84,6 +85,7 @@ Gestures, as a person (NEXGEN_API_KEY, NEXGEN_ACCESS_TOKEN or NEXGEN_ACT_AS_USER
   nexgen-os key list --organisation <id>                                            the keys, never a secret
   nexgen-os key rotate <id> [--overlap <interval>]                                  a new key, the old one valid one day more (or the overlap)
   nexgen-os key restrict <id> [--networks <cidr,…>]                                 the networks a key is used from; none for anywhere
+  nexgen-os key delegate <id> [--participant <id>]                                  one participant a key reaches; none for the organisation
   nexgen-os key revoke <id>                                                         withdraw a key
   nexgen-os project create --organisation <id> --name <n> --country <cc> [--kind k]
   nexgen-os project import --organisation <id> --file <description.json|sheet.csv|sheet.xlsx> [--worksheet <name>] [--dry-run]   a project, its participants, meters, devices; again without a duplicate
@@ -183,6 +185,10 @@ async function gesture(db: Db, command: string, sub: string | undefined, operand
     case 'key rotate':
       if (operand === undefined) throw new NexgenError('usage', 'key rotate <id> [--overlap <interval>]');
       return rotateApiKey(db, operand, optional(f, 'overlap'));
+    case 'key delegate': {
+      if (operand === undefined) throw new NexgenError('usage', 'key delegate <id> [--participant <id>]');
+      return delegateApiKey(db, operand, optional(f, 'participant') ?? null);
+    }
     case 'key restrict':
       if (operand === undefined) throw new NexgenError('usage', 'key restrict <id> [--networks <cidr,…>]');
       return restrictApiKey(db, operand, (optional(f, 'networks') ?? '').split(',').map((n) => n.trim()).filter((n) => n !== ''));

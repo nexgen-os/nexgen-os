@@ -144,6 +144,12 @@ is told the address of the client by the surface — the MCP server over HTTP
 gives it — and refuses a restricted key from elsewhere
 (`api_key_address_refused`) or where no address is known
 (`api_key_address_unknown`).
+`delegate_api_key(api_key_id, participant_id)` delegates a key to one
+participant of its organisation, for the app of a final customer: the key
+then reaches the rows of that participant and of the participants it groups,
+nothing else of the organisation; a null participant lifts it, and a
+participant of another organisation is refused
+(`api_key_participant_outside`). A rotation carries the delegation.
 
 ## A portal is an application
 
