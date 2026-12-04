@@ -3763,6 +3763,69 @@
         }
       }
     },
+    "/rpc/record_webhook_attempt": {
+      "post": {
+        "operationId": "nexgen.record_webhook_attempt",
+        "summary": "nexgen.record_webhook_attempt()",
+        "description": "Records one attempt to post an event to a webhook, by whoever may deliver its events: the status the address answered (null when it could not be reached) and the error; a 2xx answer marks it delivered. Refusals: webhook_unknown, event_type_unknown.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_webhook_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_event_type": {
+                    "type": "string"
+                  },
+                  "p_subject_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_status": {
+                    "type": "integer"
+                  },
+                  "p_error": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_webhook_id",
+                  "p_event_type",
+                  "p_subject_id",
+                  "p_status"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type webhook_deliveries"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/remove_member": {
       "post": {
         "operationId": "nexgen.remove_member",
@@ -5253,6 +5316,122 @@
                         "items": {
                           "type": "string"
                         }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/webhook_attempts_max": {
+      "post": {
+        "operationId": "nexgen.webhook_attempts_max",
+        "summary": "nexgen.webhook_attempts_max()",
+        "description": "How many times an event is tried at an address before it is given up: 6, the waits between them 1, 2, 4, 8 and 16 minutes.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/webhook_events_due": {
+      "post": {
+        "operationId": "nexgen.webhook_events_due",
+        "summary": "nexgen.webhook_events_due()",
+        "description": "The events an organisation's webhooks have not received yet and may be tried now: the address, the name of its secret, the event, what it is about, when it happened and what it carries. An event happened after the webhook was named; one not accepted is tried again after 1, 2, 4, 8 then 16 minutes, then given up (webhook_attempts_max()). Read by deliverWebhooks() of @nexgen-os/core.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_organisation_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_organisation_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "webhook_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "secret_ref": {
+                        "type": "string"
+                      },
+                      "event_type": {
+                        "type": "string"
+                      },
+                      "subject_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "occurred_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "data": {},
+                      "attempts": {
+                        "type": "integer"
                       }
                     }
                   }

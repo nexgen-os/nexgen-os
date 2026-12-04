@@ -37,9 +37,22 @@ the job stands, and its failed lines are rows of `import_job_lines` with
 their refusal. A line written again finds what the first one wrote: a job
 sent twice creates nothing twice.
 
+Rather than asking again and again whether a job is done, name a webhook:
+an https address of the organisation, the events it wants
+(`import_job.done`) and the name of its signing secret in the
+installation's vault (`create_webhook`, `nexgen-os webhook create`, or an
+insert into `webhooks`). `deliverWebhooks()` of `@nexgen-os/core`
+(`nexgen-os webhook deliver`) posts each event not received yet as JSON
+`{ id, type, occurred_at, data }`, `data` the job as `import_job_status()`
+counts it, signed in the header
+`Nexgen-Signature: t=<seconds>,v1=<HMAC-SHA256 hex of "<t>.<body>">`;
+check it with `verifyWebhookSignature()` and keep each `id` once. An
+answer outside 2xx is tried again after 1, 2, 4, 8 then 16 minutes, and
+`webhook_deliveries` says what was tried.
+
 ## Reading what changed
 
-Nothing is pushed: a client reads. Ask `latest()` (`POST /rpc/latest`, or
+Series are not pushed: a client reads them. Ask `latest()` (`POST /rpc/latest`, or
 `latest()` of `@nexgen-os/core` and of the Python client) no more often than
 the step of the series — a series of quarter-hours
 changes at most every 15 minutes, a daily one once a day. A computation

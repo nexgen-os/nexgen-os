@@ -108,6 +108,14 @@ export const READ_TOOLS: Tool[] = [
     }),
   }),
   tool({
+    name: 'list_webhooks',
+    title: 'Webhooks of an organisation',
+    description: 'The webhooks of an organisation whose data you write: the https address the events are posted to, the events it wants (event_types: import_job.done) and the name of its signing secret in the installation\'s vault (secret_ref). Never a secret.',
+    input: z.object({ organisation_id: uuid }),
+    writes: false,
+    run: ({ db }, a) => core.listWebhooks(db, a.organisation_id),
+  }),
+  tool({
     name: 'list_api_keys',
     title: 'Keys of an organisation',
     description: 'The keys of an organisation you manage (members.manage): their name, prefix, capabilities, expiry, last use and withdrawal. Never a secret.',

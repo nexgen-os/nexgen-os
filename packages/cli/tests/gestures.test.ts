@@ -87,6 +87,16 @@ describe('the gestures as commands', () => {
     expect((await run(['job', 'run'])).code).not.toBe(0);
   });
 
+  it('names a webhook by the name of its secret, delivers what is due, lists it and removes it', async () => {
+    const hook = await json(['webhook', 'create', '--organisation', org, '--url', 'https://integrator.example/hooks', '--events', 'import_job.done', '--secret-ref', 'NEXGEN_HOOK_SECRET']);
+    expect(hook).toMatchObject({ events: ['import_job.done'], secret_ref: 'NEXGEN_HOOK_SECRET' });
+    expect((await run(['webhook', 'create', '--organisation', org, '--url', 'http://integrator.example', '--events', 'import_job.done', '--secret-ref', 'x'])).code).not.toBe(0);
+    expect(await json(['webhook', 'deliver', '--organisation', org])).toEqual([]);
+    expect((await json(['webhook', 'list', '--organisation', org])).map((w: { id: string }) => w.id)).toEqual([hook.id]);
+    expect(await json(['webhook', 'delete', hook.id])).toEqual({ id: hook.id });
+    expect((await run(['webhook', 'delete'])).code).not.toBe(0);
+  });
+
   it('imports a project from its description, writes nothing on a dry run, and finds it again', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'nexgen-gestures-'));
     const file = join(dir, 'project.json');

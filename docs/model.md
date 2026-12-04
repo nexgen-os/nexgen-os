@@ -450,6 +450,16 @@ same check.
   failed with its named refusal. `import_job_status()` counts the lines;
   the state of a job is stored nowhere. Whoever holds `data.write` on the
   organisation submits, follows and runs its jobs.
+- **event_types**, **webhooks** and **webhook_deliveries** — an event of
+  the model pushed to an organisation's https address, signed with the
+  secret its `secret_ref` names in the installation's vault
+  ([0068](decisions/0068-an-event-is-read-from-what-happened-and-pushed-signed.md)):
+  `event_types` is the vocabulary (`import_job.done`), an event itself is
+  read from what happened by `webhook_events_due()`, and
+  `webhook_deliveries` keeps what was tried. `deliverWebhooks()` of
+  `@nexgen-os/core` posts and records each attempt. Whoever holds
+  `members.manage` names the webhooks; whoever holds `data.write` reads
+  them and delivers their events.
 
 ## Countries and defaults
 

@@ -43,4 +43,5 @@ refuses to write it twice (`import_line_processed`).
 A job is run by a surface that holds the importer — the MCP server, the
 command line, a program on `@nexgen-os/core` — in runs a caller bounds
 (`maxLines`); the REST API submits and follows it. Events pushed to the
-integrator when a job is done are a later step, on top of these tables.
+integrator when a job is done are a later step, on top of these tables
+([0068](0068-an-event-is-read-from-what-happened-and-pushed-signed.md)).

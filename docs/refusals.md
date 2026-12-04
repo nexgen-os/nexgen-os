@@ -12,13 +12,13 @@ command line, the MCP server and the Python client it is the start of the
 line or of the `error` they report. A named refusal is fixed, never retried
 as it is.
 
-This page lists the 319 names the schema of the core and of the modules raise, from
+This page lists the 324 names the schema of the core and of the modules raise, from
 their migrations. "What it says" is the text after the name, `…` standing
 for the value the database puts in at the time. The refusals of a format
 library, a connector, an engine and the command line are named in their
 own README.
 
-- [Core](#core) — 120
+- [Core](#core) — 125
 - [Module `actions`](#module-actions) — 15
 - [Module `battery`](#module-battery) — 5
 - [Module `billing`](#module-billing) — 18
@@ -72,6 +72,7 @@ own README.
 | `device_type_mismatch` | `nexgen.derived_device_check()` | … is a …, not a … |
 | `device_type_unknown` | `nexgen.install_device()` | … |
 | `document_not_found` | `nexgen.publish()` | … |
+| `event_type_unknown` | `nexgen.record_webhook_attempt()`, `nexgen.webhooks_check()` | … is not an event of event_types |
 | `fill_method_unknown` | `nexgen.fill()` | … (none, zero, previous, linear) |
 | `forecast_values_required` | `nexgen.series_store_check()` | series … is a forecast, its values go to forecast_values with their issue time |
 | `identifier_taken` | `nexgen.add_identifier()` | … … already names an object of this organisation |
@@ -159,6 +160,10 @@ own README.
 | `values_duplicated` | `nexgen.store()` | an instant is given twice in one write |
 | `values_misaligned` | `nexgen.store()` | as many instants, values and qualities |
 | `vocabulary_unknown` | `nexgen.is_a()` | … has no tree |
+| `webhook_events_required` | `nexgen.webhooks_check()` | name the events the webhook wants, among event_types |
+| `webhook_secret_required` | `nexgen.webhooks_check()` | name the signing secret in the installation's vault (secret_ref); never the secret itself |
+| `webhook_unknown` | `nexgen.record_webhook_attempt()` | no webhook … whose events you may deliver |
+| `webhook_url_https` | `nexgen.webhooks_check()` | a webhook posts to an https address, not … |
 
 ## Module `actions`
 

@@ -168,6 +168,22 @@ export const WRITE_TOOLS: Tool[] = [
     run: ({ db }, a) => core.importHomeAssistantSeries(db, targetOf(a), JSON.parse(a.file), a.entity_id, a.quantity_code),
   }),
   tool({
+    name: 'create_webhook',
+    title: 'Name a webhook',
+    description: 'An https address of an organisation you manage (members.manage) where the events it wants are posted, each signed (header Nexgen-Signature: t=<seconds>,v1=<HMAC-SHA256 hex of "<t>.<body>">) with the secret its secret_ref names in the installation\'s vault. Give the name of the secret, never the secret: ask the person to put it in the vault. Events: the codes of event_types (import_job.done). Refuses webhook_url_https, webhook_events_required, event_type_unknown, webhook_secret_required.',
+    input: z.object({ organisation_id: uuid, url: z.string().url(), events: z.array(z.string()).min(1), secret_ref: z.string().min(1) }),
+    writes: true,
+    run: ({ db }, a) => core.createWebhook(db, a),
+  }),
+  tool({
+    name: 'delete_webhook',
+    title: 'Remove a webhook',
+    description: 'Removes a webhook of an organisation you manage, with what was tried at its address. Only on the person\'s word. Refuses webhook_unknown.',
+    input: z.object({ webhook_id: uuid }),
+    writes: true,
+    run: ({ db }, a) => core.deleteWebhook(db, a.webhook_id),
+  }),
+  tool({
     name: 'create_api_key',
     title: 'Issue a key',
     description: 'A key for a machine or another agent, issued on an organisation by a person who holds members.manage on it, signed in: it acts as them within that organisation and the capabilities on its list (data.read, data.write…, see my_capabilities), read only unless it carries one that writes. The secret is in this answer once; give it to the person, never store it. A key does not issue keys.',

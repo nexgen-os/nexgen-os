@@ -61,7 +61,7 @@ describe('the server', () => {
     const { tools } = await writer.listTools();
     const names = tools.map((t) => t.name);
     for (const name of ['status', 'list_organisations', 'list_projects', 'list_participants', 'list_meters', 'list_devices', 'list_series',
-      'get_object', 'read_series', 'parameter_of', 'create_project', 'add_participant', 'declare_meter', 'install_device', 'set_device_status', 'import_project', 'import_project_sheet', 'submit_import_job', 'run_import_job', 'import_job', 'store_series',
+      'get_object', 'read_series', 'parameter_of', 'create_project', 'add_participant', 'declare_meter', 'install_device', 'set_device_status', 'import_project', 'import_project_sheet', 'submit_import_job', 'run_import_job', 'import_job', 'create_webhook', 'list_webhooks', 'delete_webhook', 'store_series',
       'import_series', 'list_modules', 'kpis_of', 'kpis_compute', 'solar_size', 'solar_describe_system', 'solar_estimate_yield', 'solar_estimates',
       'actions_of_project', 'actions_propose', 'actions_validate']) {
       expect(names).toContain(name);
@@ -185,6 +185,17 @@ describe('the server', () => {
     const followed = await call(writer, 'import_job', { job_id: submitted.value.id });
     expect(followed.value.failures.map((f: { line: number; refusal: string }) => [f.line, f.refusal]))
       .toEqual([[2, 'line_unreadable: line 2 is not one JSON object']]);
+  });
+
+  it('names a webhook by the name of its secret, lists it and removes it', async () => {
+    const refused = await call(writer, 'create_webhook', { organisation_id: org, url: 'http://integrator.example', events: ['import_job.done'], secret_ref: 'hook' });
+    expect(refused.text).toMatch(/webhook_url_https/);
+    const named = await call(writer, 'create_webhook', { organisation_id: org, url: 'https://integrator.example/hooks', events: ['import_job.done'], secret_ref: 'hook' });
+    expect(named.error, named.text).toBe(false);
+    expect(named.value).toMatchObject({ url: 'https://integrator.example/hooks', events: ['import_job.done'], secret_ref: 'hook' });
+    const listed = await call(writer, 'list_webhooks', { organisation_id: org });
+    expect(listed.value.map((w: { id: string }) => w.id)).toEqual([named.value.id]);
+    expect((await call(writer, 'delete_webhook', { webhook_id: named.value.id })).value).toEqual({ id: named.value.id });
   });
 
   it('imports the .xlsx workbook of a project sheet handed in base64, its worksheet named', async () => {

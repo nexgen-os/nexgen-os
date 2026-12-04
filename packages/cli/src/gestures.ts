@@ -19,6 +19,10 @@ import {
   createApiKey,
   createOrganisation,
   createProject,
+  createWebhook,
+  deleteWebhook,
+  deliverWebhooks,
+  listWebhooks,
   declareMeter,
   estimatePvYieldAt,
   geocoderChain,
@@ -69,6 +73,7 @@ export const GESTURE_COMMANDS: Record<string, string[]> = {
   key: ['create', 'list', 'rotate', 'restrict', 'delegate', 'revoke'],
   project: ['create', 'import'],
   job: ['submit', 'run', 'show'],
+  webhook: ['create', 'list', 'delete', 'deliver'],
   participant: ['add'],
   meter: ['declare'],
   device: ['install', 'status'],
@@ -98,6 +103,11 @@ Gestures, as a person (NEXGEN_API_KEY, NEXGEN_ACCESS_TOKEN or NEXGEN_ACT_AS_USER
   nexgen-os job submit --organisation <id> --project-file <project.json> --file <lines.ndjson>   one participant per line, queued to join the project
   nexgen-os job run <id> [--max-lines <n>]                                         write the queued lines; a line refused keeps its refusal
   nexgen-os job show <id>                                                           where a job stands, and the lines that failed
+  nexgen-os webhook create --organisation <id> --url <https://…> --events <code,…> --secret-ref <name>   an address the events are posted to, signed (an owner)
+  nexgen-os webhook list --organisation <id>                                        the webhooks, never a secret
+  nexgen-os webhook delete <id>                                                     remove a webhook
+  nexgen-os webhook deliver --organisation <id>                                     post the events not received yet, each signed with the secret
+                                                                                    the environment variable its secret_ref names holds
   nexgen-os participant add --project <id> --name <n> [--place <json>|--address <text>] [--country cc] [--time-zone tz] [--category c]
   nexgen-os meter declare --participant <id> --identifier <v> --scheme <s> [--direction d]
   nexgen-os device install --participant <id> --type <t> --name <n> [--product <id>] [--power kw]
@@ -128,7 +138,7 @@ export const GESTURE_FLAGS: Record<string, 'value' | 'switch'> = {
   organisation: 'value', name: 'value', country: 'value', kind: 'value', project: 'value', place: 'value', address: 'value',
   'time-zone': 'value', category: 'value', participant: 'value', identifier: 'value', scheme: 'value', direction: 'value',
   type: 'value', product: 'value', power: 'value', 'object-kind': 'value', object: 'value', quantity: 'value', source: 'value',
-  format: 'value', file: 'value', 'project-file': 'value', 'max-lines': 'value', worksheet: 'value', entity: 'value', module: 'value', request: 'value', indicator: 'value', from: 'value', to: 'value',
+  format: 'value', file: 'value', 'project-file': 'value', 'max-lines': 'value', url: 'value', events: 'value', 'secret-ref': 'value', worksheet: 'value', entity: 'value', module: 'value', request: 'value', indicator: 'value', from: 'value', to: 'value',
   write: 'switch', expires: 'value', lon: 'value', lat: 'value', kwp: 'value', azimuth: 'value', tilt: 'value', year: 'value', loss: 'value', user: 'value', role: 'value', status: 'value', on: 'value',
   network: 'value', device: 'value', values: 'value', step: 'value', 'value-kind': 'value', unit: 'value', series: 'value', investment: 'value', 'fixed-cost': 'value', 'energy-cost': 'value', 'delivered-kwh': 'value', 'discount-rate': 'value', lifetime: 'value',
 };
@@ -229,6 +239,19 @@ async function gesture(db: Db, command: string, sub: string | undefined, operand
     case 'job show':
       if (operand === undefined) throw new NexgenError('usage', 'job show <id>');
       return { ...(await importJobStatus(db, operand)), failures: await importJobFailures(db, operand) };
+    case 'webhook create':
+      return createWebhook(db, {
+        organisation_id: need(f, 'organisation'), url: need(f, 'url'), secret_ref: need(f, 'secret-ref'),
+        events: need(f, 'events').split(',').map((e) => e.trim()).filter((e) => e !== ''),
+      });
+    case 'webhook list':
+      return listWebhooks(db, need(f, 'organisation'));
+    case 'webhook delete':
+      if (operand === undefined) throw new NexgenError('usage', 'webhook delete <id>');
+      return deleteWebhook(db, operand);
+    case 'webhook deliver':
+      // The vault of a command line is its environment: secret_ref names the variable that holds the signing secret.
+      return deliverWebhooks(db, need(f, 'organisation'), { secret: (ref) => io.env[ref] });
     case 'participant add': {
       const place = optional(f, 'place');
       const geocoder = optional(f, 'address') === undefined ? undefined : await geocoderChain(db, await loadGeocoders(geocoderNames(io.env), io.env));
