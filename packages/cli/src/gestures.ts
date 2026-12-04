@@ -30,6 +30,10 @@ import {
   heatSeasonalPerformance,
   importHomeAssistantSeries,
   importProject,
+  importJobFailures,
+  importJobStatus,
+  runImportJob,
+  submitImportJob,
   importProjectSheet,
   importPvsolStudy,
   installDevice,
@@ -64,6 +68,7 @@ export const GESTURE_COMMANDS: Record<string, string[]> = {
   member: ['add', 'list', 'role', 'remove'],
   key: ['create', 'list', 'rotate', 'restrict', 'delegate', 'revoke'],
   project: ['create', 'import'],
+  job: ['submit', 'run', 'show'],
   participant: ['add'],
   meter: ['declare'],
   device: ['install', 'status'],
@@ -90,6 +95,9 @@ Gestures, as a person (NEXGEN_API_KEY, NEXGEN_ACCESS_TOKEN or NEXGEN_ACT_AS_USER
   nexgen-os project create --organisation <id> --name <n> --country <cc> [--kind k]
   nexgen-os project import --organisation <id> --file <description.json|sheet.csv|sheet.xlsx> [--worksheet <name>] [--dry-run]   a project, its participants, meters, devices; again without a duplicate
   nexgen-os project import --organisation <id> --file <study.pvprj> --country <cc> [--time-zone tz] [--dry-run]   a PV*SOL study: its participant, inverters and PV system
+  nexgen-os job submit --organisation <id> --project-file <project.json> --file <lines.ndjson>   one participant per line, queued to join the project
+  nexgen-os job run <id> [--max-lines <n>]                                         write the queued lines; a line refused keeps its refusal
+  nexgen-os job show <id>                                                           where a job stands, and the lines that failed
   nexgen-os participant add --project <id> --name <n> [--place <json>|--address <text>] [--country cc] [--time-zone tz] [--category c]
   nexgen-os meter declare --participant <id> --identifier <v> --scheme <s> [--direction d]
   nexgen-os device install --participant <id> --type <t> --name <n> [--product <id>] [--power kw]
@@ -120,7 +128,7 @@ export const GESTURE_FLAGS: Record<string, 'value' | 'switch'> = {
   organisation: 'value', name: 'value', country: 'value', kind: 'value', project: 'value', place: 'value', address: 'value',
   'time-zone': 'value', category: 'value', participant: 'value', identifier: 'value', scheme: 'value', direction: 'value',
   type: 'value', product: 'value', power: 'value', 'object-kind': 'value', object: 'value', quantity: 'value', source: 'value',
-  format: 'value', file: 'value', worksheet: 'value', entity: 'value', module: 'value', request: 'value', indicator: 'value', from: 'value', to: 'value',
+  format: 'value', file: 'value', 'project-file': 'value', 'max-lines': 'value', worksheet: 'value', entity: 'value', module: 'value', request: 'value', indicator: 'value', from: 'value', to: 'value',
   write: 'switch', expires: 'value', lon: 'value', lat: 'value', kwp: 'value', azimuth: 'value', tilt: 'value', year: 'value', loss: 'value', user: 'value', role: 'value', status: 'value', on: 'value',
   network: 'value', device: 'value', values: 'value', step: 'value', 'value-kind': 'value', unit: 'value', series: 'value', investment: 'value', 'fixed-cost': 'value', 'energy-cost': 'value', 'delivered-kwh': 'value', 'discount-rate': 'value', lifetime: 'value',
 };
@@ -213,6 +221,14 @@ async function gesture(db: Db, command: string, sub: string | undefined, operand
       const worksheet = optional(f, 'worksheet');
       return importProjectSheet(db, need(f, 'organisation'), sheet, { ...options, ...(worksheet === undefined ? {} : { worksheet }) });
     }
+    case 'job submit':
+      return submitImportJob(db, need(f, 'organisation'), JSON.parse(await readFile(need(f, 'project-file'), 'utf8')), await readFile(need(f, 'file'), 'utf8'));
+    case 'job run':
+      if (operand === undefined) throw new NexgenError('usage', 'job run <id> [--max-lines <n>]');
+      return runImportJob(db, operand, optional(f, 'max-lines') === undefined ? {} : { maxLines: number(f, 'max-lines') });
+    case 'job show':
+      if (operand === undefined) throw new NexgenError('usage', 'job show <id>');
+      return { ...(await importJobStatus(db, operand)), failures: await importJobFailures(db, operand) };
     case 'participant add': {
       const place = optional(f, 'place');
       const geocoder = optional(f, 'address') === undefined ? undefined : await geocoderChain(db, await loadGeocoders(geocoderNames(io.env), io.env));

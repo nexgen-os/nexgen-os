@@ -172,6 +172,7 @@ client can ask before calling them.
 | `read_series` | The values of a series per bucket of a regular step (`resample()`) |
 | `parameter_of` | A parameter of an object through the cascade of defaults (`parameter_of()`); null when nothing decides it |
 | `list_api_keys` | The keys of an organisation you manage (`members.manage`), never a secret |
+| `import_job` | Where an import job stands — queued, running or done, its counts — and the lines that failed, each with its named refusal (`import_job_status()`) |
 | `create_project` | Opens a project in an organisation, in the country the person names (`create_project()`) |
 | `add_participant` | A participant joins a project with its place (`join_project()`), given as a point or found through the configured geocoder chain |
 | `declare_meter` | A meter by its identifier in a scheme, which checks it (`declare_meter()`) |
@@ -179,6 +180,7 @@ client can ask before calling them.
 | `set_device_status` | Where a device stands through the works, on the day it happened: `installed`, `in_service`, `out_of_service` (`set_device_status()`) |
 | `import_project` | A project described as data — participants, meters, devices, identifiers — through the same functions (`importProject()`); given again, it creates only what is new; `dry_run` writes nothing |
 | `import_project_sheet` | A project sheet ([`@nexgen-os/project-sheet`](../formats/project-sheet/README.md)), as the text of the CSV a spreadsheet saves (`sheet`) or as its `.xlsx` workbook in base64 (`workbook`, the worksheet named by `worksheet`, the first otherwise), each of its projects imported as `import_project` does (`importProjectSheet()`); a sheet with a cell it cannot read is refused whole, `sheet_unreadable`, each problem with its line |
+| `submit_import_job` · `run_import_job` | A file of lines (ndjson), one participant per line with its meters and devices, queued at once to join one project (`submit_import_job()`), then written line by line as `import_project` would (`runImportJob()`): a line refused keeps its named refusal and the others are written |
 | `store_series` | Values through `store()`, each dated at the start of its interval, with their source |
 | `import_series` | The readings of a file read by its format library — `homeassistant` — written through `store()` |
 | `create_api_key` · `rotate_api_key` · `restrict_api_key` · `delegate_api_key` · `revoke_api_key` | A key issued by a person who holds `members.manage`, signed in, with capabilities they hold (`data.read`, `data.write`…); its replacement without a gap, a new secret with the same name, capabilities, lifetime and networks while the old one still works for the overlap (one day by default); the networks it is used from (an empty list for anywhere); the one participant it reaches, for the app of a final customer (null for the whole organisation); and its withdrawal. A key does not issue keys |

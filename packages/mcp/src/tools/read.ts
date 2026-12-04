@@ -97,6 +97,17 @@ export const READ_TOOLS: Tool[] = [
     run: ({ db }, a) => core.parameterOf(db, a.kind, a.id, a.attribute_type, a.at),
   }),
   tool({
+    name: 'import_job',
+    title: 'Follow an import job',
+    description: 'Where an import job stands (import_job_status()): queued, running or done, how many lines it holds, are queued, were written and failed, and the lines that failed with their named refusal, in the order of the file (importJobFailures()). Show the person each refusal with its line; never correct a line yourself. Refuses import_job_unknown.',
+    input: z.object({ job_id: uuid, limit }),
+    writes: false,
+    run: async ({ db }, a) => ({
+      ...(await core.importJobStatus(db, a.job_id)),
+      failures: await core.importJobFailures(db, a.job_id, a.limit ?? 100),
+    }),
+  }),
+  tool({
     name: 'list_api_keys',
     title: 'Keys of an organisation',
     description: 'The keys of an organisation you manage (members.manage): their name, prefix, capabilities, expiry, last use and withdrawal. Never a secret.',

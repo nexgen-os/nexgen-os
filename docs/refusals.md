@@ -12,13 +12,13 @@ command line, the MCP server and the Python client it is the start of the
 line or of the `error` they report. A named refusal is fixed, never retried
 as it is.
 
-This page lists the 315 names the schema of the core and of the modules raise, from
+This page lists the 319 names the schema of the core and of the modules raise, from
 their migrations. "What it says" is the text after the name, `…` standing
 for the value the database puts in at the time. The refusals of a format
 library, a connector, an engine and the command line are named in their
 own README.
 
-- [Core](#core) — 116
+- [Core](#core) — 120
 - [Module `actions`](#module-actions) — 15
 - [Module `battery`](#module-battery) — 5
 - [Module `billing`](#module-billing) — 18
@@ -75,6 +75,10 @@ own README.
 | `fill_method_unknown` | `nexgen.fill()` | … (none, zero, previous, linear) |
 | `forecast_values_required` | `nexgen.series_store_check()` | series … is a forecast, its values go to forecast_values with their issue time |
 | `identifier_taken` | `nexgen.add_identifier()` | … … already names an object of this organisation |
+| `import_job_unknown` | `nexgen.import_job_status()` | no import job … you may follow |
+| `import_line_processed` | `nexgen.import_job_lines_keep_outcome()` | line … of job … was … already<br>the participant of line … of job … is the one submitted |
+| `import_lines_required` | `nexgen.submit_import_job()` | the file holds no line; one participant per line, as a JSON object |
+| `import_project_required` | `nexgen.submit_import_job()` | the participants are the lines of the file, not a field of the project<br>the project every line joins is an object with at least its name and its country |
 | `instant_required` | `nexgen.store()` | every value is dated |
 | `invalid_geometry` | `nexgen.to_core_geometry()` | … |
 | `invalid_identifier` | `nexgen.identifiers_check()`, `nexgen.meters_check()`, `nexgen.participants_region_check()`, `nexgen.regions_check()` | … is not a municipality code of …<br>… is not a valid … |
@@ -94,7 +98,7 @@ own README.
 | `meter_not_open` | `nexgen.close_meter()` | … |
 | `municipality_scheme_required` | `nexgen.regions_check()` | … lists municipalities and declares no municipality scheme |
 | `not_a_forecast` | `nexgen.forecast_at()`, `nexgen.series_store_check()`, `nexgen.store()` | series … is …<br>series … is …, its values go to series_values<br>series … is …, its values have no issue time |
-| `not_allowed` | `nexgen.create_api_key()`, `nexgen.delegate_api_key()`, `nexgen.publish()`, `nexgen.restrict_api_key()`, `nexgen.set_device_status()`, `nexgen.withdraw()` | a document is published by a person who holds publications.manage on its organisation, an owner<br>a key does not change keys; its issuer does, signed in<br>a key does not issue keys; its issuer does, signed in<br>a key is issued on an organisation by a person who holds members.manage on it<br>a publication is withdrawn by a person who holds publications.manage on its organisation, an owner<br>… is read, not changed, by this person: a device moves under the rights that change it |
+| `not_allowed` | `nexgen.create_api_key()`, `nexgen.delegate_api_key()`, `nexgen.publish()`, `nexgen.restrict_api_key()`, `nexgen.set_device_status()`, `nexgen.submit_import_job()`, `nexgen.withdraw()` | a document is published by a person who holds publications.manage on its organisation, an owner<br>a key does not change keys; its issuer does, signed in<br>a key does not issue keys; its issuer does, signed in<br>a key is issued on an organisation by a person who holds members.manage on it<br>a publication is withdrawn by a person who holds publications.manage on its organisation, an owner<br>importing into organisation … needs data.write on it<br>… is read, not changed, by this person: a device moves under the rights that change it |
 | `object_in_other_organisation` | `nexgen.attach()` | … … |
 | `object_not_found` | `nexgen.object_organisation()`, `nexgen.store()` | …<br>… … |
 | `organisation_not_found` | `nexgen.invite_member()` | … |

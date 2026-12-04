@@ -61,7 +61,7 @@ describe('the server', () => {
     const { tools } = await writer.listTools();
     const names = tools.map((t) => t.name);
     for (const name of ['status', 'list_organisations', 'list_projects', 'list_participants', 'list_meters', 'list_devices', 'list_series',
-      'get_object', 'read_series', 'parameter_of', 'create_project', 'add_participant', 'declare_meter', 'install_device', 'set_device_status', 'import_project', 'import_project_sheet', 'store_series',
+      'get_object', 'read_series', 'parameter_of', 'create_project', 'add_participant', 'declare_meter', 'install_device', 'set_device_status', 'import_project', 'import_project_sheet', 'submit_import_job', 'run_import_job', 'import_job', 'store_series',
       'import_series', 'list_modules', 'kpis_of', 'kpis_compute', 'solar_size', 'solar_describe_system', 'solar_estimate_yield', 'solar_estimates',
       'actions_of_project', 'actions_propose', 'actions_validate']) {
       expect(names).toContain(name);
@@ -170,6 +170,21 @@ describe('the server', () => {
     const refused = await call(writer, 'import_project_sheet', { organisation_id: org, sheet: sheet('20 kW') });
     expect(refused.error).toBe(true);
     expect(refused.text).toMatch(/sheet_unreadable: line 2 invalid_number device_rated_power_kw/);
+  });
+
+  it('submits an import job, runs it and shows the line that failed with its refusal', async () => {
+    const line = (name: string) => JSON.stringify({ name, time_zone: 'Europe/Brussels', place: { city: 'Namur', country: 'BE' } });
+    const submitted = await call(writer, 'submit_import_job', {
+      organisation_id: org, project: { name: 'Customers', country: 'BE' }, lines: [line('Home 1'), 'not json', line('Home 2')].join('\n'),
+    });
+    expect(submitted.error, submitted.text).toBe(false);
+    expect(submitted.value).toMatchObject({ status: 'queued', lines: 3, queued: 2, failed: 1 });
+    const run = await call(writer, 'run_import_job', { job_id: submitted.value.id });
+    expect(run.error, run.text).toBe(false);
+    expect(run.value).toMatchObject({ status: 'done', written: 2, failed: 1 });
+    const followed = await call(writer, 'import_job', { job_id: submitted.value.id });
+    expect(followed.value.failures.map((f: { line: number; refusal: string }) => [f.line, f.refusal]))
+      .toEqual([[2, 'line_unreadable: line 2 is not one JSON object']]);
   });
 
   it('imports the .xlsx workbook of a project sheet handed in base64, its worksheet named', async () => {

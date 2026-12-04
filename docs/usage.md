@@ -21,6 +21,22 @@ a write that failed halfway is sent again whole, never sorted out by hand. A
 building model already imported is refused by name (`already_imported`), and
 a settlement sent again to Ekwo OS returns the drafts it holds.
 
+## Writing many at once
+
+A thousand customers are one file, not a thousand calls. Send it as an
+import job: one participant per line (ndjson), with its place, its time
+zone, the identifiers it is known by, its meters and its devices, as the
+description of a project gives one, and the project they all join.
+`submit_import_job()` (`POST /rpc/submit_import_job`, the MCP tool
+`submit_import_job`, `nexgen-os job submit`) answers at once with the job;
+`runImportJob()` of `@nexgen-os/core` (the tool `run_import_job`,
+`nexgen-os job run`) writes its lines in the order of the file, a bounded
+number per run if you ask, each line on its own: a line refused keeps its
+named refusal and the others are written. `import_job_status()` says where
+the job stands, and its failed lines are rows of `import_job_lines` with
+their refusal. A line written again finds what the first one wrote: a job
+sent twice creates nothing twice.
+
 ## Reading what changed
 
 Nothing is pushed: a client reads. Ask `latest()` (`POST /rpc/latest`, or

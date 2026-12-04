@@ -1975,6 +1975,94 @@
         }
       }
     },
+    "/rpc/import_job_status": {
+      "post": {
+        "operationId": "nexgen.import_job_status",
+        "summary": "nexgen.import_job_status()",
+        "description": "The state of an import job, counted from its lines: queued until a run takes its first line, running, then done with the time its last line was; how many lines it holds, are queued, were written and failed. The lines that failed are rows of import_job_lines with status failed. Refusal: import_job_unknown.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_job_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_job_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "organisation_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "project": {},
+                      "status": {
+                        "type": "string"
+                      },
+                      "lines": {
+                        "type": "integer"
+                      },
+                      "queued": {
+                        "type": "integer"
+                      },
+                      "written": {
+                        "type": "integer"
+                      },
+                      "failed": {
+                        "type": "integer"
+                      },
+                      "created_by": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "finished_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/install_device": {
       "post": {
         "operationId": "nexgen.install_device",
@@ -4948,6 +5036,60 @@
                       "type": "integer"
                     }
                   }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/submit_import_job": {
+      "post": {
+        "operationId": "nexgen.submit_import_job",
+        "summary": "nexgen.submit_import_job()",
+        "description": "Queues a file of lines (ndjson: one JSON object per line, one participant with its meters and devices as a project description gives one) to join one project of an organisation, as whoever holds data.write on it; a line that is not a JSON object fails at once, line_unreadable. Returns the job; runImportJob() of @nexgen-os/core writes its lines, import_job_status() follows it. Refusals: not_allowed, import_project_required, import_lines_required.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_organisation_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_project": {},
+                  "p_lines": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_organisation_id",
+                  "p_project",
+                  "p_lines"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
                 }
               }
             }

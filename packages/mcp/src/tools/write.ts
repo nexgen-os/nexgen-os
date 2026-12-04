@@ -116,6 +116,29 @@ export const WRITE_TOOLS: Tool[] = [
     },
   }),
   tool({
+    name: 'submit_import_job',
+    title: 'Submit an import job',
+    description: 'A file of lines (ndjson: one JSON object per line), each line one participant with its place, time zone, identifiers, meters and devices as a project description gives one, queued to join one project of an organisation (submit_import_job()), for a file too long to import in one call. It answers at once with the job and its counts; a line that is not one JSON object fails there, line_unreadable. Then run_import_job writes the queued lines, and import_job shows the lines that failed. The project is { name, country, kind?, start_date?, identifiers? }, found by an identifier or its name, created otherwise: its country is the person\'s, never assumed. Refuses not_allowed, import_project_required, import_lines_required.',
+    input: z.object({
+      organisation_id: uuid,
+      project: z.record(z.string(), z.unknown()).describe('{ name, country, kind?, start_date?, identifiers?: [{ scheme, value }] }: the project every line joins'),
+      lines: z.string().min(1).describe('The text of the file: one participant per line, as a JSON object { name, category?, time_zone?, place?, identifiers?, meters?, devices? }'),
+    }),
+    writes: true,
+    run: ({ db }, a) => core.submitImportJob(db, a.organisation_id, a.project as unknown as core.ImportJobProject, a.lines),
+  }),
+  tool({
+    name: 'run_import_job',
+    title: 'Run an import job',
+    description: 'Writes the queued lines of an import job in the order of the file, each as import_project would write the project with that one participant (runImportJob()), each on its own: a line refused is kept with its named refusal and the others are written. A line describing what is there already finds it and creates nothing. max_lines bounds one run; call it again until the job is done, then show the person the lines that failed (import_job). Refuses import_job_unknown.',
+    input: z.object({
+      job_id: uuid,
+      max_lines: z.number().int().min(1).max(core.MAX_ROWS).optional().describe('At most this many lines in this run; every queued line otherwise'),
+    }),
+    writes: true,
+    run: ({ db }, a) => core.runImportJob(db, a.job_id, a.max_lines === undefined ? {} : { maxLines: a.max_lines }),
+  }),
+  tool({
     name: 'store_series',
     title: 'Store series values',
     description: 'Values of a series through store(), the one write path: the series of the object, quantity, kind and source, found or created once; each value dated at the START of its interval, in `unit` (converted to the unit of the quantity). A value already there is replaced. Never a value you computed yourself.',

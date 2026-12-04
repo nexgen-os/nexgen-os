@@ -70,6 +70,23 @@ describe('the gestures as commands', () => {
     expect(human.code).toBe(0);
   });
 
+  it('submits an import job, runs it a line at a time, and shows the line that failed', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'nexgen-gestures-'));
+    const project = join(dir, 'project.json');
+    const lines = join(dir, 'lines.ndjson');
+    await writeFile(project, JSON.stringify({ name: 'Customers', country: 'ZZ' }));
+    const home = (name: string) => JSON.stringify({ name, time_zone: 'Europe/Brussels', place: { country: 'ZZ' } });
+    await writeFile(lines, [home('Home 1'), JSON.stringify({ name: '' }), home('Home 2')].join('\n'));
+    const job = await json(['job', 'submit', '--organisation', org, '--project-file', project, '--file', lines]);
+    expect(job).toMatchObject({ status: 'queued', lines: 3, queued: 3 });
+    expect(await json(['job', 'run', job.id, '--max-lines', '1'])).toMatchObject({ status: 'running', written: 1, queued: 2 });
+    expect(await json(['job', 'run', job.id])).toMatchObject({ status: 'done', written: 2, failed: 1 });
+    const shown = await json(['job', 'show', job.id]);
+    expect(shown.failures.map((f: { line: number; refusal: string }) => f.line)).toEqual([2]);
+    expect(shown.failures[0].refusal).toMatch(/^name_required: participants\[0\]/);
+    expect((await run(['job', 'run'])).code).not.toBe(0);
+  });
+
   it('imports a project from its description, writes nothing on a dry run, and finds it again', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'nexgen-gestures-'));
     const file = join(dir, 'project.json');
