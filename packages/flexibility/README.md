@@ -14,6 +14,8 @@ no network, no dependency.
 | `remunerationPerMw()` | the revenue intensity: the remuneration of a month per MW of that capacity | `remuneration_per_mw` — `sum((s.results->>'remuneration')::double precision) / nullif(<capacity_kw> / 1000.0, 0)` |
 | `total()` | the sum of one figure of the settlements, the settled ones only | `requested_kwh`, `adjusted_kwh`, `remuneration` — `sum((s.results->>'<figure>')::double precision)` |
 | `monthlyFigures()` | a whole row of `monthly()` for one month, direction and currency: the activations asked and settled, then every column above | `activations`, `settled` — `count(*)`, `count(s.id)` |
+| `operatingKw()` | the operating point of a generator in a bucket: a production power as it is, a production energy of the bucket turned into its mean power, kW | `operating_kw` of `flexibility.power_down_available()` — `case when q.aggregation = 'sum' then x.value / (extract(epoch from p_step) / 3600.0) else x.value end` |
+| `powerDownAvailable()` | the power a generator can give up in a bucket: its operating point, capped by the power downwards the device declares, never below zero, kW | `available_kw` of `flexibility.power_down_available()` — `greatest(0, least(r.op, coalesce(v_cap, r.op)))` |
 
 ```ts
 import { capacityKw, monthlyFigures, realisation, remunerationPerMw, total } from '@nexgen-os/flexibility';
@@ -52,7 +54,11 @@ without a ramp, nothing asked, no remuneration, a capacity of zero, none
 declared — and checks that every column of every row `flexibility.monthly()`
 gives is the one `monthlyFigures()` gives on the same rows. It also checks
 that each SQL expression quoted above is still the one the migration
-writes. The formula stays the module's: a change of
+writes. On two PV systems, one declaring a power downwards and one declaring
+none, their production as a power and as an energy — a bucket below zero, one
+at zero, one above the cap, one missing — it checks that every bucket
+`flexibility.power_down_available()` gives is the one `operatingKw()` and
+`powerDownAvailable()` give on the same values. The formula stays the module's: a change of
 `flexibility.monthly()` fails this test until the package follows.
 
 ## What is MIT, and what is AGPL

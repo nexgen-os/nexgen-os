@@ -147,3 +147,32 @@ export function monthlyFigures(device: FlexibleDevice, direction: Direction, set
     remuneration_per_mw: remunerationPerMw(remuneration, capacity),
   };
 }
+
+/** How a quantity sums over time, the `aggregation` of its row of `quantities`: an energy per interval is a `sum`, a power a `mean`. */
+export type Aggregation = 'sum' | 'mean' | string;
+
+/**
+ * The operating point of a generator in a bucket: the mean power of the
+ * bucket, kW. A production power is read as it is; a production energy of the
+ * bucket, kWh, is turned into its mean power over the length of the bucket.
+ *
+ * SQL, the column `operating_kw` of `flexibility.power_down_available()`:
+ * `case when q.aggregation = 'sum' then x.value / (extract(epoch from p_step) / 3600.0) else x.value end`.
+ */
+export function operatingKw(value: number, aggregation: Aggregation, stepSeconds: number): number {
+  return aggregation === 'sum' ? value / (stepSeconds / 3600.0) : value;
+}
+
+/**
+ * The power a generator can give up in a bucket, kW: its operating point,
+ * capped by the power downwards the device declares when it declares one,
+ * never below zero. Computed each time it is read, stored nowhere: the
+ * production is written once, in its series.
+ *
+ * SQL, the column `available_kw` of `flexibility.power_down_available()`:
+ * `greatest(0, least(r.op, coalesce(v_cap, r.op)))`.
+ */
+export function powerDownAvailable(operating: number, device: FlexibleDevice): number {
+  const cap = value(device.power_down_kw);
+  return Math.max(0, Math.min(operating, cap ?? operating));
+}

@@ -10,9 +10,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
 import * as flexibility from '@nexgen-os/flexibility';
+import { store } from '@nexgen-os/core';
 import {
   capacityKw,
   monthlyFigures,
+  operatingKw,
+  powerDownAvailable,
   realisation,
   realisationAtRamp,
   remunerationPerMw,
@@ -52,7 +55,7 @@ describe('the MIT boundary of @nexgen-os/flexibility', () => {
   });
 
   it('exports the indicators', () => {
-    for (const name of ['capacityKw', 'realisation', 'realisationAtRamp', 'remunerationPerMw', 'total', 'monthlyFigures']) {
+    for (const name of ['capacityKw', 'realisation', 'realisationAtRamp', 'remunerationPerMw', 'total', 'monthlyFigures', 'operatingKw', 'powerDownAvailable']) {
       expect(typeof (flexibility as Record<string, unknown>)[name], name).toBe('function');
     }
   });
@@ -76,6 +79,18 @@ describe('the MIT boundary of @nexgen-os/flexibility', () => {
       "(case a.direction when 'up' then d.power_up_kw else d.power_down_kw end)::double precision",
       "sum((s.results->>'remuneration')::double precision) / nullif(<capacity_kw> / 1000.0, 0)",
     ]) {
+      expect(code, expression).toContain(expression);
+    }
+  });
+
+  it('quotes the SQL of flexibility.power_down_available() it reproduces, as the migration still writes it', () => {
+    const sql = read('modules/flexibility/supabase/migrations/0001_flexibility.sql').replace(/\s+/g, ' ');
+    const code = read('packages/flexibility/src/indicators.ts');
+    for (const expression of [
+      "case when q.aggregation = 'sum' then x.value / (extract(epoch from p_step) / 3600.0) else x.value end",
+      'greatest(0, least(r.op, coalesce(v_cap, r.op)))',
+    ]) {
+      expect(sql, expression).toContain(expression);
       expect(code, expression).toContain(expression);
     }
   });
@@ -120,6 +135,21 @@ describe('the indicators, worked by hand', () => {
     expect(remunerationPerMw(0.276, 0)).toBeNull();
     expect(remunerationPerMw(0.276, null)).toBeNull();
     expect(remunerationPerMw(null, 4)).toBeNull();
+  });
+
+  it('turns an energy of a bucket into its mean power, and reads a power as it is', () => {
+    // 1.25 kWh in a quarter hour is 5 kW on average.
+    expect(operatingKw(1.25, 'sum', 900)).toBeCloseTo(5, 12);
+    expect(operatingKw(5, 'mean', 900)).toBe(5);
+  });
+
+  it('gives the power a generator can give up: its operating point, capped by what it declares, never below zero', () => {
+    expect(powerDownAvailable(3, device)).toBe(3);
+    expect(powerDownAvailable(6, device)).toBe(4);
+    expect(powerDownAvailable(6, { power_up_kw: 3 })).toBe(6);
+    expect(powerDownAvailable(6, { power_down_kw: null })).toBe(6);
+    expect(powerDownAvailable(-0.2, device)).toBe(0);
+    expect(powerDownAvailable(6, { power_down_kw: 0 })).toBe(0);
   });
 
   it('gives a row of monthly()', () => {
@@ -284,5 +314,77 @@ describe('parity with flexibility.monthly()', () => {
     expect(at(a, '2026-08-01', 'down', 'ZZZ')).toMatchObject({ activations: 2, settled: 0, requested_kwh: null, realisation: null, remuneration_per_mw: null });
     expect(at(b, '2026-06-01', 'up', 'ZZZ')).toMatchObject({ capacity_kw: 0, remuneration_per_mw: null });
     expect(at(b, '2026-06-01', 'down', 'ZZZ')).toMatchObject({ capacity_kw: null, remuneration_per_mw: null });
+  });
+});
+
+describe('parity with flexibility.power_down_available()', () => {
+  // Two PV systems of a participant, one declaring 4.5 kW downwards and one
+  // declaring nothing, their production every quarter hour as a power and as
+  // an energy — a bucket below zero, one at zero, one above the cap, one
+  // missing. power_down_available() gives its rows; the package, given the
+  // same device and the same values, must give the same figures.
+  let db: PGlite;
+  const START = Date.parse('2026-06-01T06:00:00Z');
+  const at = (minutes: number) => new Date(START + minutes * 60_000).toISOString();
+  /** The production power of each system, kW, every 15 minutes from 06:00; null is a bucket without a value. */
+  const POWER = [-0.2, 0, 1.5, 4.5, null, 6.25, 8];
+  const series: { device: string; power: string; energy: string }[] = [];
+  const caps: (number | null)[] = [4.5, null];
+
+  beforeAll(async () => {
+    db = await freshDatabase(['actions', 'flexibility']);
+    const org = await organisation(db, 'A flexibility aggregator');
+    await db.query(`insert into currencies (code, name) values ('ZZZ', 'Testland currency') on conflict do nothing`);
+    await db.query(`insert into countries (code, name, currency, time_zones, region_level, pack_version, published_by)
+                    values ('ZZ', 'Testland', 'ZZZ', '{UTC}', 'region', '0.1.0', 'pack:zz')`);
+    const site = await participant(db, { organisation_id: org, name: 'Barn roof', country: 'ZZ', time_zone: 'UTC' });
+    for (const [i, cap] of caps.entries()) {
+      const device = (await one<{ id: string }>(db, `select install_device($1, 'solar', $2, null, 10, '2025-01-01') id`, [site, `PV ${i}`])).id;
+      await db.query(`insert into flexibility.devices (id, power_down_kw) values ($1, $2)`, [device, cap]);
+      const values = POWER.flatMap((value, k) => (value === null ? [] : [{ at: at(15 * k), value }]));
+      const { seriesId: power } = await store(db, { object_kind: 'device', object_id: device, quantity_code: 'production_power', step: '15 minutes' }, values);
+      const { seriesId: energy } = await store(db, { object_kind: 'device', object_id: device, quantity_code: 'production_energy', step: '15 minutes' },
+        values.map(({ at, value }) => ({ at, value: value * 0.25 })));
+      series.push({ device, power, energy });
+    }
+  });
+
+  afterAll(async () => {
+    await db?.close();
+  });
+
+  const sqlRows = async (seriesId: string) =>
+    (await db.query<{ bucket: Date; operating_kw: number; available_kw: number }>(
+      `select bucket, operating_kw, available_kw from flexibility.power_down_available($1, $2, $3, '15 minutes')`,
+      [seriesId, at(0), at(15 * POWER.length)])).rows;
+
+  for (const [i, cap] of caps.entries()) {
+    for (const kind of ['power', 'energy'] as const) {
+      it(`gives every bucket of the ${kind} of the device ${cap === null ? 'declaring nothing' : `declaring ${cap} kW`} as the SQL does`, async () => {
+        const { device, [kind]: seriesId } = series[i];
+        const stored = await one<{ power_down_kw: number | null }>(db,
+          `select power_down_kw::double precision power_down_kw from flexibility.devices where id = $1`, [device]);
+        const { aggregation } = await one<{ aggregation: string }>(db,
+          `select q.aggregation from series s join quantities q on q.code = s.quantity_code where s.id = $1`, [seriesId]);
+        const values = (await db.query<{ bucket: Date; value: number }>(
+          `select bucket, value from resample($1, $2, $3, '15 minutes') where value is not null order by bucket`,
+          [seriesId, at(0), at(15 * POWER.length)])).rows;
+        const rows = await sqlRows(seriesId);
+        expect(rows.length).toBe(POWER.filter((p) => p !== null).length);
+        expect(rows.map((r) => r.bucket.toISOString())).toEqual(values.map((v) => v.bucket.toISOString()));
+        rows.forEach((row, k) => {
+          const operating = operatingKw(values[k].value, aggregation, 900);
+          expect(operating, `${row.bucket.toISOString()} operating_kw`).toBeCloseTo(row.operating_kw, 12);
+          expect(powerDownAvailable(operating, stored), `${row.bucket.toISOString()} available_kw`).toBeCloseTo(row.available_kw, 12);
+        });
+      });
+    }
+  }
+
+  it('covers what SQL treats apart: below zero, zero, above the cap, no cap', async () => {
+    const capped = (await sqlRows(series[0].power)).map((r) => Number(r.available_kw.toFixed(6)));
+    const free = (await sqlRows(series[1].power)).map((r) => Number(r.available_kw.toFixed(6)));
+    expect(capped).toEqual([0, 0, 1.5, 4.5, 4.5, 4.5]);
+    expect(free).toEqual([0, 0, 1.5, 4.5, 6.25, 8]);
   });
 });
