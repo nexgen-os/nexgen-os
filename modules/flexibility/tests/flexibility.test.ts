@@ -383,6 +383,8 @@ describe('an offer of a group', () => {
   let batteries: string[];
   let outsider: string;
   let foreign: string;
+  let houses: string[];
+  let street: string;
 
   const device = async (participantId: string, name: string) => {
     const id = (await one<{ id: string }>(db, `select install_device($1, 'battery', $2, null, 5, '2025-01-01') id`, [participantId, name])).id;
@@ -402,12 +404,13 @@ describe('an offer of a group', () => {
       `insert into projects (organisation_id, name, country) values ($1, 'Households of a supplier', 'ZZ') returning id`, [org])).id;
     group = (await one<{ id: string }>(db,
       `insert into participants (organisation_id, project_id, name) values ($1, $2, 'Virtual battery') returning id`, [org, project])).id;
-    const street = (await one<{ id: string }>(db,
+    street = (await one<{ id: string }>(db,
       `insert into participants (organisation_id, project_id, parent_id, name) values ($1, $2, $3, 'Mill street') returning id`,
       [org, project, group])).id;
     const first = await member(project, org, 'House 1', group);
     const second = await member(project, org, 'House 2', street);
     const abroad = await member(project, org, 'House abroad', group, 'YY');
+    houses = [first, second];
     batteries = [await device(first, 'Battery 1'), await device(second, 'Battery 2')];
     foreign = await device(abroad, 'Battery abroad');
     const alone = await participant(db, { organisation_id: org, name: 'House apart', country: 'ZZ', time_zone: 'UTC' });
@@ -446,6 +449,24 @@ describe('an offer of a group', () => {
     expect(await refusal(() => db.query(
       `select flexibility.activate($1, 'down', $2, $3, 2.5, null, 'aggregator', 'POOL-1', 'person', $4)`,
       [outsider, at(30), at(60), pooled]))).toBe('activation_outside_offer');
+  });
+
+  it('carries an activation only of a participant that takes part, and of a group it is in, on its days', async () => {
+    const ask = (battery: string) => db.query(
+      `select flexibility.activate($1, 'down', $2, $3, 2.5, null, 'aggregator', 'POOL-2', 'person', $4)`,
+      [battery, at(60), at(90), pooled]);
+    // House 1 left its supplier on 31 May; the street House 2 is in joins on 2 June.
+    await db.query(`update participants set leave_date = '2026-05-31' where id = $1`, [houses[0]]);
+    await db.query(`update participants set join_date = '2026-06-02' where id = $1`, [street]);
+    expect(await refusal(() => ask(batteries[0]))).toBe('activation_outside_participation');
+    expect(await refusal(() => ask(batteries[1]))).toBe('activation_outside_participation');
+    // Leaving on the day of the activation still counts that day; the street joined on it.
+    await db.query(`update participants set leave_date = '2026-06-01' where id = $1`, [houses[0]]);
+    await db.query(`update participants set join_date = '2026-06-01' where id = $1`, [street]);
+    expect(await refusal(() => ask(batteries[0]))).toBe('accepted');
+    expect(await refusal(() => ask(batteries[1]))).toBe('accepted');
+    await db.query(`update participants set leave_date = null where id = $1`, [houses[0]]);
+    await db.query(`update participants set join_date = null where id = $1`, [street]);
   });
 
   it('is read by the organisation of the group and by nobody else', async () => {

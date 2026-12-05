@@ -60,7 +60,10 @@ from flexibility.power_down_available('<production series>', '2026-06-01T06:00:0
   a group has no place, so its offer is in the country of its project
   (`flexibility.offer_country()`). Who is in the pool is written once, on
   the participant; an activation under the offer is asked of one of its
-  devices, as for any offer.
+  devices, as for any offer, while it takes part: its participant, and each
+  group between it and the one that offers, has joined (`join_date`) and
+  not left (`leave_date`, the day included) on the days the activation
+  starts and ends, in the time zone of its place.
 
 ```sql
 insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh)
@@ -162,7 +165,7 @@ forecast production of a device), `step_unsupported`, and what
 `device_not_flexible`, `module_required`, `direction_invalid`,
 `activation_period_invalid`, `activation_duration_invalid`,
 `activation_power_invalid`, `activation_step_invalid`, `offer_not_accepted`,
-`activation_outside_offer`, and what `actions.command()` refuses. Refusals
+`activation_outside_offer`, `activation_outside_participation`, `time_zone_required` (a period without a time zone), and what `actions.command()` refuses. Refusals
 of an offer: `offer_product_country`, `offer_direction_invalid`,
 `offer_volume_invalid`, `offer_device_foreign`. Refusals of `settle()`: `activation_not_found`,
 `baseline_method_unknown`, `series_not_found`, `delivery_series_required`
@@ -183,7 +186,7 @@ shift; a minimum operating point below which a device cannot run; the ramp back
 to the operating point after an activation, and the notice, which is held
 and not yet applied; the volume of an offer against the power its devices
 can give, which is the person's to say; the period a participant takes part
-in a pool, and the limits a household, its supplier and the market each set
+in a pool kept as a history when it moves from one group to another, and the limits a household, its supplier and the market each set
 on what its devices give; an activation of several devices at
 once, each device being asked its own; the penalty of an activation that fell
 short, which reads the rules of its product and comes with them; no pack publishes a product yet.

@@ -12,7 +12,7 @@ command line, the MCP server and the Python client it is the start of the
 line or of the `error` they report. A named refusal is fixed, never retried
 as it is.
 
-This page lists the 324 names the schema of the core and of the modules raise, from
+This page lists the 325 names the schema of the core and of the modules raise, from
 their migrations. "What it says" is the text after the name, `…` standing
 for the value the database puts in at the time. The refusals of a format
 library, a connector, an engine and the command line are named in their
@@ -27,7 +27,7 @@ own README.
 - [Module `community`](#module-community) — 13
 - [Module `consumption`](#module-consumption) — 6
 - [Module `energy_contracts`](#module-energy_contracts) — 18
-- [Module `flexibility`](#module-flexibility) — 24
+- [Module `flexibility`](#module-flexibility) — 25
 - [Module `forecast`](#module-forecast) — 11
 - [Module `grid`](#module-grid) — 24
 - [Module `heat`](#module-heat) — 12
@@ -310,6 +310,7 @@ own README.
 | `activation_duration_invalid` | `flexibility.activate()` | … outside … to … |
 | `activation_not_found` | `flexibility.settle()` | … |
 | `activation_outside_offer` | `flexibility.activations_offer()` | … … from … to … on …, the offer is … from … to … |
+| `activation_outside_participation` | `flexibility.activations_offer()` | … takes part from … to …, the activation runs from … to … |
 | `activation_period_invalid` | `flexibility.activate()` | from … to … |
 | `activation_power_invalid` | `flexibility.activate()` | … kW asked, … kW … at most |
 | `activation_step_invalid` | `flexibility.activate()` | … kW is not a multiple of … kW |
@@ -330,7 +331,7 @@ own README.
 | `production_series_required` | `flexibility.power_down_available()` | … is a … series<br>… is … of a … |
 | `series_not_found` | `flexibility.power_down_available()`, `flexibility.settle()` | … |
 | `step_unsupported` | `flexibility.power_down_available()`, `flexibility.settle()` | …<br>… does not divide the activation from … to … |
-| `time_zone_required` | `flexibility.monthly()` | the months of … are cut in the time zone of its participant |
+| `time_zone_required` | `flexibility.activations_offer()`, `flexibility.monthly()` | the months of … are cut in the time zone of its participant<br>… has a period and no time zone |
 
 ## Module `forecast`
 
