@@ -373,6 +373,88 @@ describe('an offer', () => {
   });
 });
 
+describe('an offer of a group', () => {
+  // A supplier pools the batteries of its households: a group of Testland
+  // holds two households, one directly and one through a street it groups.
+  // The group offers 5 kW downwards; each battery gives 3 kW at most. A
+  // household of another project, and one of Otherland, stay out.
+  let group: string;
+  let pooled: string;
+  let batteries: string[];
+  let outsider: string;
+  let foreign: string;
+
+  const device = async (participantId: string, name: string) => {
+    const id = (await one<{ id: string }>(db, `select install_device($1, 'battery', $2, null, 5, '2025-01-01') id`, [participantId, name])).id;
+    await db.query(`insert into flexibility.devices (id, power_down_kw) values ($1, 3)`, [id]);
+    return id;
+  };
+  const member = (project: string, org: string, name: string, parent: string, country = 'ZZ') =>
+    one<{ id: string }>(db,
+      `insert into participants (organisation_id, project_id, parent_id, name, country, time_zone) values ($1, $2, $3, $4, $5, 'UTC') returning id`,
+      [org, project, parent, name, country]).then((r) => r.id);
+  const pool = (offerId: string, deviceId: string) =>
+    db.query(`insert into flexibility.offer_devices (offer_id, device_id) values ($1, $2)`, [offerId, deviceId]);
+
+  beforeAll(async () => {
+    const org = (await one<{ id: string }>(db, `select organisation_id id from flexibility.devices where id = $1`, [pv])).id;
+    const project = (await one<{ id: string }>(db,
+      `insert into projects (organisation_id, name, country) values ($1, 'Households of a supplier', 'ZZ') returning id`, [org])).id;
+    group = (await one<{ id: string }>(db,
+      `insert into participants (organisation_id, project_id, name) values ($1, $2, 'Virtual battery') returning id`, [org, project])).id;
+    const street = (await one<{ id: string }>(db,
+      `insert into participants (organisation_id, project_id, parent_id, name) values ($1, $2, $3, 'Mill street') returning id`,
+      [org, project, group])).id;
+    const first = await member(project, org, 'House 1', group);
+    const second = await member(project, org, 'House 2', street);
+    const abroad = await member(project, org, 'House abroad', group, 'YY');
+    batteries = [await device(first, 'Battery 1'), await device(second, 'Battery 2')];
+    foreign = await device(abroad, 'Battery abroad');
+    const alone = await participant(db, { organisation_id: org, name: 'House apart', country: 'ZZ', time_zone: 'UTC' });
+    outsider = await device(alone, 'Battery apart');
+    pooled = (await one<{ id: string }>(db,
+      `insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh)
+       values ($1, 'zz_reserve_down', 'down', $2, $3, 5, 120) returning id`, [group, at(0), at(120)])).id;
+  });
+
+  it('is in the country of the project of the group, which has no place', async () => {
+    expect((await one<{ country: string | null }>(db, `select country_of('participant', $1) country`, [group])).country).toBeNull();
+    expect((await one<{ country: string }>(db, `select flexibility.offer_country($1) country`, [group])).country).toBe('ZZ');
+    expect(await refusal(() => db.query(
+      `insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw)
+       values ($1, 'yy_reserve', 'down', $2, $3, 5)`, [group, at(0), at(120)]))).toBe('offer_product_country');
+  });
+
+  it('pools the devices of the participants it groups, at any depth, and no other', async () => {
+    for (const battery of batteries) await pool(pooled, battery);
+    const rows = await db.query<{ device_id: string }>(
+      `select device_id from flexibility.offer_devices where offer_id = $1 order by device_id`, [pooled]);
+    expect(rows.rows.map((r) => r.device_id)).toEqual([...batteries].sort());
+    expect(await refusal(() => pool(pooled, outsider))).toBe('offer_device_foreign');
+    expect(await refusal(() => pool(pooled, pv))).toBe('offer_device_foreign');
+    expect(await refusal(() => pool(pooled, foreign))).toBe('offer_product_country');
+  });
+
+  it('carries an activation of each pooled device, and of no other', async () => {
+    await db.query(`update flexibility.offers set status = 'accepted' where id = $1`, [pooled]);
+    for (const battery of batteries) {
+      const { id } = await one<{ id: string }>(db,
+        `select flexibility.activate($1, 'down', $2, $3, 2.5, null, 'aggregator', 'POOL-1', 'person', $4) id`,
+        [battery, at(30), at(60), pooled]);
+      expect((await one<{ offer_id: string }>(db, `select offer_id from flexibility.activations where id = $1`, [id])).offer_id).toBe(pooled);
+    }
+    expect(await refusal(() => db.query(
+      `select flexibility.activate($1, 'down', $2, $3, 2.5, null, 'aggregator', 'POOL-1', 'person', $4)`,
+      [outsider, at(30), at(60), pooled]))).toBe('activation_outside_offer');
+  });
+
+  it('is read by the organisation of the group and by nobody else', async () => {
+    const mine = await asUser(db, USER_A, () => db.query(`select offer_id from flexibility.offer_devices where offer_id = $1`, [pooled]));
+    expect(mine.rows).toHaveLength(2);
+    expect((await asUser(db, USER_B, () => db.query(`select id from flexibility.offers where id = $1`, [pooled]))).rows).toHaveLength(0);
+  });
+});
+
 describe('the activations of a device, month by month', () => {
   // A PV system of a participant in Brussels, two hours ahead of UTC in
   // summer, that can give up 4 kW, offered at 100 per MWh. Its production,

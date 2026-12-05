@@ -9,8 +9,9 @@ generator can give up, interval by interval; and it keeps the activations
 asked of a device, each carried out as a command of the
 [`actions`](../actions) module, which it requires; and it settles each activation, what the
 device delivered against a named baseline; and the offers a participant
-makes of its devices for a product its pack publishes, in a window, under
-which an activation may be asked.
+makes of its devices, or a group of the devices of the participants it
+groups, for a product its pack publishes, in a window, under which an
+activation may be asked.
 
 ## What it holds
 
@@ -19,7 +20,7 @@ which an activation may be asked.
 | `flexibility.devices` | a device of any type, same id: the power it can be asked above and below its operating point (`power_up_kw`, `power_down_kw`, kW), its ramp (`ramp_kw_per_min`), its minimum step (`min_step_kw`), the shortest and longest activation it takes (`min_duration`, `max_duration`) and the notice it needs (`notice`) |
 | `flexibility.products` | a product a market buys of a flexible device, as the pack of its country publishes it (a vocabulary, no product in code): its `code`, its `country`, its `direction` when it buys only one, the smallest volume an offer may carry (`min_volume_kw`, kW), its `source_code` and `reference` |
 | `flexibility.offers` | an offer of a participant for a product: its `direction`, its window (`window_start`, `window_end`, UTC, the start of the first interval and the end of the last), its volume (`volume_kw`, kW), its price (`price_per_mwh`, in the currency of the country of the product, read from `countries` and never written on the offer), the party it is offered to as a contact (`contact_id`), its `status` (`draft`, `submitted`, `accepted`, `rejected`, `withdrawn`, `expired`) |
-| `flexibility.offer_devices` | a flexible device an offer pools, a device of the participant that offers |
+| `flexibility.offer_devices` | a flexible device an offer pools, a device of the participant that offers or, for a group, of a participant it groups, in the country of the product |
 | `flexibility.activations` | an activation of one flexible device: its direction (`up`, more injection or less offtake as the grid sees it; `down`, the reverse), `start_at` and `end_at` (UTC), the power asked (`requested_kw`, kW, a change from the operating point), who asked (`requested_by`, a contact of the core) in which market role (`requested_role`), their reference (`external_ref`), the offer it is asked under (`offer_id`, or none), and the id of the command that carries it out (`command_id`) |
 | `flexibility.settlements` | what an activation delivered, one row per activation and baseline method: its `provenance` (the program and its version), its `inputs` (the series read and its sign as the grid sees it, the step, the baseline window) and its `results` (`baseline_kw`, the power delivered and the power reachable at the ramp interval by interval, `delivered_kw`, `requested_kwh`, `adjusted_kwh`, `deviation_kw`, `deviation_pct`, `realisation`, `ramped_kwh`, `realisation_at_ramp`, `remuneration`, the worst `quality` read) |
 
@@ -51,6 +52,15 @@ from flexibility.power_down_available('<production series>', '2026-06-01T06:00:0
   `flexibility.offer_devices`, checked as they are written: a product of
   the country of the participant, a direction the product buys, at least
   its minimum volume, devices of the participant that offers.
+
+- A pool is a group of the core: a participant without a place that groups
+  others of its project (`participants.parent_id`), the households of a
+  supplier, the buildings of a campus. Its offer pools the devices of the
+  participants it groups, at any depth, each in the country of the product;
+  a group has no place, so its offer is in the country of its project
+  (`flexibility.offer_country()`). Who is in the pool is written once, on
+  the participant; an activation under the offer is asked of one of its
+  devices, as for any offer.
 
 ```sql
 insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh)
@@ -172,7 +182,9 @@ a PV system curtailed only has when it already is); the power a load can
 shift; a minimum operating point below which a device cannot run; the ramp back
 to the operating point after an activation, and the notice, which is held
 and not yet applied; the volume of an offer against the power its devices
-can give, which is the person's to say; an activation of several devices at
+can give, which is the person's to say; the period a participant takes part
+in a pool, and the limits a household, its supplier and the market each set
+on what its devices give; an activation of several devices at
 once, each device being asked its own; the penalty of an activation that fell
 short, which reads the rules of its product and comes with them; no pack publishes a product yet.
 

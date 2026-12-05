@@ -321,10 +321,10 @@ own README.
 | `device_not_found` | `flexibility.devices_organisation()` | … |
 | `direction_invalid` | `flexibility.activate()` | … |
 | `module_required` | `flexibility.activate()` | an activation is a command of the actions module, which is not installed |
-| `offer_device_foreign` | `flexibility.offer_devices_check()` | … is not a device of the participant of offer … |
+| `offer_device_foreign` | `flexibility.offer_devices_check()` | … is not a device of the participant of offer …<br>… is not a device of the participant of offer … nor of a participant it groups |
 | `offer_direction_invalid` | `flexibility.offers_check()` | … buys …, the offer is … |
 | `offer_not_accepted` | `flexibility.activations_offer()` | … is … |
-| `offer_product_country` | `flexibility.offers_check()` | … is a product of …, the participant is in … |
+| `offer_product_country` | `flexibility.offer_devices_check()`, `flexibility.offers_check()` | … is a product of …, the device … is in …<br>… is a product of …, the participant is in … |
 | `offer_volume_invalid` | `flexibility.offers_check()` | … kW offered, … asks … kW at least |
 | `period_invalid` | `flexibility.monthly()` | from … to … |
 | `production_series_required` | `flexibility.power_down_available()` | … is a … series<br>… is … of a … |
