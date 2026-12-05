@@ -206,6 +206,74 @@
         }
       }
     },
+    "/rpc/offer_capacity": {
+      "post": {
+        "operationId": "flexibility.offer_capacity",
+        "summary": "flexibility.offer_capacity()",
+        "description": "The power an offer can give in its direction, kW: the sum over the devices it pools of the lesser of what the offer allows of each (offer_devices.max_kw) and what the device declares in that direction (power_down_kw or power_up_kw); null when one device says neither; zero without a device. With the number of devices and the volume offered. Read each time, stored nowhere. Refuses offer_not_found (also for an offer the person cannot read).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_offer_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_offer_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "offer_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "direction": {
+                        "type": "string"
+                      },
+                      "devices": {
+                        "type": "integer"
+                      },
+                      "capacity_kw": {
+                        "type": "number"
+                      },
+                      "volume_kw": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/offer_country": {
       "post": {
         "operationId": "flexibility.offer_country",
