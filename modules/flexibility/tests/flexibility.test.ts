@@ -487,6 +487,30 @@ describe('an offer of a group', () => {
     await db.query(`update flexibility.offer_devices set max_kw = null where offer_id = $1`, [pooled]);
   });
 
+  it('gives the power its devices can give together, never a household', async () => {
+    const capacity = async () => {
+      const r = await one<{ devices: number; capacity_kw: string | null; volume_kw: string }>(db,
+        `select devices, capacity_kw, volume_kw from flexibility.offer_capacity($1)`, [pooled]);
+      return [r.devices, r.capacity_kw === null ? null : Number(r.capacity_kw), Number(r.volume_kw)];
+    };
+    // Two batteries declaring 3 kW downwards each.
+    expect(await capacity()).toEqual([2, 6, 5]);
+    // The offer allows 2 kW of the first: 2 + 3.
+    await db.query(`update flexibility.offer_devices set max_kw = 2 where offer_id = $1 and device_id = $2`, [pooled, batteries[0]]);
+    expect(await capacity()).toEqual([2, 5, 5]);
+    // The second declares nothing and the offer says nothing of it: undecided.
+    await db.query(`update flexibility.devices set power_down_kw = null where id = $1`, [batteries[1]]);
+    expect(await capacity()).toEqual([2, null, 5]);
+    // The offer allows 1 kW of it: 2 + 1.
+    await db.query(`update flexibility.offer_devices set max_kw = 1 where offer_id = $1 and device_id = $2`, [pooled, batteries[1]]);
+    expect(await capacity()).toEqual([2, 3, 5]);
+    await db.query(`update flexibility.devices set power_down_kw = 3 where id = $1`, [batteries[1]]);
+    await db.query(`update flexibility.offer_devices set max_kw = null where offer_id = $1`, [pooled]);
+    expect(await refusal(() => db.query(`select * from flexibility.offer_capacity($1)`, [gen()]))).toBe('offer_not_found');
+    expect(await refusal(() => asUser(db, USER_B, () => db.query(`select * from flexibility.offer_capacity($1)`, [pooled]))))
+      .toBe('offer_not_found');
+  });
+
   it('is read by the organisation of the group and by nobody else', async () => {
     const mine = await asUser(db, USER_A, () => db.query(`select offer_id from flexibility.offer_devices where offer_id = $1`, [pooled]));
     expect(mine.rows).toHaveLength(2);

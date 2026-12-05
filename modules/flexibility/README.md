@@ -67,6 +67,17 @@ from flexibility.power_down_available('<production series>', '2026-06-01T06:00:0
   power the offer allows of its device (`max_kw`, as the supplier decides
   it for each household; `activation_power_invalid`).
 
+- `flexibility.offer_capacity(offer)`: the power an offer can give in its
+  direction, kW — the sum over its devices of the lesser of what the offer
+  allows of each (`max_kw`) and what the device declares in that direction;
+  null when one device says neither, zero without a device; with the number
+  of devices and the volume offered. The figure the party an offer is made
+  to reads of a pool, never a household. Read each time, stored nowhere.
+
+```sql
+select devices, capacity_kw, volume_kw from flexibility.offer_capacity('<offer>');
+```
+
 ```sql
 insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh)
 values ('<participant>', '<product of its pack>', 'down', '2026-06-01T06:00:00Z', '2026-06-01T08:00:00Z', 3, 120)
@@ -175,7 +186,7 @@ of an offer: `offer_product_country`, `offer_direction_invalid`,
 of its participant), `step_unsupported` (a step of a day or more, or one
 that does not divide the activation), `baseline_values_required`,
 `delivery_values_required` (an interval of the activation without a value),
-and what `resample()` refuses. Refusals of `monthly()`: `device_not_flexible`
+and what `resample()` refuses. Refusals of `offer_capacity()`: `offer_not_found` (also for an offer the person cannot read). Refusals of `monthly()`: `device_not_flexible`
 (also for a device the person cannot read), `period_invalid`,
 `baseline_method_unknown`, `time_zone_required` (a participant without a
 time zone).
