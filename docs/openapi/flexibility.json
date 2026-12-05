@@ -206,6 +206,53 @@
         }
       }
     },
+    "/rpc/offer_country": {
+      "post": {
+        "operationId": "flexibility.offer_country",
+        "summary": "flexibility.offer_country()",
+        "description": "The country whose products a participant may offer: the country of its place, or for a group, which has no place, the country of its project.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_participant_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/power_down_available": {
       "post": {
         "operationId": "flexibility.power_down_available",
