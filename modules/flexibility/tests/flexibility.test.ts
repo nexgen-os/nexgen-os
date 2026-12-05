@@ -469,6 +469,24 @@ describe('an offer of a group', () => {
     await db.query(`update participants set join_date = null where id = $1`, [street]);
   });
 
+  it('asks a pooled device no more than the offer allows of it, and nothing when it allows nothing', async () => {
+    const ask = (battery: string, kw: number) => db.query(
+      `select flexibility.activate($1, 'down', $2, $3, $4, null, 'aggregator', 'POOL-3', 'person', $5)`,
+      [battery, at(90), at(105), kw, pooled]);
+    // The supplier lets House 1 give 2 kW of its 3 kW; House 2 withdrew its consent.
+    await db.query(`update flexibility.offer_devices set max_kw = 2 where offer_id = $1 and device_id = $2`, [pooled, batteries[0]]);
+    await db.query(`update flexibility.offer_devices set max_kw = 0 where offer_id = $1 and device_id = $2`, [pooled, batteries[1]]);
+    expect(await refusal(() => ask(batteries[0], 2.5))).toBe('activation_power_invalid');
+    expect(await refusal(() => ask(batteries[0], 2))).toBe('accepted');
+    expect(await refusal(() => ask(batteries[1], 1))).toBe('activation_power_invalid');
+    const asked = (await one<{ id: string }>(db, `select id from flexibility.activations where external_ref = 'POOL-3'`)).id;
+    expect(await refusal(() => db.query(`update flexibility.activations set requested_kw = 2.5 where id = $1`, [asked])))
+      .toBe('activation_power_invalid');
+    expect(await refusal(() => db.query(`update flexibility.offer_devices set max_kw = -1 where offer_id = $1 and device_id = $2`, [pooled, batteries[0]])))
+      .toMatch(/offer_devices_max_kw/);
+    await db.query(`update flexibility.offer_devices set max_kw = null where offer_id = $1`, [pooled]);
+  });
+
   it('is read by the organisation of the group and by nobody else', async () => {
     const mine = await asUser(db, USER_A, () => db.query(`select offer_id from flexibility.offer_devices where offer_id = $1`, [pooled]));
     expect(mine.rows).toHaveLength(2);

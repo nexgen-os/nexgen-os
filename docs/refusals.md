@@ -312,7 +312,7 @@ own README.
 | `activation_outside_offer` | `flexibility.activations_offer()` | … … from … to … on …, the offer is … from … to … |
 | `activation_outside_participation` | `flexibility.activations_offer()` | … takes part from … to …, the activation runs from … to … |
 | `activation_period_invalid` | `flexibility.activate()` | from … to … |
-| `activation_power_invalid` | `flexibility.activate()` | … kW asked, … kW … at most |
+| `activation_power_invalid` | `flexibility.activate()`, `flexibility.activations_offer()` | … kW asked, the offer … allows … kW of …<br>… kW asked, … kW … at most |
 | `activation_step_invalid` | `flexibility.activate()` | … kW is not a multiple of … kW |
 | `baseline_method_unknown` | `flexibility.monthly()`, `flexibility.settle()` | … |
 | `baseline_values_required` | `flexibility.settle()` | no value of … from … to … |
