@@ -560,6 +560,61 @@ describe('an offer of a group', () => {
       .toBe('offer_not_found');
   });
 
+  it('splits one order on the offer over the devices that take part, pro rata to what each can give', async () => {
+    // A second offer of the group, 5 kW downwards: the supplier lets House 1
+    // give 2 kW of its battery, House 2 the 3 kW its battery declares.
+    const ordered = (await one<{ id: string }>(db,
+      `insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh)
+       values ($1, 'zz_reserve_down', 'down', $2, $3, 5, 120) returning id`, [group, at(0), at(120)])).id;
+    await db.query(`insert into flexibility.offer_devices (offer_id, device_id, max_kw) values ($1, $2, 2), ($1, $3, null)`,
+      [ordered, batteries[0], batteries[1]]);
+    const order = (kw: number, ref: string, from = at(15), to = at(45)) => db.query<{ device_id: string; requested_kw: string }>(
+      `select device_id, requested_kw from flexibility.activate_offer($1, $2, $3, $4, null, 'balance_responsible', $5)`,
+      [ordered, from, to, kw, ref]);
+    const split = async (kw: number, ref: string) =>
+      Object.fromEntries((await order(kw, ref)).rows.map((r) => [r.device_id, Number(r.requested_kw)]));
+    const kept = async (ref: string) => (await db.query<{ offer_id: string; command_id: string | null }>(
+      `select offer_id, command_id from flexibility.activations where external_ref = $1`, [ref])).rows;
+
+    expect(await refusal(() => order(4, 'ORDER-0'))).toBe('offer_not_accepted');
+    await db.query(`update flexibility.offers set status = 'accepted' where id = $1`, [ordered]);
+
+    // 4 kW of 5: 4 x 3/5 = 2.4 of House 2, 4 x 2/5 = 1.6 of House 1, each an activation carried out as a command.
+    expect(await split(4, 'ORDER-1')).toEqual({ [batteries[1]]: 2.4, [batteries[0]]: 1.6 });
+    const first = await kept('ORDER-1');
+    expect(first).toHaveLength(2);
+    expect(first.every((a) => a.offer_id === ordered && a.command_id !== null)).toBe(true);
+    expect(await refusal(() => order(5.5, 'ORDER-X'))).toBe('activation_power_invalid');
+    expect(await refusal(() => order(0, 'ORDER-X'))).toBe('activation_power_invalid');
+    expect(await refusal(() => order(4, 'ORDER-X', at(45), at(15)))).toBe('activation_period_invalid');
+    expect(await refusal(() => order(4, 'ORDER-X', at(90), at(150)))).toBe('activation_outside_offer');
+
+    // The street of House 2 joins on 2 June: only House 1 takes part, 2 kW at most.
+    await db.query(`update participants set join_date = '2026-06-02' where id = $1`, [street]);
+    expect(await refusal(() => order(3, 'ORDER-X'))).toBe('activation_power_invalid');
+    expect(await split(2, 'ORDER-2')).toEqual({ [batteries[0]]: 2 });
+    await db.query(`update participants set join_date = null where id = $1`, [street]);
+
+    // The battery of House 2 moves by steps of 1 kW: it is served first, 2.4 rounded down
+    // to 2, and House 1 takes the rest; a rest the steps cannot hold refuses the whole order.
+    await db.query(`update flexibility.devices set min_step_kw = 1 where id = $1`, [batteries[1]]);
+    expect(await split(4, 'ORDER-3')).toEqual({ [batteries[1]]: 2, [batteries[0]]: 2 });
+    expect(await refusal(() => order(4.5, 'ORDER-4'))).toBe('activation_step_invalid');
+    expect(await kept('ORDER-4')).toHaveLength(0);
+    await db.query(`update flexibility.devices set min_step_kw = null where id = $1`, [batteries[1]]);
+
+    // A battery that declares nothing, of which the offer says nothing: the order cannot be split.
+    await db.query(`update flexibility.devices set power_down_kw = null where id = $1`, [batteries[1]]);
+    expect(await refusal(() => order(1, 'ORDER-X'))).toBe('offer_capacity_undecided');
+    await db.query(`update flexibility.devices set power_down_kw = 3 where id = $1`, [batteries[1]]);
+
+    expect(await kept('ORDER-X')).toHaveLength(0);
+    expect(await refusal(() => db.query(`select * from flexibility.activate_offer($1, $2, $3, 1)`, [gen(), at(15), at(45)])))
+      .toBe('offer_not_found');
+    expect(await refusal(() => asUser(db, USER_B, () => db.query(`select * from flexibility.activate_offer($1, $2, $3, 1)`,
+      [ordered, at(15), at(45)])))).toBe('offer_not_found');
+  });
+
   it('is read by the organisation of the group and by nobody else', async () => {
     const mine = await asUser(db, USER_A, () => db.query(`select offer_id from flexibility.offer_devices where offer_id = $1`, [pooled]));
     expect(mine.rows).toHaveLength(2);
