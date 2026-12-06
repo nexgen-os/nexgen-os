@@ -314,7 +314,7 @@ own README.
 | `activation_period_invalid` | `flexibility.activate()` | from … to … |
 | `activation_power_invalid` | `flexibility.activate()`, `flexibility.activations_offer()` | … kW asked, the offer … allows … kW of …<br>… kW asked, … kW … at most |
 | `activation_step_invalid` | `flexibility.activate()` | … kW is not a multiple of … kW |
-| `baseline_method_unknown` | `flexibility.monthly()`, `flexibility.offer_delivery()`, `flexibility.settle()` | … |
+| `baseline_method_unknown` | `flexibility.monthly()`, `flexibility.offer_delivery()`, `flexibility.offer_shares()`, `flexibility.settle()` | … |
 | `baseline_values_required` | `flexibility.settle()` | no value of … from … to … |
 | `delivery_series_required` | `flexibility.settle()` | … is a … … series of a …, not a measured power or energy of the device or of a meter of its participant |
 | `delivery_values_required` | `flexibility.settle()` | … of … intervals of … have a value from … to … |
@@ -325,7 +325,7 @@ own README.
 | `offer_device_foreign` | `flexibility.offer_devices_check()` | … is not a device of the participant of offer …<br>… is not a device of the participant of offer … nor of a participant it groups |
 | `offer_direction_invalid` | `flexibility.offers_check()` | … buys …, the offer is … |
 | `offer_not_accepted` | `flexibility.activations_offer()` | … is … |
-| `offer_not_found` | `flexibility.offer_capacity()`, `flexibility.offer_delivery()` | … |
+| `offer_not_found` | `flexibility.offer_capacity()`, `flexibility.offer_delivery()`, `flexibility.offer_shares()` | … |
 | `offer_product_country` | `flexibility.offer_devices_check()`, `flexibility.offers_check()` | … is a product of …, the device … is in …<br>… is a product of …, the participant is in … |
 | `offer_volume_invalid` | `flexibility.offers_check()` | … kW offered, … asks … kW at least |
 | `period_invalid` | `flexibility.monthly()` | from … to … |

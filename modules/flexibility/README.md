@@ -94,6 +94,18 @@ select activations, devices, settled, adjusted_kwh, realisation, remuneration, c
 from flexibility.offer_delivery('<offer>');
 ```
 
+- `flexibility.offer_shares(offer, method)`: the share of each participant
+  in what an offer delivered, the figures whoever offers a pool rewards
+  each household for — one row per participant whose devices were asked
+  under the offer, with the same columns as `offer_delivery()`, which they
+  sum to. Read by whoever reads the offer: the organisation that offers,
+  never the party it is made to.
+
+```sql
+select participant_id, activations, adjusted_kwh, remuneration, currency
+from flexibility.offer_shares('<offer>');
+```
+
 ```sql
 insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh)
 values ('<participant>', '<product of its pack>', 'down', '2026-06-01T06:00:00Z', '2026-06-01T08:00:00Z', 3, 120)
