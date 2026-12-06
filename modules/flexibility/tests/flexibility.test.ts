@@ -511,6 +511,35 @@ describe('an offer of a group', () => {
       .toBe('offer_not_found');
   });
 
+  it('gives what it delivered over the activations asked under it, never a household', async () => {
+    const delivery = async () => {
+      const r = await one<Record<string, unknown>>(db,
+        `select direction, currency, activations, devices, settled, requested_kwh, adjusted_kwh, realisation,
+                realisation_at_ramp, remuneration
+           from flexibility.offer_delivery($1)`, [pooled]);
+      return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'number' ? Number(v.toFixed(6)) : v]));
+    };
+    // Five activations of the two batteries (POOL-1 twice, POOL-2 twice, POOL-3 once), none settled yet.
+    expect(await delivery()).toEqual({ direction: 'down', currency: 'ZZZ', activations: 5, devices: 2, settled: 0,
+      requested_kwh: null, adjusted_kwh: null, realisation: null, realisation_at_ramp: null, remuneration: null });
+    // Each battery injected 3 kW, then 0.5 kW while POOL-1 asked 2.5 kW less from 06:30 to 07:00.
+    for (const battery of batteries) {
+      const { seriesId } = await store(db, { object_kind: 'device', object_id: battery, quantity_code: 'production_power', step: '15 minutes' },
+        [3, 3, 0.5, 0.5, 3, 3, 3, 3].map((value, i) => ({ at: at(15 * i), value })));
+      const asked = (await one<{ id: string }>(db,
+        `select id from flexibility.activations where external_ref = 'POOL-1' and device_id = $1`, [battery])).id;
+      await db.query(`select flexibility.settle($1, $2)`, [asked, seriesId]);
+    }
+    // 2.5 kW x 0.5 h = 1.25 kWh asked and adjusted of each; 0.0025 MWh x 120 = 0.3.
+    expect(await delivery()).toEqual({ direction: 'down', currency: 'ZZZ', activations: 5, devices: 2, settled: 2,
+      requested_kwh: 2.5, adjusted_kwh: 2.5, realisation: 1, realisation_at_ramp: 1, remuneration: 0.3 });
+    expect(await refusal(() => db.query(`select * from flexibility.offer_delivery($1, 'day_matching')`, [pooled])))
+      .toBe('baseline_method_unknown');
+    expect(await refusal(() => db.query(`select * from flexibility.offer_delivery($1)`, [gen()]))).toBe('offer_not_found');
+    expect(await refusal(() => asUser(db, USER_B, () => db.query(`select * from flexibility.offer_delivery($1)`, [pooled]))))
+      .toBe('offer_not_found');
+  });
+
   it('is read by the organisation of the group and by nobody else', async () => {
     const mine = await asUser(db, USER_A, () => db.query(`select offer_id from flexibility.offer_devices where offer_id = $1`, [pooled]));
     expect(mine.rows).toHaveLength(2);
