@@ -321,6 +321,95 @@
         }
       }
     },
+    "/rpc/offer_delivery": {
+      "post": {
+        "operationId": "flexibility.offer_delivery",
+        "summary": "flexibility.offer_delivery()",
+        "description": "What an offer delivered, read each time from the activations asked under it and their settlements of one baseline method (meter_before_meter_after by default): its direction, the currency of the country of its product, the activations asked and the devices they were asked of, the activations settled, the energy asked and adjusted of the settled ones (kWh), the realisation rate (energy adjusted over energy asked) and against the ramp each device declares, and the remuneration at the price of the offer. One figure of a pool, never a household. Nothing is stored. Refuses offer_not_found (also for an offer the person cannot read), baseline_method_unknown.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_offer_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_method": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_offer_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "offer_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "direction": {
+                        "type": "string"
+                      },
+                      "currency": {
+                        "type": "string"
+                      },
+                      "activations": {
+                        "type": "integer"
+                      },
+                      "devices": {
+                        "type": "integer"
+                      },
+                      "settled": {
+                        "type": "integer"
+                      },
+                      "requested_kwh": {
+                        "type": "number"
+                      },
+                      "adjusted_kwh": {
+                        "type": "number"
+                      },
+                      "realisation": {
+                        "type": "number"
+                      },
+                      "realisation_at_ramp": {
+                        "type": "number"
+                      },
+                      "remuneration": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/power_down_available": {
       "post": {
         "operationId": "flexibility.power_down_available",

@@ -78,6 +78,22 @@ from flexibility.power_down_available('<production series>', '2026-06-01T06:00:0
 select devices, capacity_kw, volume_kw from flexibility.offer_capacity('<offer>');
 ```
 
+- `flexibility.offer_delivery(offer, method)`: what an offer delivered, the
+  figure of a pool the party it is made to settles with whoever offers,
+  never a household — the activations asked under it and the devices they
+  were asked of, the activations settled with the baseline `method`
+  (`meter_before_meter_after` by default), the energy asked and adjusted of
+  the settled ones, the realisation rate against the power asked and
+  against the ramp, and the remuneration at the price of the offer, in the
+  currency of the country of its product. Read each time from the
+  activations and their settlements, stored nowhere; a settlement computed
+  again is read as it is now.
+
+```sql
+select activations, devices, settled, adjusted_kwh, realisation, remuneration, currency
+from flexibility.offer_delivery('<offer>');
+```
+
 ```sql
 insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh)
 values ('<participant>', '<product of its pack>', 'down', '2026-06-01T06:00:00Z', '2026-06-01T08:00:00Z', 3, 120)
