@@ -6,7 +6,7 @@ a battery, a charger, a heat pump, a PV system curtailed. This module says
 what each can be asked, with the same id, and computes the first figure a
 producer, an aggregator or a grid operator reads of it: the power a
 generator can give up, interval by interval; and it keeps the activations
-asked of a device, each carried out as a command of the
+asked of a device, one by one or as one order on an offer split over its devices, each carried out as a command of the
 [`actions`](../actions) module, which it requires; and it settles each activation, what the
 device delivered against a named baseline; and the offers a participant
 makes of its devices, or a group of the devices of the participants it
@@ -132,6 +132,28 @@ select flexibility.activate('<device>', 'down', '2026-06-01T06:00:00Z', '2026-06
                             null, 'aggregator', '<reference of the requester>');
 ```
 
+- `flexibility.activate_offer(offer, start, end, kW, requested_by,
+  requested_role, external_ref, source)`: one order on an offer, the power
+  the party it is made to asks of the pool in the direction of the offer,
+  split over its devices — never a household it names. The power is shared
+  pro rata to what each device that takes part on those days can give (the
+  lesser of what the offer allows of it and what it declares, as
+  `offer_capacity()` reads it), each share rounded down to the watt and to
+  the minimum step of its device, the devices with a step first so that the
+  ones without absorb what the rounding left. One activation per device
+  through `activate()`, each carried out as a command, all or none; the
+  order is its activations, with the same reference, and nothing else is
+  kept. Who takes part is read by `flexibility.participation_gaps(device,
+  participant, start, end)`, the participants between a device and the one
+  that offers that do not take part on those days, which the check of every
+  activation under an offer reads as well.
+
+```sql
+select device_id, requested_kw
+from flexibility.activate_offer('<offer>', '2026-06-01T18:00:00Z', '2026-06-01T18:30:00Z', 4,
+                                null, 'balance_responsible', '<reference of the requester>');
+```
+
 - `flexibility.settle(activation, series, method, step)`: what an
   activation delivered, kept in `flexibility.settlements`. It reads a
   measured series of the device, or of a meter of its participant — a
@@ -214,7 +236,12 @@ of an offer: `offer_product_country`, `offer_direction_invalid`,
 of its participant), `step_unsupported` (a step of a day or more, or one
 that does not divide the activation), `baseline_values_required`,
 `delivery_values_required` (an interval of the activation without a value),
-and what `resample()` refuses. Refusals of `offer_capacity()`: `offer_not_found` (also for an offer the person cannot read). Refusals of `monthly()`: `device_not_flexible`
+and what `resample()` refuses. Refusals of `offer_capacity()`: `offer_not_found` (also for an offer the person cannot read). Refusals of `activate_offer()`: `offer_not_found` (also for an offer the person cannot read), `offer_not_accepted`,
+`activation_period_invalid`, `offer_capacity_undecided` (a device that says
+neither what it can give in the direction of the offer nor what the offer
+allows of it), `activation_power_invalid` (more than the devices that take
+part can give), `activation_step_invalid` (a rest the steps of the devices
+cannot hold), and what `activate()` refuses. Refusals of `monthly()`: `device_not_flexible`
 (also for a device the person cannot read), `period_invalid`,
 `baseline_method_unknown`, `time_zone_required` (a participant without a
 time zone).
@@ -228,8 +255,9 @@ to the operating point after an activation, and the notice, which is held
 and not yet applied; the volume of an offer against the power its devices
 can give, which is the person's to say; the period a participant takes part
 in a pool kept as a history when it moves from one group to another, and the limits a household and the market each set
-on what its devices give; an activation of several devices at
-once, each device being asked its own; the penalty of an activation that fell
+on what its devices give; another split of an order than pro rata to what
+each device can give (by the cost of each, or by what each has already
+given); the penalty of an activation that fell
 short, which reads the rules of its product and comes with them; no pack publishes a product yet.
 
 ## Conventions

@@ -12,7 +12,7 @@ command line, the MCP server and the Python client it is the start of the
 line or of the `error` they report. A named refusal is fixed, never retried
 as it is.
 
-This page lists the 326 names the schema of the core and of the modules raise, from
+This page lists the 327 names the schema of the core and of the modules raise, from
 their migrations. "What it says" is the text after the name, `…` standing
 for the value the database puts in at the time. The refusals of a format
 library, a connector, an engine and the command line are named in their
@@ -27,7 +27,7 @@ own README.
 - [Module `community`](#module-community) — 13
 - [Module `consumption`](#module-consumption) — 6
 - [Module `energy_contracts`](#module-energy_contracts) — 18
-- [Module `flexibility`](#module-flexibility) — 26
+- [Module `flexibility`](#module-flexibility) — 27
 - [Module `forecast`](#module-forecast) — 11
 - [Module `grid`](#module-grid) — 24
 - [Module `heat`](#module-heat) — 12
@@ -311,9 +311,9 @@ own README.
 | `activation_not_found` | `flexibility.settle()` | … |
 | `activation_outside_offer` | `flexibility.activations_offer()` | … … from … to … on …, the offer is … from … to … |
 | `activation_outside_participation` | `flexibility.activations_offer()` | … takes part from … to …, the activation runs from … to … |
-| `activation_period_invalid` | `flexibility.activate()` | from … to … |
-| `activation_power_invalid` | `flexibility.activate()`, `flexibility.activations_offer()` | … kW asked, the offer … allows … kW of …<br>… kW asked, … kW … at most |
-| `activation_step_invalid` | `flexibility.activate()` | … kW is not a multiple of … kW |
+| `activation_period_invalid` | `flexibility.activate()`, `flexibility.activate_offer()` | from … to … |
+| `activation_power_invalid` | `flexibility.activate()`, `flexibility.activate_offer()`, `flexibility.activations_offer()` | … kW asked, the devices of offer … that take part can give … kW …<br>… kW asked, the offer … allows … kW of …<br>… kW asked, … kW … at most |
+| `activation_step_invalid` | `flexibility.activate()`, `flexibility.activate_offer()` | … kW is not a multiple of … kW<br>… kW of the … kW asked of offer … fall between the steps of its devices |
 | `baseline_method_unknown` | `flexibility.monthly()`, `flexibility.offer_delivery()`, `flexibility.offer_shares()`, `flexibility.settle()` | … |
 | `baseline_values_required` | `flexibility.settle()` | no value of … from … to … |
 | `delivery_series_required` | `flexibility.settle()` | … is a … … series of a …, not a measured power or energy of the device or of a meter of its participant |
@@ -322,17 +322,18 @@ own README.
 | `device_not_found` | `flexibility.devices_organisation()` | … |
 | `direction_invalid` | `flexibility.activate()` | … |
 | `module_required` | `flexibility.activate()` | an activation is a command of the actions module, which is not installed |
+| `offer_capacity_undecided` | `flexibility.activate_offer()` | a device of offer … says neither what it can give … nor what the offer allows of it |
 | `offer_device_foreign` | `flexibility.offer_devices_check()` | … is not a device of the participant of offer …<br>… is not a device of the participant of offer … nor of a participant it groups |
 | `offer_direction_invalid` | `flexibility.offers_check()` | … buys …, the offer is … |
-| `offer_not_accepted` | `flexibility.activations_offer()` | … is … |
-| `offer_not_found` | `flexibility.offer_capacity()`, `flexibility.offer_delivery()`, `flexibility.offer_shares()` | … |
+| `offer_not_accepted` | `flexibility.activate_offer()`, `flexibility.activations_offer()` | … is … |
+| `offer_not_found` | `flexibility.activate_offer()`, `flexibility.offer_capacity()`, `flexibility.offer_delivery()`, `flexibility.offer_shares()` | … |
 | `offer_product_country` | `flexibility.offer_devices_check()`, `flexibility.offers_check()` | … is a product of …, the device … is in …<br>… is a product of …, the participant is in … |
 | `offer_volume_invalid` | `flexibility.offers_check()` | … kW offered, … asks … kW at least |
 | `period_invalid` | `flexibility.monthly()` | from … to … |
 | `production_series_required` | `flexibility.power_down_available()` | … is a … series<br>… is … of a … |
 | `series_not_found` | `flexibility.power_down_available()`, `flexibility.settle()` | … |
 | `step_unsupported` | `flexibility.power_down_available()`, `flexibility.settle()` | …<br>… does not divide the activation from … to … |
-| `time_zone_required` | `flexibility.activations_offer()`, `flexibility.monthly()` | the months of … are cut in the time zone of its participant<br>… has a period and no time zone |
+| `time_zone_required` | `flexibility.activations_offer()`, `flexibility.monthly()`, `flexibility.participation_gaps()` | the months of … are cut in the time zone of its participant<br>… has a period and no time zone |
 
 ## Module `forecast`
 
