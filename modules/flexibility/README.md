@@ -78,6 +78,27 @@ from flexibility.power_down_available('<production series>', '2026-06-01T06:00:0
 select devices, capacity_kw, volume_kw from flexibility.offer_capacity('<offer>');
 ```
 
+- `flexibility.offer_forecast(offer, step)`: the flexibility an offer can
+  still give over its window, bucket by bucket of `step` (15 minutes by
+  default, dated at its start, in UTC), the grid on which the party it is
+  made to plans its orders: the devices that take part in the bucket (as
+  `participation_gaps()` reads it), the power they can give in the direction
+  of the offer (`capacity_kw`, as `offer_capacity()` reads it), the power
+  already asked of them in that direction over the bucket (`asked_kw`, its
+  mean, under this offer, another or none; an activation whose command was
+  dismissed or failed holds nothing), the power still available
+  (`available_kw`, device by device, never below zero), its energy
+  (`available_kwh`) and the energy cumulated from the start of the window
+  (`cumulative_kwh`). A device that says neither what it can give nor what
+  the offer allows of it leaves the bucket undecided, null, and the
+  cumulated energy from there on. A forecast, never a limit: read each
+  time, stored nowhere.
+
+```sql
+select bucket, devices, capacity_kw, asked_kw, available_kw, cumulative_kwh
+from flexibility.offer_forecast('<offer>');
+```
+
 - `flexibility.offer_delivery(offer, method)`: what an offer delivered, the
   figure of a pool the party it is made to settles with whoever offers,
   never a household — the activations asked under it and the devices they
@@ -236,7 +257,7 @@ of an offer: `offer_product_country`, `offer_direction_invalid`,
 of its participant), `step_unsupported` (a step of a day or more, or one
 that does not divide the activation), `baseline_values_required`,
 `delivery_values_required` (an interval of the activation without a value),
-and what `resample()` refuses. Refusals of `offer_capacity()`: `offer_not_found` (also for an offer the person cannot read). Refusals of `activate_offer()`: `offer_not_found` (also for an offer the person cannot read), `offer_not_accepted`,
+and what `resample()` refuses. Refusals of `offer_capacity()`: `offer_not_found` (also for an offer the person cannot read). Refusals of `offer_forecast()`: `offer_not_found` (also for an offer the person cannot read), `step_unsupported` (a step of a day or more, or one that does not divide the window of the offer), `time_zone_required` (a participant with a period and no time zone). Refusals of `activate_offer()`: `offer_not_found` (also for an offer the person cannot read), `offer_not_accepted`,
 `activation_period_invalid`, `offer_capacity_undecided` (a device that says
 neither what it can give in the direction of the offer nor what the offer
 allows of it), `activation_power_invalid` (more than the devices that take
@@ -253,7 +274,7 @@ a PV system curtailed only has when it already is); the power a load can
 shift; a minimum operating point below which a device cannot run; the ramp back
 to the operating point after an activation, and the notice, which is held
 and not yet applied; the volume of an offer against the power its devices
-can give, which is the person's to say; the period a participant takes part
+can give, which is the person's to say; the operating point of each device in the forecast of an offer, which reads what it declares and not a forecast series of its production or its consumption, and the power an activation in one direction frees in the other; the period a participant takes part
 in a pool kept as a history when it moves from one group to another, and the limits a household and the market each set
 on what its devices give; another split of an order than pro rata to what
 each device can give (by the cost of each, or by what each has already

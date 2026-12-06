@@ -500,6 +500,84 @@
         }
       }
     },
+    "/rpc/offer_forecast": {
+      "post": {
+        "operationId": "flexibility.offer_forecast",
+        "summary": "flexibility.offer_forecast()",
+        "description": "The flexibility an offer can still give over its window, bucket by bucket of the step (15 minutes by default, dated at its start, UTC): the devices of the offer that take part in the bucket (their participant and each group up to the one that offers, flexibility.participation_gaps()), the power they can give in the direction of the offer (kW, the lesser of offer_devices.max_kw and what each declares, as flexibility.offer_capacity()), the power already asked of them in that direction over the bucket (kW, its mean, under any offer or none; an activation whose command was dismissed or failed holds nothing), the power still available (kW, device by device, never below zero), its energy over the bucket (kWh) and the energy cumulated from the start of the window (kWh). Null where a device says neither what it can give nor what the offer allows of it, and in the cumulated energy from there on. A forecast, not a limit: read each time, stored nowhere. Refuses offer_not_found (also for an offer the person cannot read), step_unsupported (a step of a day or more, or one that does not divide the window), and time_zone_required (a period without a time zone).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_offer_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_step": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  }
+                },
+                "required": [
+                  "p_offer_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "bucket": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "devices": {
+                        "type": "integer"
+                      },
+                      "capacity_kw": {
+                        "type": "number"
+                      },
+                      "asked_kw": {
+                        "type": "number"
+                      },
+                      "available_kw": {
+                        "type": "number"
+                      },
+                      "available_kwh": {
+                        "type": "number"
+                      },
+                      "cumulative_kwh": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/offer_shares": {
       "post": {
         "operationId": "flexibility.offer_shares",
