@@ -540,6 +540,26 @@ describe('an offer of a group', () => {
       .toBe('offer_not_found');
   });
 
+  it('gives whoever offers the share of each participant in it, which sums to what it delivered', async () => {
+    const shares = (await db.query<Record<string, unknown>>(
+      `select participant_id, currency, activations, devices, settled, requested_kwh, adjusted_kwh, realisation, remuneration
+         from flexibility.offer_shares($1)`, [pooled])).rows
+      .map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'number' ? Number(v.toFixed(6)) : v])));
+    // House 1: POOL-1, POOL-2 and POOL-3; House 2: POOL-1 and POOL-2. POOL-1 of each is settled: 1.25 kWh, 0.15.
+    const share = (participantId: string, activations: number) => ({ participant_id: participantId, currency: 'ZZZ', activations,
+      devices: 1, settled: 1, requested_kwh: 1.25, adjusted_kwh: 1.25, realisation: 1, remuneration: 0.15 });
+    expect(shares).toEqual([share(houses[0], 3), share(houses[1], 2)].sort((a, b) => a.participant_id.localeCompare(b.participant_id)));
+    const whole = await one<{ activations: number; remuneration: number }>(db,
+      `select activations, remuneration from flexibility.offer_delivery($1)`, [pooled]);
+    expect(shares.reduce((n, s) => n + (s.activations as number), 0)).toBe(whole.activations);
+    expect(Number(shares.reduce((n, s) => n + (s.remuneration as number), 0).toFixed(6))).toBe(Number(whole.remuneration.toFixed(6)));
+    expect(await refusal(() => db.query(`select * from flexibility.offer_shares($1, 'day_matching')`, [pooled])))
+      .toBe('baseline_method_unknown');
+    expect(await refusal(() => db.query(`select * from flexibility.offer_shares($1)`, [gen()]))).toBe('offer_not_found');
+    expect(await refusal(() => asUser(db, USER_B, () => db.query(`select * from flexibility.offer_shares($1)`, [pooled]))))
+      .toBe('offer_not_found');
+  });
+
   it('is read by the organisation of the group and by nobody else', async () => {
     const mine = await asUser(db, USER_A, () => db.query(`select offer_id from flexibility.offer_devices where offer_id = $1`, [pooled]));
     expect(mine.rows).toHaveLength(2);
