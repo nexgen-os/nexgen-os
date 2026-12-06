@@ -445,6 +445,57 @@ export async function limitCharging(db: Db, deviceId: string, schedule: Record<s
   return first(db, `select charging.limit($1, $2::jsonb, 'agent') id`, [deviceId, JSON.stringify(schedule)]);
 }
 
+/**
+ * The figures of a flexibility offer the party it is made to reads, never a
+ * household: what its devices can give (`flexibility.offer_capacity()`),
+ * quarter hour by quarter hour what they can still give
+ * (`flexibility.offer_forecast()`), what it delivered
+ * (`flexibility.offer_delivery()`); and, for whoever offers, the share of
+ * each participant in it (`flexibility.offer_shares()`). Read each time,
+ * stored nowhere.
+ */
+export async function offerCapacity(db: Db, offerId: string) {
+  await requireModule(db, 'flexibility');
+  return first(db, 'select offer_id, direction, devices, capacity_kw, volume_kw from flexibility.offer_capacity($1)', [offerId]);
+}
+
+export async function offerForecast(db: Db, offerId: string, step = '15 minutes') {
+  await requireModule(db, 'flexibility');
+  return rows(db, `select bucket, devices, capacity_kw, asked_kw, available_kw, available_kwh, cumulative_kwh
+    from flexibility.offer_forecast($1, $2::interval)`, [offerId, step]);
+}
+
+export async function offerDelivery(db: Db, offerId: string, method = 'meter_before_meter_after') {
+  await requireModule(db, 'flexibility');
+  return first(db, 'select * from flexibility.offer_delivery($1, $2)', [offerId, method]);
+}
+
+export async function offerShares(db: Db, offerId: string, method = 'meter_before_meter_after') {
+  await requireModule(db, 'flexibility');
+  return rows(db, 'select * from flexibility.offer_shares($1, $2)', [offerId, method]);
+}
+
+/** What an order on an offer reads: the power asked of the pool in the direction of the offer, and when. */
+export interface OfferOrder {
+  offer_id: string;
+  start_at: string;
+  end_at: string;
+  requested_kw: number;
+  requested_role?: string | undefined;
+  external_ref?: string | undefined;
+}
+
+/**
+ * One order on an offer, split over the devices it pools (`flexibility.activate_offer()`):
+ * one activation per device, each a command proposed by the agent, which the person validates.
+ */
+export async function activateOffer(db: Db, o: OfferOrder) {
+  await requireModule(db, 'flexibility');
+  return rows(db, `select activation_id, device_id, requested_kw
+    from flexibility.activate_offer($1, $2, $3, $4, null, $5, $6, 'agent')`,
+    [o.offer_id, o.start_at, o.end_at, o.requested_kw, o.requested_role ?? null, o.external_ref ?? null]);
+}
+
 /** An action moved along its lifecycle (`actions.move()`): validated by the person, launched, done. */
 export async function moveAction(db: Db, actionId: string, toStatus: string, on?: string): Promise<{ id: string; status: string }> {
   await requireModule(db, 'actions');

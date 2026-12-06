@@ -1,0 +1,111 @@
+// The flexibility tools through the server, acting as the person: a house
+// offers its two batteries downwards, 3 kW and 2 kW; the tools read what the
+// offer can give, what it can still give hour by hour, and an order the
+// agent asks of the pool, split over the batteries as commands it never
+// validates itself; then what the offer delivered and the share of the house.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { PGlite } from '@electric-sql/pglite';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { personSession } from '@nexgen-os/core';
+import { buildServer } from '@nexgen-os/mcp';
+import { MODULE_COMPUTATIONS } from '../../modules/computations.js';
+import { USER_A, freshDatabase, one, organisation, participant, sqlClient } from '../helpers/db.js';
+
+let db: PGlite;
+let client: Client;
+let house: string;
+let offer: string;
+let batteries: string[];
+
+const call = async (name: string, args: Record<string, unknown>) => {
+  const r = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: { text: string }[] };
+  expect(r.isError, r.content[0]!.text).toBeFalsy();
+  return JSON.parse(r.content[0]!.text);
+};
+const refused = async (name: string, args: Record<string, unknown>) => {
+  const r = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: { text: string }[] };
+  expect(r.isError).toBe(true);
+  return r.content[0]!.text;
+};
+const numbers = (row: Record<string, unknown>, keys: string[]) =>
+  keys.map((k) => (row[k] === null ? null : Number(row[k])));
+
+beforeAll(async () => {
+  db = await freshDatabase(['actions', 'flexibility']);
+  const org = await organisation(db, 'A supplier', USER_A);
+  // A country is data: Testland, its currency, its grid operator and a product it buys downwards.
+  await db.query(`insert into currencies (code, name) values ('ZZZ', 'Testland currency') on conflict do nothing`);
+  await db.query(`insert into countries (code, name, currency, time_zones, region_level, pack_version, published_by)
+                  values ('ZZ', 'Testland', 'ZZZ', '{UTC}', 'region', '0.1.0', 'pack:zz')`);
+  await db.query(`insert into sources (code, name) values ('zz_tso', 'The grid operator of Testland') on conflict do nothing`);
+  await db.query(`insert into flexibility.products (code, country, name, direction, min_volume_kw, source_code, reference, published_by)
+                  values ('zz_reserve_down', 'ZZ', 'Downward reserve', 'down', 2, 'zz_tso', 'Rules of the reserve, article 4', 'pack:zz')`);
+  house = await participant(db, { organisation_id: org, name: 'House', country: 'ZZ', time_zone: 'UTC' });
+  batteries = [];
+  for (const [name, kw] of [['Battery 1', 3], ['Battery 2', 2]] as const) {
+    const id = (await one<{ id: string }>(db, `select install_device($1, 'battery', $2, null, 5, '2025-01-01') id`, [house, name])).id;
+    await db.query(`insert into flexibility.devices (id, power_down_kw) values ($1, $2)`, [id, kw]);
+    batteries.push(id);
+  }
+  offer = (await one<{ id: string }>(db,
+    `insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh)
+     values ($1, 'zz_reserve_down', 'down', '2026-06-01T06:00:00Z', '2026-06-01T08:00:00Z', 5, 120) returning id`, [house])).id;
+  for (const battery of batteries) await db.query(`insert into flexibility.offer_devices (offer_id, device_id) values ($1, $2)`, [offer, battery]);
+  await db.query(`update flexibility.offers set status = 'accepted' where id = $1`, [offer]);
+
+  const modules = (await db.query<{ code: string }>('select code from modules')).rows.map((m) => m.code);
+  const server = buildServer(personSession(sqlClient(db), { kind: 'user', userId: USER_A }, { writable: true }), { modules, computations: MODULE_COMPUTATIONS });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  client = new Client({ name: 'test', version: '1' });
+  await client.connect(b);
+});
+
+afterAll(async () => {
+  await db.close();
+});
+
+describe('the flexibility tools', () => {
+  it('are offered when the module is installed', async () => {
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names).toEqual(expect.arrayContaining(['flexibility_offer_capacity', 'flexibility_offer_forecast',
+      'flexibility_offer_delivery', 'flexibility_offer_shares', 'flexibility_activate_offer']));
+  });
+
+  it('read the power the offer can give, and what it can still give hour by hour', async () => {
+    const capacity = await call('flexibility_offer_capacity', { offer_id: offer });
+    expect([capacity.devices, ...numbers(capacity, ['capacity_kw', 'volume_kw'])]).toEqual([2, 5, 5]);
+    const forecast = await call('flexibility_offer_forecast', { offer_id: offer, step: '1 hour' });
+    expect(forecast.map((r: Record<string, unknown>) => numbers(r, ['capacity_kw', 'asked_kw', 'available_kw', 'cumulative_kwh'])))
+      .toEqual([[5, 0, 5, 5], [5, 0, 5, 10]]);
+    expect(await refused('flexibility_offer_forecast', { offer_id: offer, step: '7 minutes' })).toMatch(/step_unsupported/);
+  });
+
+  it('ask an order of the pool as commands of the agent, left for the person to validate', async () => {
+    // 4 kW from 06:00 to 06:30: 4 x 3/5 = 2.4 of the first battery, 1.6 of the second.
+    const order = await call('flexibility_activate_offer', {
+      offer_id: offer, start_at: '2026-06-01T06:00:00Z', end_at: '2026-06-01T06:30:00Z', requested_kw: 4,
+      requested_role: 'balance_responsible', external_ref: 'ORDER-1',
+    });
+    expect(Object.fromEntries(order.map((r: Record<string, unknown>) => [r.device_id, Number(r.requested_kw)])))
+      .toEqual({ [batteries[0]!]: 2.4, [batteries[1]!]: 1.6 });
+    const commands = await db.query(`select c.status, c.source from flexibility.activations a join actions.actions c on c.id = a.command_id
+                                      where a.external_ref = 'ORDER-1'`);
+    expect(commands.rows).toEqual([{ status: 'proposed', source: 'agent' }, { status: 'proposed', source: 'agent' }]);
+    // The first hour is asked 4 kW for half of it: 3 - 1.2 + 2 - 0.8 = 3 kW left.
+    const forecast = await call('flexibility_offer_forecast', { offer_id: offer, step: '1 hour' });
+    expect(numbers(forecast[0], ['asked_kw', 'available_kw'])).toEqual([2, 3]);
+    expect(await refused('flexibility_activate_offer', {
+      offer_id: offer, start_at: '2026-06-01T06:00:00Z', end_at: '2026-06-01T06:30:00Z', requested_kw: 6,
+    })).toMatch(/activation_power_invalid/);
+  });
+
+  it('read what the offer delivered, and the share of the house in it', async () => {
+    const delivery = await call('flexibility_offer_delivery', { offer_id: offer });
+    expect([delivery.activations, delivery.devices, delivery.settled, delivery.currency]).toEqual([2, 2, 0, 'ZZZ']);
+    const shares = await call('flexibility_offer_shares', { offer_id: offer });
+    expect(shares.map((s: Record<string, unknown>) => [s.participant_id, s.activations])).toEqual([[house, 2]]);
+    expect(await refused('flexibility_offer_delivery', { offer_id: offer, method: 'day_matching' })).toMatch(/baseline_method_unknown/);
+  });
+});
