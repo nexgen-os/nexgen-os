@@ -168,6 +168,8 @@ delegated to the group that offers, is the access of the balance responsible
 party an offer is made to (`nexgen-os key create --capabilities
 flexibility.read`, then `key delegate`). It reads the offers and nothing else
 of the organisation ([flexibility](../modules/flexibility/README.md)).
+With `flexibility.order` as well, the same key asks its orders on the offer,
+each share a command the organisation validates.
 
 ## A portal is an application
 

@@ -128,8 +128,14 @@ from flexibility.offer_delivery('<offer>');
   as before, or with `flexibility.read`; `offer_not_found` otherwise), then
   read the pool as their owner.
 
+  With `flexibility.order` as well (held by the same presets), the key asks
+  its orders on the offer through `activate_offer()` below: each share is a
+  command that is only proposed, which the organisation validates; the key
+  validates nothing, asks no device one by one, changes no offer and still
+  reads no household.
+
 ```sql
-select * from create_api_key('<organisation>', 'Balance responsible party', '{flexibility.read}');
+select * from create_api_key('<organisation>', 'Balance responsible party', '{flexibility.read,flexibility.order}');
 select * from delegate_api_key('<key>', '<the group that offers>');
 ```
 
@@ -183,7 +189,9 @@ select flexibility.activate('<device>', 'down', '2026-06-01T06:00:00Z', '2026-06
   ones without absorb what the rounding left. One activation per device
   through `activate()`, each carried out as a command, all or none; the
   order is its activations, with the same reference, and nothing else is
-  kept. Who takes part is read by `flexibility.participation_gaps(device,
+  kept. It is asked by whoever writes the devices of the offer (`data.write`)
+  or by the party it is made to (`flexibility.order`), and splits the order
+  as its owner. Who takes part is read by `flexibility.participation_gaps(device,
   participant, start, end)`, the participants between a device and the one
   that offers that do not take part on those days, which the check of every
   activation under an offer reads as well.
@@ -283,7 +291,7 @@ of an offer: `offer_product_country`, `offer_direction_invalid`,
 of its participant), `step_unsupported` (a step of a day or more, or one
 that does not divide the activation), `baseline_values_required`,
 `delivery_values_required` (an interval of the activation without a value),
-and what `resample()` refuses. Refusals of `offer_read()` and `offer_capacity()`: `offer_not_found` (also for an offer the person cannot read). Refusals of `offer_forecast()`: `offer_not_found` (also for an offer the person cannot read), `step_unsupported` (a step of a day or more, or one that does not divide the window of the offer), `time_zone_required` (a participant with a period and no time zone). Refusals of `activate_offer()`: `offer_not_found` (also for an offer the person cannot read), `offer_not_accepted`,
+and what `resample()` refuses. Refusals of `offer_read()` and `offer_capacity()`: `offer_not_found` (also for an offer the person cannot read). Refusals of `offer_forecast()`: `offer_not_found` (also for an offer the person cannot read), `step_unsupported` (a step of a day or more, or one that does not divide the window of the offer), `time_zone_required` (a participant with a period and no time zone). Refusals of `activate_offer()`: `offer_not_found` (also for an offer the person cannot read), `not_allowed` (an offer the person reads and may not order on), `offer_not_accepted`,
 `activation_period_invalid`, `offer_capacity_undecided` (a device that says
 neither what it can give in the direction of the offer nor what the offer
 allows of it), `activation_power_invalid` (more than the devices that take
