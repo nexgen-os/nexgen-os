@@ -171,6 +171,15 @@ describe('the gestures as commands', () => {
       .toMatch(/^api_key_revoked:/);
   });
 
+  it('issues a key with the capabilities it lists, and refuses a code that does not exist', async () => {
+    const key = await json(['key', 'create', '--organisation', org, '--name', 'A reader', '--capabilities', 'data.read, data.write']);
+    expect(key.capabilities).toEqual(['data.read', 'data.write']);
+    expect((await run(['key', 'revoke', key.api_key_id])).code).toBe(0);
+    expect((await run(['key', 'create', '--organisation', org, '--name', 'A guess', '--capabilities', 'data.guess'])).err)
+      .toMatch(/^unknown_capability:/);
+    expect((await run(['key', 'create', '--organisation', org, '--name', 'Both', '--capabilities', 'data.read', '--write'])).code).not.toBe(0);
+  });
+
   it('creates an organisation and gives its members their roles, as its owner', async () => {
     const created = await json(['organisation', 'create', '--name', 'A new installation'], { NEXGEN_ACT_AS_USER_ID: USER_B });
     expect(created.id).toMatch(/^[0-9a-f-]{36}$/);

@@ -103,7 +103,7 @@ Gestures, as a person (NEXGEN_API_KEY, NEXGEN_ACCESS_TOKEN or NEXGEN_ACT_AS_USER
   nexgen-os invitation list --organisation <id>                                     who was invited and has not joined yet, never a token
   nexgen-os invitation revoke <id>                                                  withdraw an invitation not yet accepted
   nexgen-os invitation accept                                                       take the invitations open to your address (a session: nexgen-os login)
-  nexgen-os key create --organisation <id> --name <n> [--write] [--expires <iso>]   issue a key (an owner)
+  nexgen-os key create --organisation <id> --name <n> [--write | --capabilities <code,…>] [--expires <iso>]   issue a key (an owner)
   nexgen-os key list --organisation <id>                                            the keys, never a secret
   nexgen-os key rotate <id> [--overlap <interval>]                                  a new key, the old one valid one day more (or the overlap)
   nexgen-os key restrict <id> [--networks <cidr,…>]                                 the networks a key is used from; none for anywhere
@@ -152,7 +152,7 @@ export const GESTURE_FLAGS: Record<string, 'value' | 'switch'> = {
   'time-zone': 'value', category: 'value', participant: 'value', identifier: 'value', scheme: 'value', direction: 'value',
   type: 'value', product: 'value', power: 'value', 'object-kind': 'value', object: 'value', quantity: 'value', source: 'value',
   format: 'value', file: 'value', 'project-file': 'value', 'max-lines': 'value', url: 'value', events: 'value', 'secret-ref': 'value', worksheet: 'value', entity: 'value', module: 'value', request: 'value', indicator: 'value', from: 'value', to: 'value',
-  write: 'switch', expires: 'value', lon: 'value', lat: 'value', kwp: 'value', azimuth: 'value', tilt: 'value', year: 'value', loss: 'value', user: 'value', role: 'value', email: 'value', status: 'value', on: 'value',
+  write: 'switch', capabilities: 'value', expires: 'value', lon: 'value', lat: 'value', kwp: 'value', azimuth: 'value', tilt: 'value', year: 'value', loss: 'value', user: 'value', role: 'value', email: 'value', status: 'value', on: 'value',
   network: 'value', device: 'value', values: 'value', step: 'value', 'value-kind': 'value', unit: 'value', series: 'value', investment: 'value', 'fixed-cost': 'value', 'energy-cost': 'value', 'delivered-kwh': 'value', 'discount-rate': 'value', lifetime: 'value',
 };
 
@@ -166,6 +166,20 @@ function number(flags: Flags, name: string): number {
   const value = Number(need(flags, name));
   if (!Number.isFinite(value)) throw new NexgenError('usage', `--${name} takes a number`);
   return value;
+}
+
+/**
+ * The capabilities a key is issued with: the codes listed by `--capabilities`
+ * (`flexibility.read` for the party an offer is made to), else `data.read`,
+ * and `data.write` with `--write`.
+ */
+function keyCapabilities(flags: Flags): string[] {
+  const listed = optional(flags, 'capabilities');
+  if (listed === undefined) return flags.has('write') ? ['data.read', 'data.write'] : ['data.read'];
+  if (flags.has('write')) throw new NexgenError('usage', '--write and --capabilities: name data.write in the list instead');
+  const codes = listed.split(',').map((c) => c.trim()).filter((c) => c !== '');
+  if (codes.length === 0) throw new NexgenError('usage', '--capabilities takes a list of codes, data.read,data.write…');
+  return codes;
 }
 
 function optional(flags: Flags, name: string): string | undefined {
@@ -223,7 +237,7 @@ async function gesture(db: Db, command: string, sub: string | undefined, operand
     case 'key create':
       return createApiKey(db, {
         organisation_id: need(f, 'organisation'), name: need(f, 'name'),
-        capabilities: f.has('write') ? ['data.read', 'data.write'] : ['data.read'], ...(optional(f, 'expires') ? { expires_at: optional(f, 'expires')! } : {}),
+        capabilities: keyCapabilities(f), ...(optional(f, 'expires') ? { expires_at: optional(f, 'expires')! } : {}),
       });
     case 'key list':
       return listApiKeys(db, need(f, 'organisation'));
