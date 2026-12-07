@@ -281,6 +281,15 @@ export const MODULE_TOOLS: Tool[] = [
   }),
   // ------------------------------------------------------------ flexibility
   tool({
+    name: 'flexibility_offers',
+    title: 'Flexibility offers',
+    module: 'flexibility',
+    description: 'The flexibility offers the person reads, newest window first: product, country, direction, window (UTC), volume (kW), price per MWh in the currency of the country of the product, the party it is offered to and status; of one status when named (draft, submitted, accepted, rejected, withdrawn, expired). The party an offer is made to, with a key holding flexibility.read, finds its offers here and reads no household. Start here, then flexibility_offer_forecast.',
+    input: z.object({ status: z.enum(['draft', 'submitted', 'accepted', 'rejected', 'withdrawn', 'expired']).optional() }),
+    writes: false,
+    run: ({ db }, a) => core.listOffers(db, a.status),
+  }),
+  tool({
     name: 'flexibility_offer_capacity',
     title: 'Power an offer can give',
     module: 'flexibility',

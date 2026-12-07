@@ -454,6 +454,23 @@ export async function limitCharging(db: Db, deviceId: string, schedule: Record<s
  * each participant in it (`flexibility.offer_shares()`). Read each time,
  * stored nowhere.
  */
+/**
+ * The flexibility offers the person reads, newest window first, with the
+ * country of their product and its currency, which the price is in; of one
+ * status when it is named. The party an offer is made to, with a key that
+ * holds `flexibility.read`, finds its offers here, never a household.
+ */
+export async function listOffers(db: Db, status?: string) {
+  await requireModule(db, 'flexibility');
+  return rows(db, `select o.id, o.participant_id, o.product_code, f.country, o.direction, o.window_start, o.window_end,
+                          o.volume_kw, o.price_per_mwh, c.currency, o.contact_id, o.status
+                     from flexibility.offers o
+                     join flexibility.products f on f.code = o.product_code
+                     join countries c on c.code = f.country
+                    where $1::text is null or o.status = $1
+                    order by o.window_start desc, o.id`, [status ?? null]);
+}
+
 export async function offerCapacity(db: Db, offerId: string) {
   await requireModule(db, 'flexibility');
   return first(db, 'select offer_id, direction, devices, capacity_kw, volume_kw from flexibility.offer_capacity($1)', [offerId]);
