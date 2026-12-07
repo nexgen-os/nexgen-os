@@ -259,9 +259,9 @@ MIT and without dependency, each function naming the column and the SQL
 expression of `monthly()` it reproduces, held equal to it by a test.
 
 The party an offer is made to, with its key, or an agent working for whoever offers,
-reads the capacity, the forecast, the delivery and the shares of an offer
+finds its offers (`flexibility_offers`), reads the capacity, the forecast, the delivery and the shares of an offer
 and asks an order on it through the MCP server
-([`@nexgen-os/mcp`](../../packages/mcp/README.md), tools `flexibility_offer_*`
+([`@nexgen-os/mcp`](../../packages/mcp/README.md), tools `flexibility_offers`, `flexibility_offer_*`
 and `flexibility_activate_offer`), as the person whose key or session it
 uses; each share of an order is a command the person validates.
 

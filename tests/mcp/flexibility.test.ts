@@ -158,7 +158,8 @@ describe('the party an offer is made to, through the server with its key', () =>
     expect(commands.rows.map((c) => c.status)).toEqual(['proposed', 'proposed']);
     for (const tool of ['list_participants', 'list_devices']) {
       const r = await as(tool, tool === 'list_devices' ? { participant_id: house } : {});
-      expect(r.isError ? [] : JSON.parse(r.content[0]!.text)).toEqual([]);
+      expect(r.isError, r.content[0]!.text).toBeFalsy();
+      expect(JSON.parse(r.content[0]!.text)).toEqual([]);
     }
     const shares = await as('flexibility_offer_shares', { offer_id: offer });
     expect(JSON.parse(shares.content[0]!.text)).toEqual([]);
