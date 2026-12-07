@@ -12,6 +12,7 @@ import { USER_A, USER_B, freshDatabase, organisation, sqlClient } from '../../..
 const URL_ = 'https://installation.example.test';
 const ANON = 'sb_publishable_test';
 const INVITED = 'invited@example.org';
+const HOSTED = 'https://mcp.example.test/mcp';
 
 let db: PGlite;
 let org: string;
@@ -39,19 +40,28 @@ const fetch = (async (input: string | URL, init?: RequestInit) => {
   if (url.endsWith('/auth/v1/user')) return /^Bearer access-/.test(headers.Authorization ?? '') ? json({ id: USER_B, email: INVITED }) : json({}, 401);
   if (url.endsWith('/rest/v1/rpc/accept_invitations')) return json({ message: 'schema not exposed' }, 406);
   if (url.endsWith('/auth/v1/logout?scope=local')) return json({});
+  if (url === HOSTED) {
+    const bearer = headers.Authorization ?? '';
+    if (!/^Bearer access-/.test(bearer)) return json({ jsonrpc: '2.0', error: { code: -32001, message: 'invalid_token: the bearer was not recognised by this installation.' }, id: null }, 401);
+    // A notification is accepted without an answer.
+    if (body.id === undefined) return new Response(null, { status: 202 });
+    return json({ jsonrpc: '2.0', id: body.id, result: { asked: body.method, as: bearer } });
+  }
   return json({}, 404);
 }) as typeof globalThis.fetch;
 
-async function run(argv: string[], env: Record<string, string> = {}) {
+async function run(argv: string[], env: Record<string, string> = {}, stdin: string[] = []) {
   const out: string[] = [];
+  const answered: Record<string, unknown>[] = [];
   const err: string[] = [];
   const spawned: { command: string; args: string[]; env: Record<string, string | undefined> }[] = [];
   const code = await main(argv, {
     out: (l) => out.push(l), err: (l) => err.push(l), fetch,
     env: { NEXGEN_DB_URL: 'pglite://', NEXGEN_CONFIG_DIR: dir, ...env }, open: async () => sqlClient(db),
     spawn: async (command, args, e) => { spawned.push({ command, args, env: e }); return 0; },
+    stdin: (async function* () { yield* stdin; })(), stdout: (line) => answered.push(JSON.parse(line) as Record<string, unknown>),
   });
-  return { code, out: out.join('\n'), err: err.join('\n'), spawned };
+  return { code, out: out.join('\n'), err: err.join('\n'), spawned, answered };
 }
 
 const json = async (argv: string[], env?: Record<string, string>) => {
@@ -143,6 +153,55 @@ describe('signing in', () => {
     // Somebody the environment names is not replaced by the session kept.
     const named = await run(['mcp'], { NEXGEN_ACT_AS_USER_ID: USER_A });
     expect(named.spawned[0]!.env.NEXGEN_ACCESS_TOKEN).toBeUndefined();
+  });
+});
+
+describe('reaching the hosted MCP server', () => {
+  const request = (id: number, method: string) => JSON.stringify({ jsonrpc: '2.0', id, method });
+  const withoutDb = { NEXGEN_DB_URL: '' };
+
+  it('relays the protocol to the server kept at sign-in, as the person, with no connection string', async () => {
+    expiresIn = 10;
+    await run(['login', '--supabase-url', URL_, '--anon-key', ANON, '--email', INVITED, '--mcp-url', HOSTED], { NEXGEN_PASSWORD: 'right' });
+    expect((await stored()).mcp_url).toBe(HOSTED);
+    expect((await json(['whoami'])).mcp_url).toBe(HOSTED);
+
+    const { code, answered, spawned, out } = await run(['mcp'], withoutDb, [
+      request(1, 'initialize'), JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }), '', request(2, 'tools/list'),
+    ]);
+    expect(code).toBe(0);
+    // Nothing is started here and nothing but the protocol is written.
+    expect(spawned).toEqual([]);
+    expect(out).toBe('');
+    // The session about to end was renewed once, and its token is the bearer of every request.
+    expect(answered).toEqual([
+      { jsonrpc: '2.0', id: 1, result: { asked: 'initialize', as: 'Bearer access-3' } },
+      { jsonrpc: '2.0', id: 2, result: { asked: 'tools/list', as: 'Bearer access-3' } },
+    ]);
+    expect(asked.filter((a) => a.url === HOSTED)).toHaveLength(3);
+    // The address is kept when the person signs in again on the same installation.
+    await run(['login', '--email', INVITED], { NEXGEN_PASSWORD: 'right' });
+    expect((await stored()).mcp_url).toBe(HOSTED);
+  });
+
+  it('answers a request it could not relay with its own id, and starts the server here when a connection string is set', async () => {
+    // Nobody signed in: the client is told, by name, under the id it asked with.
+    const nobody = await run(['mcp'], { ...withoutDb, NEXGEN_MCP_URL: HOSTED }, [request(7, 'tools/list')]);
+    expect(nobody.answered).toEqual([{ jsonrpc: '2.0', id: 7, error: { code: -32001, message: 'sign_in_required: nobody is signed in; run nexgen-os login' } }]);
+
+    // A bearer the server refuses comes back under the id of the request.
+    const refused = await run(['mcp'], { ...withoutDb, NEXGEN_MCP_URL: HOSTED, NEXGEN_ACCESS_TOKEN: 'stale' }, [request(8, 'tools/list')]);
+    expect(refused.answered[0]).toMatchObject({ id: 8, error: { message: expect.stringMatching(/^invalid_token/) } });
+
+    // With a connection string the server runs here, as before.
+    const here = await run(['mcp'], { NEXGEN_MCP_URL: HOSTED });
+    expect(here.spawned[0]!.command).toBe('npx');
+    expect(here.answered).toEqual([]);
+
+    // A session is never sent in clear.
+    const clear = await run(['login', '--supabase-url', URL_, '--anon-key', ANON, '--email', INVITED, '--mcp-url', 'http://mcp.example.test/mcp'], { NEXGEN_PASSWORD: 'right' });
+    expect(clear.code).toBe(2);
+    expect(clear.err).toMatch(/^usage: --mcp-url takes an https address/);
   });
 });
 

@@ -194,6 +194,9 @@ export interface Io {
   fetch?: typeof globalThis.fetch;
   /** Starts the MCP server for `nexgen-os mcp`; `npx` by default. */
   spawn?: (command: string, args: string[], env: Record<string, string | undefined>) => Promise<number>;
+  /** The protocol `nexgen-os mcp` relays to a hosted server; the standard streams by default. */
+  stdin?: AsyncIterable<string>;
+  stdout?: (line: string) => void;
 }
 
 /** Runs one command and returns the exit code. */
@@ -218,7 +221,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
       return 0;
     }
     if ((LOGIN_COMMANDS as readonly string[]).includes(command)) {
-      const loginIo = { out: flags.has('json') ? () => {} : io.out, env: io.env, ...(io.fetch ? { fetch: io.fetch } : {}), ...(io.spawn ? { spawn: io.spawn } : {}) };
+      const loginIo = { out: flags.has('json') ? () => {} : io.out, env: io.env, ...(io.fetch ? { fetch: io.fetch } : {}), ...(io.spawn ? { spawn: io.spawn } : {}), ...(io.stdin ? { stdin: io.stdin } : {}), ...(io.stdout ? { stdout: io.stdout } : {}) };
       if (command === 'mcp') return await mcp(loginIo);
       const value = await (command === 'login' ? login(flags, loginIo) : command === 'logout' ? logout(loginIo) : whoami(loginIo));
       if (flags.has('json')) io.out(JSON.stringify(value, null, 2));

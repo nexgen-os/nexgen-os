@@ -11,6 +11,11 @@
  * read by the gestures of this command line and by the MCP server it starts
  * (`nexgen-os mcp`) whenever the environment names nobody else.
  *
+ * Somebody invited holds no connection string. Where the installation hosts
+ * its MCP server (`login --mcp-url`), `nexgen-os mcp` relays the protocol
+ * from stdio to that server with the person's session, so an MCP client that
+ * starts a command reaches it as the person, with nothing but their sign-in.
+ *
  * The exchange is a handful of requests to the auth endpoint, written out
  * over `fetch` rather than handed to a library: this program is given
  * passwords, and every package it loads could read them.
@@ -20,6 +25,7 @@
  * database connection of the first gesture otherwise.
  */
 import { spawn as spawnProcess } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -40,11 +46,13 @@ Signing in as yourself (the session is kept in your configuration directory, and
   nexgen-os login --code <code or link of the e-mail>                               finishes signing in, and takes the invitations open to the address
   nexgen-os whoami [--json]                                                         who the session is, and on which installation
   nexgen-os logout                                                                  ends the session
-  nexgen-os mcp                                                                     the MCP server over stdio, as the person signed in
+  nexgen-os login … --mcp-url <https://host/mcp>                                    where the installation hosts its MCP server, kept with the session
+  nexgen-os mcp                                                                     the MCP server over stdio, as the person signed in: started here with NEXGEN_DB_URL,
+                                                                                    relayed to the hosted server (--mcp-url, or NEXGEN_MCP_URL) without it
 `;
 
 export const LOGIN_FLAGS: Record<string, 'value' | 'switch'> = {
-  'supabase-url': 'value', 'anon-key': 'value', email: 'value', password: 'value', code: 'value',
+  'supabase-url': 'value', 'anon-key': 'value', email: 'value', password: 'value', code: 'value', 'mcp-url': 'value',
 };
 
 /** What is kept between two commands: the installation, the person, and their session once they hold one. */
@@ -57,6 +65,8 @@ export interface StoredSession {
   refresh_token?: string;
   /** Seconds since the epoch. */
   expires_at?: number;
+  /** Where the installation hosts its MCP server, `https://host/mcp`. */
+  mcp_url?: string;
 }
 
 export interface LoginIo {
@@ -65,9 +75,14 @@ export interface LoginIo {
   fetch?: Fetch;
   /** Starts the MCP server; `npx` by default, a recorder in the tests. */
   spawn?: (command: string, args: string[], env: Env) => Promise<number>;
+  /** The lines of the protocol `nexgen-os mcp` relays; the standard input by default. */
+  stdin?: AsyncIterable<string>;
+  /** Where an answer of the protocol is written; the standard output by default. */
+  stdout?: (line: string) => void;
 }
 
 const PASSWORD_ENV = 'NEXGEN_PASSWORD';
+const MCP_URL_ENV = 'NEXGEN_MCP_URL';
 const MCP_PACKAGE = '@nexgen-os/mcp';
 /** A session this close to its end is renewed before it is used. */
 const RENEW_BEFORE_SECONDS = 60;
@@ -135,6 +150,7 @@ function sessionOf(instance: StoredSession, answer: unknown, failure: string): S
     access_token: record.access_token,
     refresh_token: record.refresh_token,
     expires_at: typeof record.expires_at === 'number' ? record.expires_at : now + (typeof record.expires_in === 'number' ? record.expires_in : 0),
+    ...(instance.mcp_url ? { mcp_url: instance.mcp_url } : {}),
   };
 }
 
@@ -169,6 +185,21 @@ async function takeInvitations(fetchImpl: Fetch, session: StoredSession): Promis
   }
 }
 
+/** A hosted MCP server is reached over https; plain http only on this machine. */
+function hostedMcpUrl(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new NexgenError('usage', '--mcp-url takes the address of the hosted MCP server: https://host/mcp');
+  }
+  const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
+    throw new NexgenError('usage', '--mcp-url takes an https address: a session is never sent in clear');
+  }
+  return url.toString();
+}
+
 const flag = (flags: Flags, name: string): string | undefined => {
   const value = flags.get(name);
   return typeof value === 'string' && value.length > 0 ? value : undefined;
@@ -188,7 +219,9 @@ export async function login(flags: Flags, io: LoginIo): Promise<unknown> {
   }
   const sameInstance = stored !== undefined && base(stored.supabase_url) === base(supabaseUrl);
   const email = (flag(flags, 'email') ?? (sameInstance ? stored.email : undefined))?.trim().toLowerCase();
-  const instance: StoredSession = { supabase_url: base(supabaseUrl), anon_key: anonKey, ...(email ? { email } : {}) };
+  const named = flag(flags, 'mcp-url') ?? io.env[MCP_URL_ENV];
+  const mcpUrl = named !== undefined ? hostedMcpUrl(named) : sameInstance ? stored.mcp_url : undefined;
+  const instance: StoredSession = { supabase_url: base(supabaseUrl), anon_key: anonKey, ...(email ? { email } : {}), ...(mcpUrl ? { mcp_url: mcpUrl } : {}) };
 
   const code = flag(flags, 'code');
   const password = flag(flags, 'password') ?? io.env[PASSWORD_ENV];
@@ -231,7 +264,7 @@ export async function whoami(io: LoginIo): Promise<unknown> {
   const stored = await readStoredSession(io.env);
   if (stored?.access_token === undefined) throw new NexgenError('sign_in_required', 'nobody is signed in; run nexgen-os login');
   io.out(`${stored.email ?? stored.user_id} on ${stored.supabase_url}`);
-  return { user_id: stored.user_id, email: stored.email ?? null, supabase_url: stored.supabase_url };
+  return { user_id: stored.user_id, email: stored.email ?? null, supabase_url: stored.supabase_url, mcp_url: stored.mcp_url ?? null };
 }
 
 /**
@@ -268,8 +301,76 @@ function throughNpx(command: string, args: string[], env: Env): Promise<number> 
   });
 }
 
-/** `nexgen-os mcp`: the MCP server over stdio, as the person signed in (or as the environment says). */
+async function* linesOf(stream: NodeJS.ReadableStream): AsyncIterable<string> {
+  for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) yield line;
+}
+
+/**
+ * Relays the protocol from stdio to the hosted server: each message read is
+ * posted with the person's session — renewed when it is about to end — and
+ * the answer written back. The hosted server keeps nothing between two
+ * requests, so neither does this. A request that could not be relayed is
+ * answered with its own id, so the client is never left waiting.
+ */
+export async function relay(url: string, io: LoginIo): Promise<number> {
+  const fetchImpl = io.fetch ?? globalThis.fetch;
+  const write = io.stdout ?? ((line: string) => void process.stdout.write(`${line}\n`));
+  for await (const line of io.stdin ?? linesOf(process.stdin)) {
+    if (line.trim().length === 0) continue;
+    let id: unknown = null;
+    try {
+      const message: unknown = JSON.parse(line);
+      if (typeof message === 'object' && message !== null && !Array.isArray(message)) id = (message as { id?: unknown }).id ?? null;
+    } catch {
+      // Not JSON: the server says so.
+    }
+    const refuse = (message: string): void => {
+      if (id !== null) write(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32001, message } }));
+    };
+    try {
+      const env = await withStoredSession(io.env, fetchImpl);
+      const bearer = env[IDENTITY_ENV.apiKey] ?? env[IDENTITY_ENV.accessToken];
+      if (!bearer) {
+        refuse('sign_in_required: nobody is signed in; run nexgen-os login');
+        continue;
+      }
+      const response = await fetchImpl(url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+        body: line,
+      });
+      const text = await response.text();
+      // A notification is accepted without an answer.
+      if (text.trim().length === 0) continue;
+      let answer: unknown;
+      try {
+        answer = JSON.parse(text);
+      } catch {
+        refuse(`mcp_not_reached: ${url} answered ${response.status}`);
+        continue;
+      }
+      // A refusal the server could not tie to a request (an unknown bearer) takes the id of the one relayed.
+      if (id !== null && typeof answer === 'object' && answer !== null && !Array.isArray(answer) && (answer as { id?: unknown }).id === null) {
+        answer = { ...answer, id };
+      }
+      write(JSON.stringify(answer));
+    } catch (error) {
+      refuse(error instanceof NexgenError ? error.message : `mcp_not_reached: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  return 0;
+}
+
+/**
+ * `nexgen-os mcp`: the MCP server over stdio, as the person signed in (or as
+ * the environment says). With a connection string it is started here; without
+ * one, where the installation hosts its server, the protocol is relayed there.
+ */
 export async function mcp(io: LoginIo): Promise<number> {
+  if (!io.env[IDENTITY_ENV.dbUrl]) {
+    const url = io.env[MCP_URL_ENV] ?? (await readStoredSession(io.env))?.mcp_url;
+    if (url) return relay(hostedMcpUrl(url), io);
+  }
   const env = await withStoredSession(io.env, io.fetch);
   return (io.spawn ?? throughNpx)('npx', mcpArguments(), env);
 }

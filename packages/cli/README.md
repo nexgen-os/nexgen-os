@@ -96,6 +96,21 @@ npx nexgen-os whoami
 npx nexgen-os mcp        # the MCP server over stdio, as you
 ```
 
+Somebody invited holds no connection string. Where the installation hosts
+its MCP server ([how](../mcp/README.md#over-http-hosting-it-for-others)),
+they name it once as they sign in, and `nexgen-os mcp` relays the protocol
+there with their session:
+
+```sh
+npx nexgen-os login --supabase-url https://<ref>.supabase.co --anon-key <publishable key> \
+  --email you@example.org --mcp-url https://mcp.example.org/mcp
+npx nexgen-os login --code <the code of the e-mail, or its sign-in link>
+```
+
+```json
+{ "mcpServers": { "nexgen": { "command": "npx", "args": ["-y", "nexgen-os", "mcp"] } } }
+```
+
 - **A code, or a password.** Without a password the installation sends a
   code to the address, and a second `login --code` finishes: it takes the
   six digits, or the whole link of the e-mail where the installation sends a
@@ -112,6 +127,12 @@ npx nexgen-os mcp        # the MCP server over stdio, as you
   the environment names nobody else (`NEXGEN_API_KEY`, `NEXGEN_ACCESS_TOKEN`,
   `NEXGEN_ACT_AS_USER_ID`). They still reach the database through
   `NEXGEN_DB_URL`: row level security then binds as you.
+- **`nexgen-os mcp` without `NEXGEN_DB_URL`** relays stdio to the hosted
+  server kept at sign-in (`--mcp-url`, or `NEXGEN_MCP_URL`): each message is
+  posted with your session, renewed on its own, and the database of the
+  installation still decides what you read. The address is https — a session
+  is never sent in clear — and a request that could not be relayed is
+  answered by name (`sign_in_required`, `mcp_not_reached`).
 - **Never a `service_role` key**: `login` refuses it by name.
 
 ## Commands
@@ -207,7 +228,7 @@ itself also start with a name: `postgis_required` (with the line to run),
 release named first), `unknown_module`, `unknown_pack`,
 `pack_requires_module`, `db_url_required`, `sign_in_failed` (with what the
 installation's auth answered), `sign_in_required` (nobody is signed in, or
-the session ended: `nexgen-os login`), `mcp_not_started`, `schema_taken` (a schema a module
+the session ended: `nexgen-os login`), `mcp_not_started`, `mcp_not_reached` (the hosted MCP server did not answer), `schema_taken` (a schema a module
 would create is already in the database, as Supabase's own `storage` is:
 `init` refuses before applying anything and names the schema and the module)
 and `module_renamed` (the database holds a module under the code it carried
