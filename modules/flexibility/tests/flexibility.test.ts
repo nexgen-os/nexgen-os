@@ -397,6 +397,35 @@ describe('an offer of a group', () => {
       [org, project, parent, name, country]).then((r) => r.id);
   const pool = (offerId: string, deviceId: string) =>
     db.query(`insert into flexibility.offer_devices (offer_id, device_id) values ($1, $2)`, [offerId, deviceId]);
+  const asOwner = <T>(sql: string, params: unknown[] = []) =>
+    asUser(db, USER_A, async () => (await db.query<T>(sql, params)).rows);
+  /**
+   * A key of the organisation that offers, issued by its owner with
+   * `capabilities` and delegated to the group: the access of the party an
+   * offer is made to. Each call is one transaction that presents the key.
+   */
+  const groupKey = async (capabilities: string) => {
+    const org = (await one<{ id: string }>(db, `select organisation_id id from participants where id = $1`, [group])).id;
+    const key = await asUser(db, USER_A, async () => {
+      const k = await one<{ api_key_id: string; secret: string }>(db,
+        `select * from create_api_key($1, 'Balance responsible party', $2::text[])`, [org, capabilities]);
+      await db.query('select * from delegate_api_key($1, $2)', [k.api_key_id, group]);
+      return k;
+    });
+    return async <T>(sql: string, params: unknown[] = []): Promise<T[]> => {
+      await db.exec('begin');
+      try {
+        await db.query('select use_api_key($1)', [key.secret]);
+        await db.exec('set local role authenticated');
+        const rows = (await db.query<T>(sql, params)).rows;
+        await db.exec('commit');
+        return rows;
+      } catch (error) {
+        await db.exec('rollback');
+        throw error;
+      }
+    };
+  };
 
   beforeAll(async () => {
     const org = (await one<{ id: string }>(db, `select organisation_id id from flexibility.devices where id = $1`, [pv])).id;
@@ -687,25 +716,7 @@ describe('an offer of a group', () => {
   it('is read by the party it is made to with a key that reads offers, never a household', async () => {
     // The supplier issues a key that holds flexibility.read alone, delegated to
     // the group that offers: the access of its balance responsible party.
-    const org = (await one<{ id: string }>(db, `select organisation_id id from flexibility.offers where id = $1`, [pooled])).id;
-    const key = await asUser(db, USER_A, async () => {
-      const k = await one<{ api_key_id: string; secret: string }>(db,
-        `select * from create_api_key($1, 'Balance responsible party', '{flexibility.read}')`, [org]);
-      await db.query('select * from delegate_api_key($1, $2)', [k.api_key_id, group]);
-      return k;
-    });
-    const withKey = async <T>(sql: string, params: unknown[] = []): Promise<T[]> => {
-      await db.exec('begin');
-      try {
-        await db.query('select use_api_key($1)', [key.secret]);
-        await db.exec('set local role authenticated');
-        return (await db.query<T>(sql, params)).rows;
-      } finally {
-        await db.exec('rollback');
-      }
-    };
-    const asOwner = <T>(sql: string, params: unknown[] = []) =>
-      asUser(db, USER_A, async () => (await db.query<T>(sql, params)).rows);
+    const withKey = await groupKey('{flexibility.read}');
 
     // The offers of the group, and no other offer of the organisation.
     const offers = await withKey<{ id: string; participant_id: string }>('select id, participant_id from flexibility.offers');
@@ -732,7 +743,7 @@ describe('an offer of a group', () => {
     const before = await activations();
     expect(await refusal(() => withKey(
       `select * from flexibility.activate_offer($1, $2, $3, 1, null, 'balance_responsible', 'BRP-1')`, [pooled, at(15), at(45)])))
-      .not.toBe('accepted');
+      .toBe('not_allowed');
     expect(await activations()).toBe(before);
     expect(await refusal(() => withKey(`update flexibility.offers set status = 'withdrawn' where id = $1`, [pooled])))
       .toMatch(/read-only/);
@@ -745,6 +756,49 @@ describe('an offer of a group', () => {
     expect(await refusal(() => withKey('select * from flexibility.offer_forecast($1)', [apart]))).toBe('offer_not_found');
     expect(await refusal(() => withKey('select * from flexibility.offer_delivery($1)', [apart]))).toBe('offer_not_found');
     await db.query('delete from flexibility.offers where id = $1', [apart]);
+  });
+
+  it('takes an order from the party it is made to with a key that orders, each share a command the organisation validates', async () => {
+    // An offer of the group accepted for 5 kW downwards; the key of its balance
+    // responsible party holds flexibility.read and flexibility.order.
+    const asked = (await one<{ id: string }>(db,
+      `insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh)
+       values ($1, 'zz_reserve_down', 'down', $2, $3, 5, 120) returning id`, [group, at(0), at(120)])).id;
+    await db.query(`insert into flexibility.offer_devices (offer_id, device_id) values ($1, $2), ($1, $3)`, [asked, batteries[0], batteries[1]]);
+    await db.query(`update flexibility.offers set status = 'accepted' where id = $1`, [asked]);
+    const withKey = await groupKey('{flexibility.read,flexibility.order}');
+
+    // 3 kW of 6: 1.5 kW of each battery, split as for whoever writes the devices.
+    const split = await withKey<{ requested_kw: string }>(
+      `select requested_kw from flexibility.activate_offer($1, $2, $3, 3, null, 'balance_responsible', 'BRP-ORDER-1')`, [asked, at(60), at(75)]);
+    expect(split.map((r) => Number(r.requested_kw))).toEqual([1.5, 1.5]);
+    // Kept as two activations, each carried out as a command that is only proposed.
+    const kept = await asOwner<{ command_id: string; status: string }>(
+      `select a.command_id, c.status from flexibility.activations a join actions.actions c on c.id = a.command_id
+        where a.offer_id = $1 and a.external_ref = 'BRP-ORDER-1'`, [asked]);
+    expect(kept.map((c) => c.status)).toEqual(['proposed', 'proposed']);
+    const command = kept[0]!.command_id;
+
+    // The key still reads no household, and validates nothing.
+    for (const table of ['participants', 'devices', 'flexibility.activations', 'actions.actions']) {
+      expect(await withKey(`select 1 from ${table}`)).toEqual([]);
+    }
+    expect(await refusal(() => withKey(`select actions.decide($1, 'validated')`, [command]))).not.toBe('accepted');
+    expect((await asOwner<{ status: string }>('select status from actions.actions where id = $1', [command]))[0]!.status).toBe('proposed');
+    // Nor does it ask one device, or change an offer.
+    expect(await refusal(() => withKey(
+      `select flexibility.activate($1, 'down', $2, $3, 1, null, 'balance_responsible', 'BRP-ORDER-2', 'person', $4)`,
+      [batteries[0], at(60), at(75), asked]))).not.toBe('accepted');
+    expect(await withKey(`update flexibility.offers set volume_kw = 6 where id = $1 returning id`, [asked])).toEqual([]);
+    expect(await asOwner(`select 1 from flexibility.activations where external_ref = 'BRP-ORDER-2'`)).toEqual([]);
+
+    // A member who reads and does not write the devices reads the offer and may not order on it.
+    const org = (await one<{ id: string }>(db, `select organisation_id id from participants where id = $1`, [group])).id;
+    await db.query(`insert into auth.users (id) values ($1) on conflict do nothing`, [USER_B]);
+    await db.query(`insert into organisation_members (organisation_id, user_id, role) values ($1, $2, 'viewer')`, [org, USER_B]);
+    expect(await refusal(() => asUser(db, USER_B, () => db.query(
+      `select * from flexibility.activate_offer($1, $2, $3, 1)`, [asked, at(60), at(75)])))).toBe('not_allowed');
+    await db.query(`delete from organisation_members where organisation_id = $1 and user_id = $2`, [org, USER_B]);
   });
 });
 
