@@ -578,6 +578,53 @@
         }
       }
     },
+    "/rpc/offer_read": {
+      "post": {
+        "operationId": "flexibility.offer_read",
+        "summary": "flexibility.offer_read()",
+        "description": "The offer, when the signed-in person reads it: with data.read on its participant, as whoever reads the devices of its pool, or with flexibility.read, as the party it is made to; a role that bypasses row level security reads it. The check offer_capacity(), offer_forecast() and offer_delivery() read before they read the pool as their owner. Refuses offer_not_found (also for an offer the person cannot read).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_offer_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_offer_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Postgres type flexibility.offers"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/offer_shares": {
       "post": {
         "operationId": "flexibility.offer_shares",

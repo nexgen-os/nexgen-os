@@ -326,7 +326,7 @@ own README.
 | `offer_device_foreign` | `flexibility.offer_devices_check()` | … is not a device of the participant of offer …<br>… is not a device of the participant of offer … nor of a participant it groups |
 | `offer_direction_invalid` | `flexibility.offers_check()` | … buys …, the offer is … |
 | `offer_not_accepted` | `flexibility.activate_offer()`, `flexibility.activations_offer()` | … is … |
-| `offer_not_found` | `flexibility.activate_offer()`, `flexibility.offer_capacity()`, `flexibility.offer_delivery()`, `flexibility.offer_forecast()`, `flexibility.offer_shares()` | … |
+| `offer_not_found` | `flexibility.activate_offer()`, `flexibility.offer_capacity()`, `flexibility.offer_delivery()`, `flexibility.offer_forecast()`, `flexibility.offer_read()`, `flexibility.offer_shares()` | … |
 | `offer_product_country` | `flexibility.offer_devices_check()`, `flexibility.offers_check()` | … is a product of …, the device … is in …<br>… is a product of …, the participant is in … |
 | `offer_volume_invalid` | `flexibility.offers_check()` | … kW offered, … asks … kW at least |
 | `period_invalid` | `flexibility.monthly()` | from … to … |

@@ -161,6 +161,14 @@ nothing else of the organisation; a null participant lifts it, and a
 participant of another organisation is refused
 (`api_key_participant_outside`). A rotation carries the delegation.
 
+A module may add a capability narrower than `data.read`. `flexibility.read`
+reads the offers of a participant and the figures of their pool — capacity,
+forecast, delivery — and never a household: a key issued with it alone,
+delegated to the group that offers, is the access of the balance responsible
+party an offer is made to (`nexgen-os key create --capabilities
+flexibility.read`, then `key delegate`). It reads the offers and nothing else
+of the organisation ([flexibility](../modules/flexibility/README.md)).
+
 ## A portal is an application
 
 A supplier portal — the end customer's screens, its brand, the switches a

@@ -115,12 +115,31 @@ select activations, devices, settled, adjusted_kwh, realisation, remuneration, c
 from flexibility.offer_delivery('<offer>');
 ```
 
+- The party an offer is made to reads it with a key, never a household. A
+  capability of the module, `flexibility.read` (held by the presets `owner`
+  and `editor`), reads the offers of a participant and the figures of their
+  pool. A key that holds it alone, issued by an owner of the organisation
+  that offers and delegated to the group that offers, reads the rows of
+  `flexibility.offers` and what `offer_capacity()`, `offer_forecast()` and
+  `offer_delivery()` give — the same figures the organisation reads — and
+  nothing else: no participant, device, series, activation or share. Its
+  capabilities all end in `.read`, so it runs read only. The three functions
+  check the offer once, in `flexibility.offer_read(offer)` (with `data.read`
+  as before, or with `flexibility.read`; `offer_not_found` otherwise), then
+  read the pool as their owner.
+
+```sql
+select * from create_api_key('<organisation>', 'Balance responsible party', '{flexibility.read}');
+select * from delegate_api_key('<key>', '<the group that offers>');
+```
+
 - `flexibility.offer_shares(offer, method)`: the share of each participant
   in what an offer delivered, the figures whoever offers a pool rewards
   each household for — one row per participant whose devices were asked
   under the offer, with the same columns as `offer_delivery()`, which they
-  sum to. Read by whoever reads the offer: the organisation that offers,
-  never the party it is made to.
+  sum to. Read under row level security by whoever reads the devices of the
+  offer: the organisation that offers, never the party it is made to, whose
+  key gets no row.
 
 ```sql
 select participant_id, activations, adjusted_kwh, remuneration, currency
@@ -231,7 +250,7 @@ embeds without the database: [`@nexgen-os/flexibility`](../../packages/flexibili
 MIT and without dependency, each function naming the column and the SQL
 expression of `monthly()` it reproduces, held equal to it by a test.
 
-The party an offer is made to, or an agent working for whoever offers,
+The party an offer is made to, with its key, or an agent working for whoever offers,
 reads the capacity, the forecast, the delivery and the shares of an offer
 and asks an order on it through the MCP server
 ([`@nexgen-os/mcp`](../../packages/mcp/README.md), tools `flexibility_offer_*`
@@ -264,7 +283,7 @@ of an offer: `offer_product_country`, `offer_direction_invalid`,
 of its participant), `step_unsupported` (a step of a day or more, or one
 that does not divide the activation), `baseline_values_required`,
 `delivery_values_required` (an interval of the activation without a value),
-and what `resample()` refuses. Refusals of `offer_capacity()`: `offer_not_found` (also for an offer the person cannot read). Refusals of `offer_forecast()`: `offer_not_found` (also for an offer the person cannot read), `step_unsupported` (a step of a day or more, or one that does not divide the window of the offer), `time_zone_required` (a participant with a period and no time zone). Refusals of `activate_offer()`: `offer_not_found` (also for an offer the person cannot read), `offer_not_accepted`,
+and what `resample()` refuses. Refusals of `offer_read()` and `offer_capacity()`: `offer_not_found` (also for an offer the person cannot read). Refusals of `offer_forecast()`: `offer_not_found` (also for an offer the person cannot read), `step_unsupported` (a step of a day or more, or one that does not divide the window of the offer), `time_zone_required` (a participant with a period and no time zone). Refusals of `activate_offer()`: `offer_not_found` (also for an offer the person cannot read), `offer_not_accepted`,
 `activation_period_invalid`, `offer_capacity_undecided` (a device that says
 neither what it can give in the direction of the offer nor what the offer
 allows of it), `activation_power_invalid` (more than the devices that take
