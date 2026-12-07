@@ -683,6 +683,69 @@ describe('an offer of a group', () => {
     expect(mine.rows).toHaveLength(2);
     expect((await asUser(db, USER_B, () => db.query(`select id from flexibility.offers where id = $1`, [pooled]))).rows).toHaveLength(0);
   });
+
+  it('is read by the party it is made to with a key that reads offers, never a household', async () => {
+    // The supplier issues a key that holds flexibility.read alone, delegated to
+    // the group that offers: the access of its balance responsible party.
+    const org = (await one<{ id: string }>(db, `select organisation_id id from flexibility.offers where id = $1`, [pooled])).id;
+    const key = await asUser(db, USER_A, async () => {
+      const k = await one<{ api_key_id: string; secret: string }>(db,
+        `select * from create_api_key($1, 'Balance responsible party', '{flexibility.read}')`, [org]);
+      await db.query('select * from delegate_api_key($1, $2)', [k.api_key_id, group]);
+      return k;
+    });
+    const withKey = async <T>(sql: string, params: unknown[] = []): Promise<T[]> => {
+      await db.exec('begin');
+      try {
+        await db.query('select use_api_key($1)', [key.secret]);
+        await db.exec('set local role authenticated');
+        return (await db.query<T>(sql, params)).rows;
+      } finally {
+        await db.exec('rollback');
+      }
+    };
+    const asOwner = <T>(sql: string, params: unknown[] = []) =>
+      asUser(db, USER_A, async () => (await db.query<T>(sql, params)).rows);
+
+    // The offers of the group, and no other offer of the organisation.
+    const offers = await withKey<{ id: string; participant_id: string }>('select id, participant_id from flexibility.offers');
+    expect(offers.map((o) => o.id)).toContain(pooled);
+    expect(new Set(offers.map((o) => o.participant_id))).toEqual(new Set([group]));
+    // The figures of the pool, the same as the organisation that offers reads.
+    for (const sql of [
+      'select * from flexibility.offer_capacity($1)',
+      'select * from flexibility.offer_forecast($1)',
+      'select * from flexibility.offer_delivery($1)',
+    ]) {
+      const read = await withKey(sql, [pooled]);
+      expect(read.length).toBeGreaterThan(0);
+      expect(read).toEqual(await asOwner(sql, [pooled]));
+    }
+    // Nothing of a household: no participant, device, series or activation, no share.
+    for (const table of ['participants', 'devices', 'series', 'flexibility.devices', 'flexibility.offer_devices', 'flexibility.activations', 'flexibility.settlements']) {
+      expect(await withKey(`select 1 from ${table}`)).toEqual([]);
+    }
+    expect((await asOwner('select * from flexibility.offer_shares($1)', [pooled])).length).toBeGreaterThan(0);
+    expect(await withKey('select * from flexibility.offer_shares($1)', [pooled])).toEqual([]);
+    // It reads only: no order, no offer.
+    const activations = async () => (await one<{ n: number }>(db, 'select count(*)::int n from flexibility.activations')).n;
+    const before = await activations();
+    expect(await refusal(() => withKey(
+      `select * from flexibility.activate_offer($1, $2, $3, 1, null, 'balance_responsible', 'BRP-1')`, [pooled, at(15), at(45)])))
+      .not.toBe('accepted');
+    expect(await activations()).toBe(before);
+    expect(await refusal(() => withKey(`update flexibility.offers set status = 'withdrawn' where id = $1`, [pooled])))
+      .toMatch(/read-only/);
+    // An offer of the organisation outside the group stays out of its reach.
+    const apart = (await one<{ id: string }>(db,
+      `insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw)
+       select participant_id, 'zz_reserve_down', 'down', $2, $3, 3 from flexibility.devices f join devices d using (id) where f.id = $1
+       returning id`, [pv, at(0), at(120)])).id;
+    expect(await refusal(() => withKey('select * from flexibility.offer_capacity($1)', [apart]))).toBe('offer_not_found');
+    expect(await refusal(() => withKey('select * from flexibility.offer_forecast($1)', [apart]))).toBe('offer_not_found');
+    expect(await refusal(() => withKey('select * from flexibility.offer_delivery($1)', [apart]))).toBe('offer_not_found');
+    await db.query('delete from flexibility.offers where id = $1', [apart]);
+  });
 });
 
 describe('the activations of a device, month by month', () => {
