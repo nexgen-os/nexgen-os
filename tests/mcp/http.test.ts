@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
 import { authorizationServerMetadata, handleHttpRequest, protectedResourceMetadata, type HttpOptions } from '@nexgen-os/mcp';
-import { USER_A, asUser, freshDatabase, one, organisation, sqlClient } from '../helpers/db.js';
+import { USER_A, USER_B, asUser, freshDatabase, one, organisation, sqlClient } from '../helpers/db.js';
 
 let db: PGlite;
 let org: string;
@@ -16,11 +16,14 @@ const jwt = (payload: Record<string, unknown>) =>
   `${Buffer.from('{"alg":"HS256","typ":"JWT"}').toString('base64url')}.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.sig`;
 const SESSION = jwt({ sub: USER_A, role: 'authenticated', scope: 'energy' });
 const WRITING_SESSION = jwt({ sub: USER_A, role: 'authenticated', scope: 'energy energy.write' });
+/** Somebody invited, signing in to read. */
+const INVITED_SESSION = jwt({ sub: USER_B, role: 'authenticated', scope: 'energy' });
 
 /** The installation's Supabase Auth, as far as this server asks it: who a session belongs to. */
 const auth: typeof fetch = async (input, init) => {
   const bearer = new Headers(init?.headers).get('authorization')?.replace(/^Bearer /, '');
   expect(String(input)).toBe(`${PROJECT}/auth/v1/user`);
+  if (bearer === INVITED_SESSION) return new Response(JSON.stringify({ id: USER_B, email: 'invited@example.org' }), { status: 200 });
   return bearer === SESSION || bearer === WRITING_SESSION
     ? new Response(JSON.stringify({ id: USER_A }), { status: 200 })
     : new Response('{}', { status: 401 });
@@ -128,6 +131,19 @@ describe('the endpoint', () => {
     const writing = await toolText(WRITING_SESSION, 'create_project', { organisation_id: org, name: 'Allowed', country: 'BE' });
     expect(writing.isError, writing.text).toBe(false);
     expect(JSON.parse((await toolText(SESSION, 'list_projects')).text)).toMatchObject([{ name: 'Allowed' }]);
+  });
+
+  it('lets a person who was invited join as they sign in, even to read only', async () => {
+    await db.query('insert into auth.users (id) values ($1) on conflict do nothing', [USER_B]);
+    expect(JSON.parse((await toolText(INVITED_SESSION, 'list_organisations')).text)).toEqual([]);
+    const invited = await toolText(WRITING_SESSION, 'invite_member', { organisation_id: org, email: 'Invited@example.org', role: 'viewer' });
+    expect(invited.isError, invited.text).toBe(false);
+    expect(JSON.parse((await toolText(SESSION, 'list_invitations', { organisation_id: org })).text)).toMatchObject([{ email: 'invited@example.org', role: 'viewer' }]);
+    // The next request of the person invited takes the invitation before it answers.
+    expect(JSON.parse((await toolText(INVITED_SESSION, 'list_organisations')).text)).toMatchObject([{ id: org }]);
+    expect(JSON.parse((await toolText(SESSION, 'list_invitations', { organisation_id: org })).text)).toEqual([]);
+    // A viewer reads, and does not invite.
+    expect((await toolText(INVITED_SESSION, 'invite_member', { organisation_id: org, email: 'x@example.org', role: 'viewer' })).text).toMatch(/^organisation_not_found:/);
   });
 
   it('refuses a service_role bearer, and a service_role key as its own publishable key', async () => {

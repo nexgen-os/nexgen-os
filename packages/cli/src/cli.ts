@@ -1,7 +1,9 @@
 /**
  * The command line: `init`, `migrate`, `doctor`, `status` on a database;
  * `pack build` and `pack check` on the files of a checkout; the gestures of
- * the model as a person (`gestures.ts`), the same the MCP server offers.
+ * the model as a person (`gestures.ts`), the same the MCP server offers;
+ * `login`, `logout`, `whoami` and `mcp` for the person's own session
+ * (`login.ts`).
  *
  * Arguments are parsed by hand — `--flag value`, `--flag=value` and
  * switches — because this program is handed a database password, and every
@@ -20,6 +22,7 @@ import { GestureError, connect, type Computations, type SqlClient } from '@nexge
 import { GESTURE_COMMANDS, GESTURE_FLAGS, GESTURE_USAGE, printGesture, runGesture } from './gestures.js';
 import { PACKAGE_VERSION, SCHEMA_MIN, SCHEMA_VERSION } from './version.js';
 import { printTry, tryInMemory } from './try.js';
+import { LOGIN_COMMANDS, LOGIN_FLAGS, LOGIN_USAGE, login, logout, mcp, whoami, withStoredSession } from './login.js';
 
 const USAGE = `nexgen-os ${PACKAGE_VERSION} — install and operate Nexgen OS on a Postgres database with PostGIS
 
@@ -44,7 +47,7 @@ Options:
   --year         the calendar year of the yield (try; default the last full one but two)
   --root <dir>   the checkout whose packs/ to read (default: the current directory)
   --version, --help
-${GESTURE_USAGE}`;
+${LOGIN_USAGE}${GESTURE_USAGE}`;
 
 const FLAGS: Record<string, 'value' | 'switch'> = {
   db: 'value',
@@ -61,6 +64,7 @@ const FLAGS: Record<string, 'value' | 'switch'> = {
   help: 'switch',
   version: 'switch',
   year: 'value',
+  ...LOGIN_FLAGS,
   ...GESTURE_FLAGS,
 };
 
@@ -188,6 +192,8 @@ export interface Io {
   /** The computations of the modules, for `size`: a checkout passes them (`modules/cli.ts`). */
   computations?: Computations;
   fetch?: typeof globalThis.fetch;
+  /** Starts the MCP server for `nexgen-os mcp`; `npx` by default. */
+  spawn?: (command: string, args: string[], env: Record<string, string | undefined>) => Promise<number>;
 }
 
 /** Runs one command and returns the exit code. */
@@ -211,6 +217,13 @@ export async function main(argv: string[], io: Io): Promise<number> {
       else printTry(io.out, r);
       return 0;
     }
+    if ((LOGIN_COMMANDS as readonly string[]).includes(command)) {
+      const loginIo = { out: flags.has('json') ? () => {} : io.out, env: io.env, ...(io.fetch ? { fetch: io.fetch } : {}), ...(io.spawn ? { spawn: io.spawn } : {}) };
+      if (command === 'mcp') return await mcp(loginIo);
+      const value = await (command === 'login' ? login(flags, loginIo) : command === 'logout' ? logout(loginIo) : whoami(loginIo));
+      if (flags.has('json')) io.out(JSON.stringify(value, null, 2));
+      return 0;
+    }
     if (command in GESTURE_COMMANDS) {
       const [first, second] = args.operands;
       const subs = GESTURE_COMMANDS[command]!;
@@ -221,7 +234,8 @@ export async function main(argv: string[], io: Io): Promise<number> {
       const open = (u: string) => (io.open ?? ((v, c) => connect(v, { ca: c })))(u, ca);
       const url = await databaseUrl(flags, io.env, open);
       const value = await runGesture(command, sub, sub === undefined ? first : second, flags, {
-        env: { ...io.env, NEXGEN_DB_URL: url },
+        // The session `nexgen-os login` kept, when the environment names nobody.
+        env: { ...(await withStoredSession(io.env, io.fetch)), NEXGEN_DB_URL: url },
         open,
         ...(io.computations ? { computations: io.computations } : {}),
         ...(io.fetch ? { fetch: io.fetch } : {}),

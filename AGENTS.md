@@ -62,10 +62,12 @@ add`, `meter declare`, `device install`, `series import`, `size`, `kpis`,
   them (their session in `NEXGEN_ACCESS_TOKEN`, or their id in
   `NEXGEN_ACT_AS_USER_ID`), with `--write` only if they want you to write. Set it as `NEXGEN_API_KEY`
   beside `NEXGEN_DB_URL`; it reaches that organisation only.
-- **Their session**, `NEXGEN_ACCESS_TOKEN`, verified by the installation's
-  Supabase Auth; or, over HTTP, the OAuth flow the server's
+- **Their session**: `nexgen-os login` keeps it and `nexgen-os mcp` starts
+  the server as them; or `NEXGEN_ACCESS_TOKEN`, verified by the
+  installation's Supabase Auth; or, over HTTP, the OAuth flow the server's
   `/.well-known/oauth-protected-resource` starts (scopes `energy`, and
-  `energy.write` to write).
+  `energy.write` to write). A person who was invited
+  (`nexgen-os member invite`, the tool `invite_member`) joins as they sign in.
 
 You read unless the person allowed writing (`NEXGEN_WRITE=1`, a key with
 `write`, the scope `energy.write`); a write is then refused as `read_only`,

@@ -108,6 +108,14 @@ export const READ_TOOLS: Tool[] = [
     }),
   }),
   tool({
+    name: 'list_invitations',
+    title: 'List invitations',
+    description: 'Who was invited into an organisation and has not joined yet: the address, the role offered (owner, editor, viewer, or participant for the account of an end customer), the project or the participant when the invitation is for one, and until when it stands. Never a token. For whoever may invite (an owner or an editor). Next: invite_member, revoke_invitation.',
+    input: z.object({ organisation_id: uuid }),
+    writes: false,
+    run: ({ db }, a) => core.listInvitations(db, a.organisation_id),
+  }),
+  tool({
     name: 'list_webhooks',
     title: 'Webhooks of an organisation',
     description: 'The webhooks of an organisation whose data you write: the https address the events are posted to, the events it wants (event_types: import_job.done) and the name of its signing secret in the installation\'s vault (secret_ref). Never a secret.',

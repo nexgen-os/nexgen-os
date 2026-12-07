@@ -33,6 +33,11 @@ import {
   heatRecovered,
   heatSeasonalPerformance,
   importHomeAssistantSeries,
+  acceptInvitations,
+  inviteMember,
+  inviteParticipant,
+  listInvitations,
+  revokeInvitation,
   importProject,
   importJobFailures,
   importJobStatus,
@@ -56,6 +61,7 @@ import {
   revokeApiKey,
   rotateApiKey,
   setMemberRole,
+  takeInvitations,
   verifyAccessToken,
   type Computations,
   type Db,
@@ -69,12 +75,13 @@ type Flags = Map<string, string | true>;
 /** The commands of this file and their subcommands; `size` and `kpis` take none or one. */
 export const GESTURE_COMMANDS: Record<string, string[]> = {
   organisation: ['create'],
-  member: ['add', 'list', 'role', 'remove'],
+  member: ['add', 'list', 'role', 'remove', 'invite'],
+  invitation: ['list', 'revoke', 'accept'],
   key: ['create', 'list', 'rotate', 'restrict', 'delegate', 'revoke'],
   project: ['create', 'import'],
   job: ['submit', 'run', 'show'],
   webhook: ['create', 'list', 'delete', 'deliver'],
-  participant: ['add'],
+  participant: ['add', 'invite'],
   meter: ['declare'],
   device: ['install', 'status'],
   series: ['import', 'store', 'read'],
@@ -91,6 +98,11 @@ Gestures, as a person (NEXGEN_API_KEY, NEXGEN_ACCESS_TOKEN or NEXGEN_ACT_AS_USER
   nexgen-os member list --organisation <id>                                         the members and their roles
   nexgen-os member role --organisation <id> --user <id> --role <r>                  change a member's role
   nexgen-os member remove --organisation <id> --user <id>                           remove a member
+  nexgen-os member invite --organisation <id> --email <address> --role owner|editor|viewer [--project <id>]
+                                                                                    invite an address: into the organisation, or to one project; the token is shown once
+  nexgen-os invitation list --organisation <id>                                     who was invited and has not joined yet, never a token
+  nexgen-os invitation revoke <id>                                                  withdraw an invitation not yet accepted
+  nexgen-os invitation accept                                                       take the invitations open to your address (a session: nexgen-os login)
   nexgen-os key create --organisation <id> --name <n> [--write] [--expires <iso>]   issue a key (an owner)
   nexgen-os key list --organisation <id>                                            the keys, never a secret
   nexgen-os key rotate <id> [--overlap <interval>]                                  a new key, the old one valid one day more (or the overlap)
@@ -109,6 +121,7 @@ Gestures, as a person (NEXGEN_API_KEY, NEXGEN_ACCESS_TOKEN or NEXGEN_ACT_AS_USER
   nexgen-os webhook deliver --organisation <id>                                     post the events not received yet, each signed with the secret
                                                                                     the environment variable its secret_ref names holds
   nexgen-os participant add --project <id> --name <n> [--place <json>|--address <text>] [--country cc] [--time-zone tz] [--category c]
+  nexgen-os participant invite --participant <id> --email <address>                 offer a participant its own account, as the end customer it is
   nexgen-os meter declare --participant <id> --identifier <v> --scheme <s> [--direction d]
   nexgen-os device install --participant <id> --type <t> --name <n> [--product <id>] [--power kw]
   nexgen-os device status <id> --status installed|in_service|out_of_service [--on yyyy-mm-dd]   where it stands, on the day it happened
@@ -139,7 +152,7 @@ export const GESTURE_FLAGS: Record<string, 'value' | 'switch'> = {
   'time-zone': 'value', category: 'value', participant: 'value', identifier: 'value', scheme: 'value', direction: 'value',
   type: 'value', product: 'value', power: 'value', 'object-kind': 'value', object: 'value', quantity: 'value', source: 'value',
   format: 'value', file: 'value', 'project-file': 'value', 'max-lines': 'value', url: 'value', events: 'value', 'secret-ref': 'value', worksheet: 'value', entity: 'value', module: 'value', request: 'value', indicator: 'value', from: 'value', to: 'value',
-  write: 'switch', expires: 'value', lon: 'value', lat: 'value', kwp: 'value', azimuth: 'value', tilt: 'value', year: 'value', loss: 'value', user: 'value', role: 'value', status: 'value', on: 'value',
+  write: 'switch', expires: 'value', lon: 'value', lat: 'value', kwp: 'value', azimuth: 'value', tilt: 'value', year: 'value', loss: 'value', user: 'value', role: 'value', email: 'value', status: 'value', on: 'value',
   network: 'value', device: 'value', values: 'value', step: 'value', 'value-kind': 'value', unit: 'value', series: 'value', investment: 'value', 'fixed-cost': 'value', 'energy-cost': 'value', 'delivered-kwh': 'value', 'discount-rate': 'value', lifetime: 'value',
 };
 
@@ -171,9 +184,12 @@ export interface GestureIo {
 export async function runGesture(command: string, sub: string | undefined, operand: string | undefined, flags: Flags, io: GestureIo): Promise<unknown> {
   const config = readSurfaceConfig({ ...io.env, NEXGEN_DB_URL: optional(flags, 'db') ?? io.env.NEXGEN_DB_URL, NEXGEN_WRITE: '1' }, 'this command line');
   const acting = config.acting.kind === 'token'
-    ? { kind: 'user' as const, userId: (await verifyAccessToken(config.acting.supabaseUrl, config.acting.anonKey, config.acting.token, io.fetch)).userId }
+    ? { kind: 'user' as const, ...(await verifyAccessToken(config.acting.supabaseUrl, config.acting.anonKey, config.acting.token, io.fetch)) }
     : config.acting;
-  const session = personSession(await io.open(config.dbUrl), acting, { writable: true });
+  const client = await io.open(config.dbUrl);
+  // A person who signed in joins what they were invited to before their gesture runs.
+  if (config.acting.kind === 'token' && acting.kind === 'user') await takeInvitations(client, acting);
+  const session = personSession(client, acting, { writable: true });
   try {
     return await session.run((db) => gesture(db, command, sub, operand, flags, io));
   } finally {
@@ -193,6 +209,17 @@ async function gesture(db: Db, command: string, sub: string | undefined, operand
       return setMemberRole(db, { organisation_id: need(f, 'organisation'), user_id: need(f, 'user'), role: need(f, 'role') });
     case 'member remove':
       return removeMember(db, need(f, 'organisation'), need(f, 'user'));
+    case 'member invite':
+      return inviteMember(db, { organisation_id: need(f, 'organisation'), email: need(f, 'email'), role: need(f, 'role'), project_id: optional(f, 'project') });
+    case 'participant invite':
+      return inviteParticipant(db, { participant_id: need(f, 'participant'), email: need(f, 'email') });
+    case 'invitation list':
+      return listInvitations(db, need(f, 'organisation'));
+    case 'invitation revoke':
+      if (operand === undefined) throw new NexgenError('usage', 'invitation revoke <id>');
+      return revokeInvitation(db, operand);
+    case 'invitation accept':
+      return acceptInvitations(db);
     case 'key create':
       return createApiKey(db, {
         organisation_id: need(f, 'organisation'), name: need(f, 'name'),

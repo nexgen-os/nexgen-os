@@ -539,6 +539,54 @@ export async function removeMember(db: Db, organisationId: string, userId: strin
 }
 
 // ---------------------------------------------------------------------------
+// Invitations — a membership, a share or an account offered by email
+// ---------------------------------------------------------------------------
+
+/** An invitation as it was just written: the token is in the answer once, and nowhere else. */
+export interface Invited {
+  invitation_id: string;
+  token: string;
+  expires_at: string;
+}
+
+/**
+ * Offers a role in an organisation, or in one of its projects, to an address (`invite_member()`).
+ * Whoever holds `shares.manage`; only an owner offers ownership. Inviting the same address to the
+ * same place again withdraws the invitation still open.
+ */
+export async function inviteMember(db: Db, i: { organisation_id: string; email: string; role: string; project_id?: string | undefined }): Promise<Invited> {
+  return first(db, 'select invitation_id, token, expires_at from invite_member($1, $2, $3, $4)', [i.organisation_id, i.email, i.role, i.project_id ?? null]);
+}
+
+/** Offers the account of a participant to the end customer it is (`invite_participant()`). */
+export async function inviteParticipant(db: Db, i: { participant_id: string; email: string }): Promise<Invited> {
+  return first(db, 'select invitation_id, token, expires_at from invite_participant($1, $2)', [i.participant_id, i.email]);
+}
+
+/** The invitations of an organisation still open: who was invited, to what, until when. Never a token. */
+export async function listInvitations(db: Db, organisationId: string) {
+  return rows<{ id: string; email: string; role: string; project_id: string | null; participant_id: string | null; created_at: string; expires_at: string }>(db,
+    `select id, email, role, project_id, participant_id, created_at, expires_at from invitations
+      where organisation_id = $1 and accepted_at is null and revoked_at is null and expires_at > now()
+      order by created_at, id`,
+    [organisationId]);
+}
+
+/** Withdraws an invitation not yet accepted (`revoke_invitation()`); a second call changes nothing. */
+export async function revokeInvitation(db: Db, invitationId: string): Promise<{ id: string; email: string; revoked_at: string }> {
+  return first(db, 'select id, email, revoked_at from revoke_invitation($1)', [invitationId]);
+}
+
+/**
+ * Takes every invitation still open to the address of the person signed in (`accept_invitations()`),
+ * as an application does when a person signs in; says how many. A session that names a person by
+ * their id alone carries no address, and is refused as `sign_in_required`.
+ */
+export async function acceptInvitations(db: Db): Promise<{ accepted: number }> {
+  return first(db, 'select accept_invitations() as accepted', []);
+}
+
+// ---------------------------------------------------------------------------
 // Keys — an owner's gestures (decision 0046)
 // ---------------------------------------------------------------------------
 

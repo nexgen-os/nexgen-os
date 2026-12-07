@@ -61,7 +61,7 @@ describe('the server', () => {
     const { tools } = await writer.listTools();
     const names = tools.map((t) => t.name);
     for (const name of ['status', 'list_organisations', 'list_projects', 'list_participants', 'list_meters', 'list_devices', 'list_series',
-      'get_object', 'read_series', 'parameter_of', 'create_project', 'add_participant', 'declare_meter', 'install_device', 'set_device_status', 'import_project', 'import_project_sheet', 'submit_import_job', 'run_import_job', 'import_job', 'create_webhook', 'list_webhooks', 'delete_webhook', 'store_series',
+      'get_object', 'read_series', 'parameter_of', 'create_project', 'add_participant', 'declare_meter', 'install_device', 'set_device_status', 'import_project', 'import_project_sheet', 'submit_import_job', 'run_import_job', 'import_job', 'create_webhook', 'list_webhooks', 'delete_webhook', 'invite_member', 'invite_participant', 'list_invitations', 'revoke_invitation', 'store_series',
       'import_series', 'list_modules', 'kpis_of', 'kpis_compute', 'solar_size', 'solar_describe_system', 'solar_estimate_yield', 'solar_estimates',
       'actions_of_project', 'actions_propose', 'actions_validate']) {
       expect(names).toContain(name);
@@ -196,6 +196,20 @@ describe('the server', () => {
     const listed = await call(writer, 'list_webhooks', { organisation_id: org });
     expect(listed.value.map((w: { id: string }) => w.id)).toEqual([named.value.id]);
     expect((await call(writer, 'delete_webhook', { webhook_id: named.value.id })).value).toEqual({ id: named.value.id });
+  });
+
+  it('invites an address into an organisation, lists the invitation without its token and withdraws it', async () => {
+    const invited = await call(writer, 'invite_member', { organisation_id: org, email: 'colleague@example.org', role: 'editor' });
+    expect(invited.error, invited.text).toBe(false);
+    expect(invited.value.token).toMatch(/^[0-9a-f]{64}$/);
+    const listed = await call(writer, 'list_invitations', { organisation_id: org });
+    expect(listed.value).toMatchObject([{ id: invited.value.invitation_id, email: 'colleague@example.org', role: 'editor', project_id: null, participant_id: null }]);
+    expect(listed.text).not.toContain(invited.value.token);
+    expect((await call(writer, 'invite_member', { organisation_id: org, email: 'not an address', role: 'viewer' })).error).toBe(true);
+    expect((await call(writer, 'revoke_invitation', { invitation_id: invited.value.invitation_id })).value).toMatchObject({ id: invited.value.invitation_id });
+    expect((await call(writer, 'list_invitations', { organisation_id: org })).value).toEqual([]);
+    const { tools } = await writer.listTools();
+    expect(tools.find((t) => t.name === 'revoke_invitation')?.annotations?.destructiveHint).toBe(true);
   });
 
   it('imports the .xlsx workbook of a project sheet handed in base64, its worksheet named', async () => {

@@ -96,6 +96,16 @@ The person it was sent to takes it when they sign in
 withdraws it. A participant that already has an account refuses a second
 one (`participant_has_account`).
 
+From the command line and the MCP server, the same gestures: `nexgen-os
+member invite`, `participant invite`, `invitation list`, `invitation revoke`
+and the tools `invite_member`, `invite_participant`, `list_invitations`,
+`revoke_invitation`. Nothing is sent by either: whoever invites tells the
+person, who joins by signing in with that address — `nexgen-os login`, or the
+MCP server over HTTP. Both take the invitations open to the address of a
+verified session before they answer; `nexgen-os invitation accept` does it
+by hand. A person named by their id alone (`NEXGEN_ACT_AS_USER_ID`) carries
+no address, and takes none.
+
 ### An account is opened by an invitation
 
 Supabase Auth creates an account for whoever signs up, and an installation

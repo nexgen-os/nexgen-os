@@ -74,9 +74,45 @@ npx nexgen-os member add --organisation <id> --user <a colleague's id> --role ed
 npx nexgen-os key create --organisation <id> --name "<an agent>" --write
 ```
 
-A person is named by their id in *Authentication → Users*: they sign up
-first, then an owner gives them a role. Who may do what with each role:
-[`docs/access.md`](../../docs/access.md).
+A colleague who has no account yet is invited by their address instead: they
+join in the role offered as they sign in, with no id to look up.
+
+```sh
+npx nexgen-os member invite --organisation <id> --email colleague@example.org --role viewer
+npx nexgen-os invitation list --organisation <id>
+```
+
+Who may do what with each role: [`docs/access.md`](../../docs/access.md).
+
+## Signing in as yourself: `login`, `whoami`, `logout`, `mcp`
+
+The commands of Ekwo OS under the same names. A person signs in to the
+installation's own Supabase Auth, with the address they were invited by:
+
+```sh
+npx nexgen-os login --supabase-url https://<ref>.supabase.co --anon-key <publishable key> --email you@example.org
+npx nexgen-os login --code <the code of the e-mail, or its sign-in link>
+npx nexgen-os whoami
+npx nexgen-os mcp        # the MCP server over stdio, as you
+```
+
+- **A code, or a password.** Without a password the installation sends a
+  code to the address, and a second `login --code` finishes: it takes the
+  six digits, or the whole link of the e-mail where the installation sends a
+  link. With `NEXGEN_PASSWORD` set (or `--password`), `login` signs in at
+  once. The password is sent to the installation once and written nowhere.
+- **The session** is kept in `$NEXGEN_CONFIG_DIR`, else
+  `$XDG_CONFIG_HOME/nexgen-os`, else `~/.config/nexgen-os`, readable by you
+  alone, and renewed on its own. `logout` ends it, on this machine only.
+- **Invitations are taken as you sign in**: through the installation's API
+  where it exposes the `nexgen` schema, and otherwise on the database
+  connection of your first gesture. `invitation accept` takes them by hand,
+  and names the refusal of one that could not be taken.
+- **The gestures below and `nexgen-os mcp` act as the session kept** whenever
+  the environment names nobody else (`NEXGEN_API_KEY`, `NEXGEN_ACCESS_TOKEN`,
+  `NEXGEN_ACT_AS_USER_ID`). They still reach the database through
+  `NEXGEN_DB_URL`: row level security then binds as you.
+- **Never a `service_role` key**: `login` refuses it by name.
 
 ## Commands
 
@@ -129,6 +165,10 @@ person, under row level security, in one transaction each:
 | `member add --organisation <id> --user <id> [--role owner\|editor\|viewer]` | `add_member()`, as an owner; `viewer` when no role is given, `already_member` when the person has one |
 | `member list --organisation <id>` | The members and their roles: an id and a role, nothing more of an account |
 | `member role --organisation <id> --user <id> --role <r>` · `member remove --organisation <id> --user <id>` | `set_member_role()`, `remove_member()`, as an owner; `last_owner` when the organisation would have none left |
+| `member invite --organisation <id> --email <address> --role owner\|editor\|viewer [--project <id>]` | `invite_member()`: offers the role to an address, in the organisation or, with `--project`, in that one project (`editor` or `viewer`); as whoever holds `shares.manage`, and only an owner offers `owner`. The token is printed once; inviting the same address again withdraws the invitation still open |
+| `participant invite --participant <id> --email <address>` | `invite_participant()`: offers a participant its own account, as the end customer it is |
+| `invitation list --organisation <id>` · `invitation revoke <id>` | The invitations still open, never a token; a withdrawal (`revoke_invitation()`), refused as `invitation_already_accepted` once the person joined |
+| `invitation accept` | `accept_invitations()`: takes the invitations open to the address of the session, and says how many; `sign_in_required` for a person named by their id alone |
 | `key create --organisation <id> --name <n> [--write] [--expires <iso>]` | Issues a key, as a person who holds `members.manage` (an owner), with `data.read`, and `data.write` with `--write`; the secret is printed once |
 | `key list --organisation <id>` · `key revoke <id>` | The keys, never a secret; a withdrawal, at once |
 | `key delegate <id> [--participant <id>]` | The one participant a key reaches, for the app of a final customer: the rows of that participant and of the participants it groups, nothing else of the organisation; none for the whole organisation |
@@ -165,7 +205,9 @@ itself also start with a name: `postgis_required` (with the line to run),
 `not_installed`, `package_too_old` (the database is newer than this package),
 `database_too_old` (the database is below this package's floor: run the
 release named first), `unknown_module`, `unknown_pack`,
-`pack_requires_module`, `db_url_required`, `schema_taken` (a schema a module
+`pack_requires_module`, `db_url_required`, `sign_in_failed` (with what the
+installation's auth answered), `sign_in_required` (nobody is signed in, or
+the session ended: `nexgen-os login`), `mcp_not_started`, `schema_taken` (a schema a module
 would create is already in the database, as Supabase's own `storage` is:
 `init` refuses before applying anything and names the schema and the module)
 and `module_renamed` (the database holds a module under the code it carried

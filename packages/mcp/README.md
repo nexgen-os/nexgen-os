@@ -40,6 +40,18 @@ any editor that reads `.mcp.json`:
 }
 ```
 
+A person who signed in with the command line needs neither a key nor a
+token in the file: `nexgen-os login` keeps their session, and `nexgen-os mcp`
+starts this server as them ([`nexgen-os`](../cli/README.md#signing-in-as-yourself-login-whoami-logout-mcp)):
+
+```json
+{
+  "mcpServers": {
+    "nexgen": { "command": "npx", "args": ["-y", "nexgen-os", "mcp"], "env": { "NEXGEN_DB_URL": "postgresql://…" } }
+  }
+}
+```
+
 The key is issued by a person who holds `members.manage` on the organisation (an owner), signed in:
 `nexgen-os key create --organisation <id> --name "My agent"` (add `--write`
 for a key that writes). Keep `@latest` in the command: from inside a clone
@@ -84,7 +96,7 @@ One connection, and exactly one person to act as.
 |---|---|
 | `NEXGEN_DB_URL` | The connection string of the database (on Supabase: the session pooler or the direct connection) |
 | `NEXGEN_API_KEY` | A key of Nexgen OS (`ngk_…`): its issuer, within the key's organisation, read only unless the key carries `write` |
-| `NEXGEN_ACCESS_TOKEN` | A person's session on the installation, verified by its Supabase Auth with the two below |
+| `NEXGEN_ACCESS_TOKEN` | A person's session on the installation, verified by its Supabase Auth with the two below. The invitations open to the person's address are taken as the server starts — and, over HTTP, as each request arrives — so somebody invited reads what they were invited to at once |
 | `SUPABASE_URL` / `SUPABASE_ANON_KEY` | The project and its anon (publishable) key, to verify a session. A `service_role` key is refused |
 | `NEXGEN_ACT_AS_USER_ID` | The `auth.users` id of a person, for a self-hosted installation whose owner holds the connection anyway |
 | `NEXGEN_WRITE` | `1` lets the agent write; it reads otherwise |
@@ -161,8 +173,8 @@ An agent without a browser can start from
 ## The tools
 
 Every tool runs as the person. Read tools are annotated `readOnlyHint`;
-`actions_validate` and `revoke_api_key` are annotated destructive, so a
-client can ask before calling them.
+`actions_validate`, `revoke_api_key` and `revoke_invitation` are annotated
+destructive, so a client can ask before calling them.
 
 | Tool | What it does |
 |---|---|
@@ -172,6 +184,7 @@ client can ask before calling them.
 | `read_series` | The values of a series per bucket of a regular step (`resample()`) |
 | `parameter_of` | A parameter of an object through the cascade of defaults (`parameter_of()`); null when nothing decides it |
 | `list_api_keys` | The keys of an organisation you manage (`members.manage`), never a secret |
+| `list_invitations` | Who was invited into an organisation and has not joined yet: the address, the role, the project or the participant, until when; never a token |
 | `list_webhooks` | The webhooks of an organisation whose data you write: the address, the events, the name of the signing secret; never a secret |
 | `import_job` | Where an import job stands — queued, running or done, its counts — and the lines that failed, each with its named refusal (`import_job_status()`) |
 | `create_project` | Opens a project in an organisation, in the country the person names (`create_project()`) |
@@ -183,6 +196,7 @@ client can ask before calling them.
 | `import_project_sheet` | A project sheet ([`@nexgen-os/project-sheet`](../formats/project-sheet/README.md)), as the text of the CSV a spreadsheet saves (`sheet`) or as its `.xlsx` workbook in base64 (`workbook`, the worksheet named by `worksheet`, the first otherwise), each of its projects imported as `import_project` does (`importProjectSheet()`); a sheet with a cell it cannot read is refused whole, `sheet_unreadable`, each problem with its line |
 | `submit_import_job` · `run_import_job` | A file of lines (ndjson), one participant per line with its meters and devices, queued at once to join one project (`submit_import_job()`), then written line by line as `import_project` would (`runImportJob()`): a line refused keeps its named refusal and the others are written |
 | `create_webhook` · `delete_webhook` | An https address of an organisation you manage where the events it wants (`import_job.done`) are posted, signed with the secret its `secret_ref` names in the installation's vault — the name, never the secret; and its removal |
+| `invite_member` · `invite_participant` · `revoke_invitation` | Invites an address into an organisation or one of its projects in a role (`invite_member()`), or offers a participant its own account (`invite_participant()`); withdraws an invitation not yet accepted (`revoke_invitation()`). The token is in the answer once and nothing is sent: the person joins by signing in with that address |
 | `store_series` | Values through `store()`, each dated at the start of its interval, with their source |
 | `import_series` | The readings of a file read by its format library — `homeassistant` — written through `store()` |
 | `create_api_key` · `rotate_api_key` · `restrict_api_key` · `delegate_api_key` · `revoke_api_key` | A key issued by a person who holds `members.manage`, signed in, with capabilities they hold (`data.read`, `data.write`…); its replacement without a gap, a new secret with the same name, capabilities, lifetime and networks while the old one still works for the overlap (one day by default); the networks it is used from (an empty list for anywhere); the one participant it reaches, for the app of a final customer (null for the whole organisation); and its withdrawal. A key does not issue keys |

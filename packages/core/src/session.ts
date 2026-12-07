@@ -17,9 +17,10 @@ import type { SqlClient } from './sql.js';
 
 /**
  * Who the transactions act as. A key carries the address of the client when the surface knows it, which
- * `use_api_key()` checks against the networks the key is restricted to.
+ * `use_api_key()` checks against the networks the key is restricted to. A person carries their email
+ * address when the surface verified their session: it is what an invitation is taken by.
  */
-export type Acting = { kind: 'user'; userId: string } | { kind: 'key'; secret: string; address?: string };
+export type Acting = { kind: 'user'; userId: string; email?: string } | { kind: 'key'; secret: string; address?: string };
 
 export interface Session {
   /** What the transactions act as, for a status line: a user id, or the prefix of a key. */
@@ -56,7 +57,7 @@ export function personSession(client: SqlClient, acting: Acting, options: { writ
             await client.query('select * from nexgen.use_api_key($1, $2::inet)', [acting.secret, acting.address ?? null]);
           } else {
             await client.query(`select set_config('request.jwt.claims', $1, true)`,
-              [JSON.stringify({ sub: acting.userId, role: 'authenticated' })]);
+              [JSON.stringify({ sub: acting.userId, role: 'authenticated', ...(acting.email ? { email: acting.email } : {}) })]);
           }
           if (!options.writable) await client.exec('set local transaction_read_only = on');
           await client.exec('set local role authenticated; set local search_path = nexgen, extensions, public');

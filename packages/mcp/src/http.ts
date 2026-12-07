@@ -33,6 +33,7 @@ import {
   installedModules,
   isServiceRoleKey,
   personSession,
+  takeInvitations,
   serviceRoleRefusal,
   type Computations,
   type Geocoder,
@@ -150,13 +151,16 @@ async function sessionFor(request: Request, options: HttpOptions): Promise<Sessi
     const address = options.clientAddress?.(request);
     return personSession(await options.connect(), { kind: 'key', secret: bearer, ...(address ? { address } : {}) }, { writable: true });
   }
-  let userId: string;
+  let person: { userId: string; email?: string };
   try {
-    ({ userId } = await verifyAccessToken(options.supabaseUrl, options.anonKey, bearer, options.fetch));
+    person = await verifyAccessToken(options.supabaseUrl, options.anonKey, bearer, options.fetch);
   } catch {
     return unauthorized(options, 'invalid_token');
   }
-  return personSession(await options.connect(), { kind: 'user', userId }, { writable: scopesOf(bearer).includes(SCOPES.write) });
+  // A person who was invited joins as they sign in: the invitations open to their address are taken first.
+  const client = await options.connect();
+  await takeInvitations(client, person);
+  return personSession(client, { kind: 'user', ...person }, { writable: scopesOf(bearer).includes(SCOPES.write) });
 }
 
 /** Answers one HTTP request: the discovery documents, or the MCP endpoint. */

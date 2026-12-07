@@ -18,7 +18,7 @@
 import { IDENTITY_ENV, isServiceRoleKey, serviceRoleRefusal } from './identity.js';
 import { GestureError } from './refusal.js';
 import { personSession, type Session } from './session.js';
-import { connect } from './sql.js';
+import { connect, type SqlClient } from './sql.js';
 
 const ENV = IDENTITY_ENV;
 
@@ -92,14 +92,37 @@ export async function verifyAccessToken(
   anonKey: string,
   token: string,
   fetchImpl: typeof globalThis.fetch = globalThis.fetch,
-): Promise<{ userId: string }> {
+): Promise<{ userId: string; email?: string }> {
   const response = await fetchImpl(`${supabaseUrl.replace(/\/+$/, '')}/auth/v1/user`, {
     headers: { apikey: anonKey, Authorization: `Bearer ${token}` },
   });
   if (!response.ok) throw new GestureError(`invalid_token: the installation's Supabase Auth did not recognise this session (${response.status}).`);
-  const user = (await response.json()) as { id?: unknown };
+  const user = (await response.json()) as { id?: unknown; email?: unknown };
   if (typeof user.id !== 'string' || !UUID.test(user.id)) throw new GestureError('invalid_token: the installation\'s Supabase Auth answered without a user.');
-  return { userId: user.id };
+  return { userId: user.id, ...(typeof user.email === 'string' && user.email.length > 0 ? { email: user.email } : {}) };
+}
+
+/**
+ * Takes the invitations still open to a person who just signed in, on the
+ * connection their session will use: what an application calls at sign-in
+ * (`accept_invitations()`). One writing transaction as the person, whatever
+ * the session may write afterwards — joining what one was invited to is the
+ * person's own gesture. Returns how many were taken; an invitation that is
+ * refused stays open, and never keeps the person from what they already read.
+ */
+export async function takeInvitations(client: SqlClient, person: { userId: string; email?: string | undefined }): Promise<number> {
+  if (person.email === undefined) return 0;
+  try {
+    await client.exec('begin');
+    await client.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: person.userId, role: 'authenticated', email: person.email })]);
+    await client.exec('set local role authenticated; set local search_path = nexgen, extensions, public');
+    const [row] = await client.query('select accept_invitations() as accepted', []) as { accepted: number }[];
+    await client.exec('commit');
+    return Number(row?.accepted ?? 0);
+  } catch {
+    await client.exec('rollback').catch(() => {});
+    return 0;
+  }
 }
 
 /** The scopes a verified token carries (`scope`, space-separated), from its payload. */
@@ -116,8 +139,9 @@ export function scopesOf(token: string): string[] {
 
 /** The session a configuration describes: a token verified first, then one connection acting as the person. The caller closes it. */
 export async function openPersonSession(config: SurfaceConfig, options: { fetch?: typeof globalThis.fetch } = {}): Promise<Session> {
-  const acting = config.acting.kind === 'token'
-    ? { kind: 'user' as const, userId: (await verifyAccessToken(config.acting.supabaseUrl, config.acting.anonKey, config.acting.token, options.fetch)).userId }
-    : config.acting;
-  return personSession(await connect(config.dbUrl), acting, { writable: config.writable });
+  if (config.acting.kind !== 'token') return personSession(await connect(config.dbUrl), config.acting, { writable: config.writable });
+  const person = await verifyAccessToken(config.acting.supabaseUrl, config.acting.anonKey, config.acting.token, options.fetch);
+  const client = await connect(config.dbUrl);
+  await takeInvitations(client, person);
+  return personSession(client, { kind: 'user', ...person }, { writable: config.writable });
 }
