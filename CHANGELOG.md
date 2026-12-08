@@ -8,6 +8,12 @@ release may break, and says how. How a release is cut:
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-08
+
+The `heat` module, from a heat device to heat shared on a network and the cost of a MWh delivered; the offers of the `flexibility` module, pooled over a group, ordered, delivered and shared; API keys rotated, bound to networks and delegated to a participant; import jobs and signed webhooks; inviting a person, signing in and reaching a hosted MCP server from the command line; and `@nexgen-os/core` under MIT.
+
+**Compatibility.** The schema moves to 0.7.0 (`supabase/migrations/20261208100000_schema_version_0_7_0.sql`). Nothing raises a floor: `nexgen-os` 0.7.0 still brings forward an installation from 0.3.0 on, and `@nexgen-os/mcp` 0.7.0 still speaks to one from 0.4.0 on. What an installation reaches only after `nexgen-os migrate` is what this release adds: `rotate_api_key()`, `restrict_api_key()`, `delegate_api_key()`, import jobs, webhooks, and the module migrations listed below. The modules that change move on: `flexibility` to 0.20.0 and the new `heat` at 0.10.0. The one change marked breaking is a licence: `@nexgen-os/core` is MIT from this version on, no code changes with it, and the versions published before keep the licence they were published under. Two packages are published for the first time, `@nexgen-os/flexibility` and `@nexgen-os/ekwo-document`.
+
 ### Added
 
 - A household that moves to another group is no longer asked by the offers of the group it left — module `flexibility` 0.20.0. `participation_gaps()`, the one check of every activation under an offer, also names the participant of a device when the participant that offers no longer holds it (a new column `held`, false then): an activation of its device under the offer is refused `activation_outside_participation`, an order on the offer is split over the devices the group still holds, its forecast leaves the device out, and when a participant moves (`parent_id`) the commands still waiting under an offer of a group it left are dismissed as for a household that leaves, each saying why. A move inside the group changes nothing; the device stays pooled by the offer and its history is kept. No table, no column of a table: who holds whom stays written once, on the participant. `modules/flexibility/supabase/migrations/0020_move_between_groups.sql`.

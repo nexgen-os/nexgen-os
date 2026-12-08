@@ -1,6 +1,6 @@
 {
   "name": "@nexgen-os/flexibility",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "The indicators of the activations of a flexible device as plain functions, the formulas of flexibility.monthly(): the realisation rate, the power the device can be asked in a direction and the remuneration per MW of it. No database, no network, no dependency.",
   "license": "MIT",
   "repository": {

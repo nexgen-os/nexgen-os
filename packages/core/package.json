@@ -1,6 +1,6 @@
 {
   "name": "@nexgen-os/core",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "What the code of Nexgen OS shares: the database seam, the standard place and the geocoder chain, the series API, the connector interfaces, the engine glue, and the importers and exporters of the file formats.",
   "license": "MIT",
   "repository": {
@@ -33,17 +33,17 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@nexgen-os/connector": "^0.6.0",
-    "@nexgen-os/dsmr": "^0.6.0",
-    "@nexgen-os/enedis-r6x": "^0.6.0",
-    "@nexgen-os/energy-bill": "^0.6.0",
-    "@nexgen-os/evcc": "^0.6.0",
-    "@nexgen-os/geojson": "^0.6.0",
-    "@nexgen-os/homeassistant": "^0.6.0",
-    "@nexgen-os/project-sheet": "^0.6.0",
-    "@nexgen-os/pvsol": "^0.6.0",
-    "@nexgen-os/solar": "^0.6.0",
-    "@nexgen-os/weather-files": "^0.6.0"
+    "@nexgen-os/connector": "^0.7.0",
+    "@nexgen-os/dsmr": "^0.7.0",
+    "@nexgen-os/enedis-r6x": "^0.7.0",
+    "@nexgen-os/energy-bill": "^0.7.0",
+    "@nexgen-os/evcc": "^0.7.0",
+    "@nexgen-os/geojson": "^0.7.0",
+    "@nexgen-os/homeassistant": "^0.7.0",
+    "@nexgen-os/project-sheet": "^0.7.0",
+    "@nexgen-os/pvsol": "^0.7.0",
+    "@nexgen-os/solar": "^0.7.0",
+    "@nexgen-os/weather-files": "^0.7.0"
   },
   "peerDependencies": {
     "pg": "^8.23.1"

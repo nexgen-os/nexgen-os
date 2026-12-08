@@ -1,6 +1,6 @@
 {
   "name": "@nexgen-os/ekwo-document",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "The lines of a settlement written as the draft invoices Ekwo OS creates: one document per counterparty, side and currency, one line per contract and interval, with a reference that makes sending it again harmless. No database, no dependency.",
   "license": "MIT",
   "repository": {
