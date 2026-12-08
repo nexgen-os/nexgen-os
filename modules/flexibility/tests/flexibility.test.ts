@@ -792,6 +792,30 @@ describe('an offer of a group', () => {
     expect(await withKey(`update flexibility.offers set volume_kw = 6 where id = $1 returning id`, [asked])).toEqual([]);
     expect(await asOwner(`select 1 from flexibility.activations where external_ref = 'BRP-ORDER-2'`)).toEqual([]);
 
+    // It reads where its order stands, one row of the pool, never a household:
+    // the power asked, the devices it was split over, the status of their commands.
+    const orders = async (read: typeof withKey) =>
+      (await read<Record<string, unknown>>('select * from flexibility.offer_orders($1)', [asked]))
+        .map((o) => ({ ...o, requested_kw: Number(o.requested_kw), start_at: (o.start_at as Date).toISOString() }));
+    expect(await orders(withKey)).toEqual([{
+      offer_id: asked, external_ref: 'BRP-ORDER-1', requested_role: 'balance_responsible', start_at: at(60),
+      end_at: expect.any(Date), requested_kw: 3, devices: 2,
+      proposed: 2, validated: 0, launched: 0, done: 0, failed: 0, dismissed: 0,
+    }]);
+    // The organisation validates one share and dismisses the other: the key reads it.
+    const commands = (await asOwner<{ command_id: string }>(
+      `select command_id from flexibility.activations where offer_id = $1 order by device_id`, [asked])).map((c) => c.command_id);
+    await asUser(db, USER_A, () => db.query(`select actions.move($1, 'validated')`, [commands[0]]));
+    await asUser(db, USER_A, () => db.query(`select actions.move($1, 'dismissed')`, [commands[1]]));
+    const [standing] = await orders(withKey);
+    expect(standing).toMatchObject({ proposed: 0, validated: 1, dismissed: 1 });
+    expect(await orders(withKey)).toEqual(await orders(asOwner));
+    expect(Object.keys(standing!)).not.toContain('device_id');
+    // An offer the key cannot read is refused by name.
+    expect(await refusal(() => db.query('select * from flexibility.offer_orders($1)', [gen()]))).toBe('offer_not_found');
+    expect(await refusal(() => asUser(db, USER_B, () => db.query('select * from flexibility.offer_orders($1)', [asked]))))
+      .toBe('offer_not_found');
+
     // A member who reads and does not write the devices reads the offer and may not order on it.
     const org = (await one<{ id: string }>(db, `select organisation_id id from participants where id = $1`, [group])).id;
     await db.query(`insert into auth.users (id) values ($1) on conflict do nothing`, [USER_B]);
