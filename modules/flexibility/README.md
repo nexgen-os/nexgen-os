@@ -120,10 +120,10 @@ from flexibility.offer_delivery('<offer>');
   and `editor`), reads the offers of a participant and the figures of their
   pool. A key that holds it alone, issued by an owner of the organisation
   that offers and delegated to the group that offers, reads the rows of
-  `flexibility.offers` and what `offer_capacity()`, `offer_forecast()` and
-  `offer_delivery()` give — the same figures the organisation reads — and
+  `flexibility.offers` and what `offer_capacity()`, `offer_forecast()`,
+  `offer_delivery()` and `offer_orders()` give — the same figures the organisation reads — and
   nothing else: no participant, device, series, activation or share. Its
-  capabilities all end in `.read`, so it runs read only. The three functions
+  capabilities all end in `.read`, so it runs read only. The four functions
   check the offer once, in `flexibility.offer_read(offer)` (with `data.read`
   as before, or with `flexibility.read`; `offer_not_found` otherwise), then
   read the pool as their owner.
@@ -133,6 +133,22 @@ from flexibility.offer_delivery('<offer>');
   command that is only proposed, which the organisation validates; the key
   validates nothing, asks no device one by one, changes no offer and still
   reads no household.
+
+- `flexibility.offer_orders(offer)`: the orders asked on an offer and where
+  they stand — one row per order, the activations asked under the offer with
+  the same reference (`external_ref`), role (`requested_role`) and period
+  (`start_at`, `end_at`), as `activate_offer()` keeps them: the power asked
+  of the pool (`requested_kw`, kW, in the direction of the offer), the
+  devices it was split over (`devices`), and how many of their commands are
+  `proposed`, `validated`, `launched`, `done`, `failed` or `dismissed`. Read
+  by whoever reads the offer, its key included (`offer_read()`), as its
+  owner: no device, participant or command id. Read each time, stored
+  nowhere.
+
+```sql
+select external_ref, start_at, end_at, requested_kw, devices, proposed, validated, done, dismissed
+from flexibility.offer_orders('<offer>');
+```
 
 ```sql
 select * from create_api_key('<organisation>', 'Balance responsible party', '{flexibility.read,flexibility.order}');
@@ -291,7 +307,7 @@ of an offer: `offer_product_country`, `offer_direction_invalid`,
 of its participant), `step_unsupported` (a step of a day or more, or one
 that does not divide the activation), `baseline_values_required`,
 `delivery_values_required` (an interval of the activation without a value),
-and what `resample()` refuses. Refusals of `offer_read()` and `offer_capacity()`: `offer_not_found` (also for an offer the person cannot read). Refusals of `offer_forecast()`: `offer_not_found` (also for an offer the person cannot read), `step_unsupported` (a step of a day or more, or one that does not divide the window of the offer), `time_zone_required` (a participant with a period and no time zone). Refusals of `activate_offer()`: `offer_not_found` (also for an offer the person cannot read), `not_allowed` (an offer the person reads and may not order on), `offer_not_accepted`,
+and what `resample()` refuses. Refusals of `offer_read()`, `offer_capacity()` and `offer_orders()`: `offer_not_found` (also for an offer the person cannot read). Refusals of `offer_forecast()`: `offer_not_found` (also for an offer the person cannot read), `step_unsupported` (a step of a day or more, or one that does not divide the window of the offer), `time_zone_required` (a participant with a period and no time zone). Refusals of `activate_offer()`: `offer_not_found` (also for an offer the person cannot read), `not_allowed` (an offer the person reads and may not order on), `offer_not_accepted`,
 `activation_period_invalid`, `offer_capacity_undecided` (a device that says
 neither what it can give in the direction of the offer nor what the offer
 allows of it), `activation_power_invalid` (more than the devices that take

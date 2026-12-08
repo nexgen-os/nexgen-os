@@ -163,13 +163,15 @@ participant of another organisation is refused
 
 A module may add a capability narrower than `data.read`. `flexibility.read`
 reads the offers of a participant and the figures of their pool — capacity,
-forecast, delivery — and never a household: a key issued with it alone,
+forecast, delivery, the orders asked and where their commands stand — and
+never a household: a key issued with it alone,
 delegated to the group that offers, is the access of the balance responsible
 party an offer is made to (`nexgen-os key create --capabilities
 flexibility.read`, then `key delegate`). It reads the offers and nothing else
 of the organisation ([flexibility](../modules/flexibility/README.md)).
 With `flexibility.order` as well, the same key asks its orders on the offer,
-each share a command the organisation validates.
+each share a command the organisation validates, and reads where each order
+stands (`offer_orders()`).
 
 ## A portal is an application
 

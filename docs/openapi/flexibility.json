@@ -578,6 +578,100 @@
         }
       }
     },
+    "/rpc/offer_orders": {
+      "post": {
+        "operationId": "flexibility.offer_orders",
+        "summary": "flexibility.offer_orders()",
+        "description": "The orders asked on an offer, one row per reference, role and period of the activations asked under it, as activate_offer() keeps them: the power asked of the pool (kW, in the direction of the offer), the devices it was split over, and how many of their commands are proposed, validated, launched, done, failed or dismissed. Read each time, stored nowhere; one figure of a pool, never a household, read by whoever reads the offer (offer_read(): data.read or flexibility.read). Refuses offer_not_found (also for an offer the person cannot read).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_offer_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_offer_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "offer_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "external_ref": {
+                        "type": "string"
+                      },
+                      "requested_role": {
+                        "type": "string"
+                      },
+                      "start_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "end_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "requested_kw": {
+                        "type": "number"
+                      },
+                      "devices": {
+                        "type": "integer"
+                      },
+                      "proposed": {
+                        "type": "integer"
+                      },
+                      "validated": {
+                        "type": "integer"
+                      },
+                      "launched": {
+                        "type": "integer"
+                      },
+                      "done": {
+                        "type": "integer"
+                      },
+                      "failed": {
+                        "type": "integer"
+                      },
+                      "dismissed": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/offer_read": {
       "post": {
         "operationId": "flexibility.offer_read",
