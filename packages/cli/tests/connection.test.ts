@@ -8,10 +8,10 @@ const REF = 'arhmszklrvhcjteuzvrd';
 const flags = (entries: Record<string, string>) => new Map<string, string | true>(Object.entries(entries));
 
 /** A pooler of one generation: it holds the project, or it refuses it as the real one does. */
-function pooler(holds: string, opened: string[]) {
+function pooler(holds: string, opened: string[], refusal = 'Tenant or user not found') {
   return async (url: string): Promise<SqlClient> => {
     opened.push(hostOf(url));
-    if (!hostOf(url).startsWith(`${holds}-`)) throw new Error('Tenant or user not found');
+    if (!hostOf(url).startsWith(`${holds}-`)) throw new Error(refusal);
     return { exec: async () => {}, query: async () => [], close: async () => {} };
   };
 }
@@ -26,6 +26,14 @@ describe('poolerUrl', () => {
 });
 
 describe('databaseUrl', () => {
+  it('reads the refusal of a pooler that names the tenant it does not hold', async () => {
+    const opened: string[] = [];
+    const refusal = `(ENOTFOUND) tenant/user postgres.${REF} not found`;
+    const url = await databaseUrl(flags({ 'project-ref': REF, 'db-region': 'eu-west-3' }), { NEXGEN_DB_PASSWORD: 'secret' }, pooler('aws-1', opened, refusal));
+    expect(url).toBe(poolerUrl(REF, 'secret', 'eu-west-3', 'aws-1'));
+    expect(opened).toEqual(['aws-0-eu-west-3.pooler.supabase.com', 'aws-1-eu-west-3.pooler.supabase.com']);
+  });
+
   it('keeps the generation that holds the project, after the one that refuses it', async () => {
     const opened: string[] = [];
     const url = await databaseUrl(flags({ 'project-ref': REF, 'db-region': 'eu-west-3' }), { NEXGEN_DB_PASSWORD: 'secret' }, pooler('aws-1', opened));

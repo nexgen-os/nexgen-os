@@ -36,8 +36,8 @@ const PROJECT_REF = /^[a-z]{20}$/;
 /** A cloud region, `eu-west-3`, `ap-southeast-1`, `us-east-1`. */
 const REGION = /^[a-z]{2}-[a-z]+-\d+$/;
 
-/** What the pooler answers for a project it does not hold. */
-const UNKNOWN_TENANT = /tenant or user not found/i;
+/** What the pooler answers for a project it does not hold: `Tenant or user not found`, or `tenant/user postgres.<ref> not found`. */
+const UNKNOWN_TENANT = /tenant(?: or |\/)user\b.*not found/i;
 
 /** The session pooler of one generation, for a project's ref, password and region. */
 export function poolerUrl(projectRef: string, password: string, region: string, generation: string): string {

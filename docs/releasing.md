@@ -88,7 +88,16 @@ worse than one not cut.
    `--project-ref` and `--db-region` with `NEXGEN_DB_PASSWORD`, which tries
    both. Run `init` once each way.
 
-   **The last run:** written here when the release is cut.
+   **The last run:** 2026-12-08, for 0.7.0, on two new projects in
+   `eu-west-3`, PostgreSQL 17.12 with PostGIS 3.3.7. Over an installation of
+   `nexgen-os@0.6.0` (77 steps, pack `be`), `migrate` applied 20 steps and
+   `doctor` found no problem at schema 0.7.0; `init --dry-run` then named the
+   10 steps of the `heat` module, new in this release, which `migrate` leaves
+   to `init`. On the empty project, `init` applied 107 steps, `doctor` found
+   no problem and a second `init` had nothing to apply. The run found one
+   defect, corrected before the tag: the pooler of the generation that does
+   not hold a project now answers `tenant/user postgres.<ref> not found`,
+   which `--project-ref` did not read as a reason to try the other one.
 
 ## Cutting it
 
