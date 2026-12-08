@@ -824,6 +824,64 @@ describe('an offer of a group', () => {
       `select * from flexibility.activate_offer($1, $2, $3, 1)`, [asked, at(60), at(75)])))).toBe('not_allowed');
     await db.query(`delete from organisation_members where organisation_id = $1 and user_id = $2`, [org, USER_B]);
   });
+
+  it('dismisses the commands still waiting of a household that leaves, its history kept', async () => {
+    // An offer of the group in three days, 5 kW downwards from 18:00 to 19:00;
+    // two orders on it, 18:00 to 18:30 and 18:30 to 19:00, 2 kW of each battery.
+    const now = new Date();
+    const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 3));
+    const date = (offset: number) => new Date(day.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
+    const hour = (h: number) => new Date(day.getTime() + h * 3_600_000).toISOString();
+    const later = (await one<{ id: string }>(db,
+      `insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh, status)
+       values ($1, 'zz_reserve_down', 'down', $2, $3, 5, 120, 'accepted') returning id`, [group, hour(18), hour(19)])).id;
+    await db.query(`insert into flexibility.offer_devices (offer_id, device_id) values ($1, $2), ($1, $3)`, [later, batteries[0], batteries[1]]);
+    for (const [ref, from, to] of [['LEAVE-1', hour(18), hour(18.5)], ['LEAVE-2', hour(18.5), hour(19)]] as const) {
+      await db.query(`select * from flexibility.activate_offer($1, $2, $3, 4, null, 'balance_responsible', $4)`, [later, from, to, ref]);
+    }
+    const commands = async (battery: string) => (await db.query<{ ref: string; status: string; notes: string | null }>(
+      `select a.external_ref ref, c.status, c.notes from flexibility.activations a join actions.actions c on c.id = a.command_id
+        where a.offer_id = $1 and a.device_id = $2 order by a.start_at`, [later, battery])).rows;
+    // The organisation validates the first share of House 1; the second waits, proposed.
+    const first = (await commands(batteries[0]))[0]!;
+    const firstId = (await one<{ command_id: string }>(db,
+      `select command_id from flexibility.activations where offer_id = $1 and device_id = $2 and external_ref = $3`,
+      [later, batteries[0], first.ref])).command_id;
+    await asUser(db, USER_A, () => db.query(`select actions.move($1, 'validated')`, [firstId]));
+    // What House 1 was asked before today is its history, whatever its status.
+    const history = async () => (await db.query<{ id: string; status: string }>(
+      `select c.id, c.status from flexibility.activations a join actions.actions c on c.id = a.command_id
+        where a.device_id = $1 and a.end_at < now() order by c.id`, [batteries[0]])).rows;
+    const before = await history();
+    expect(before.length).toBeGreaterThan(0);
+
+    // Leaving on the day of the orders still takes part that day: nothing moves.
+    await db.query(`update participants set leave_date = $2 where id = $1`, [houses[0], date(0)]);
+    expect((await commands(batteries[0])).map((c) => c.status)).toEqual(['validated', 'proposed']);
+    // Leaving the day before: House 1 is back to its own control, both its commands dismissed and saying why.
+    await db.query(`update participants set leave_date = $2 where id = $1`, [houses[0], date(-1)]);
+    const left = await commands(batteries[0]);
+    expect(left.map((c) => c.status)).toEqual(['dismissed', 'dismissed']);
+    expect(left.every((c) => c.notes?.includes('House 1 no longer takes part'))).toBe(true);
+    // House 2 still takes part; the history of House 1 is untouched.
+    expect((await commands(batteries[1])).map((c) => c.status)).toEqual(['proposed', 'proposed']);
+    expect(await history()).toEqual(before);
+    // The party the offer is made to reads it on its orders, never a household.
+    const orders = await db.query<{ external_ref: string; proposed: number; validated: number; dismissed: number }>(
+      'select external_ref, proposed, validated, dismissed from flexibility.offer_orders($1)', [later]);
+    expect(orders.rows).toEqual([
+      { external_ref: 'LEAVE-1', proposed: 1, validated: 0, dismissed: 1 },
+      { external_ref: 'LEAVE-2', proposed: 1, validated: 0, dismissed: 1 },
+    ]);
+    // Coming back does not ask again: a dismissed command stays dismissed.
+    await db.query(`update participants set leave_date = null where id = $1`, [houses[0]]);
+    expect((await commands(batteries[0])).map((c) => c.status)).toEqual(['dismissed', 'dismissed']);
+
+    // A group that joins after the orders takes the households it holds with it: House 2, through its street.
+    await db.query(`update participants set join_date = $2 where id = $1`, [street, date(1)]);
+    expect((await commands(batteries[1])).map((c) => c.status)).toEqual(['dismissed', 'dismissed']);
+    await db.query(`update participants set join_date = null where id = $1`, [street]);
+  });
 });
 
 describe('the activations of a device, month by month', () => {

@@ -67,6 +67,21 @@ from flexibility.power_down_available('<production series>', '2026-06-01T06:00:0
   power the offer allows of its device (`max_kw`, as the supplier decides
   it for each household; `activation_power_invalid`).
 
+- A household that leaves returns to its own control, its history kept.
+  When the period of a participant changes (`join_date`, `leave_date`), the
+  commands still waiting — `proposed` or `validated` — of the activations
+  under an offer that have not ended, asked of a device of the participant
+  or of one it groups, are dismissed when the participant of the device, or
+  a group between it and the one that offers, no longer takes part on their
+  days (as `participation_gaps()` reads it); the note of each command says
+  why. The device is then driven as before, by its own optimisation. The
+  activation, its command and its settlement stay; an activation that has
+  ended, or a command launched, done or failed, is not touched, and a
+  household that comes back is not asked again — the party the offer is
+  made to reads its orders dismissed in `offer_orders()` and asks anew.
+  A participant whose period changes without a time zone is refused
+  `time_zone_required` when such a command is to be read.
+
 - `flexibility.offer_capacity(offer)`: the power an offer can give in its
   direction, kW — the sum over its devices of the lesser of what the offer
   allows of each (`max_kw`) and what the device declares in that direction;
@@ -299,7 +314,7 @@ forecast production of a device), `step_unsupported`, and what
 `device_not_flexible`, `module_required`, `direction_invalid`,
 `activation_period_invalid`, `activation_duration_invalid`,
 `activation_power_invalid`, `activation_step_invalid`, `offer_not_accepted`,
-`activation_outside_offer`, `activation_outside_participation`, `time_zone_required` (a period without a time zone), and what `actions.command()` refuses. Refusals
+`activation_outside_offer`, `activation_outside_participation`, `time_zone_required` (a period without a time zone), and what `actions.command()` refuses. Refusals of a change of the period of a participant (`join_date`, `leave_date`) with a command still waiting under an offer: `time_zone_required` (a period without a time zone). Refusals
 of an offer: `offer_product_country`, `offer_direction_invalid`,
 `offer_volume_invalid`, `offer_device_foreign`. Refusals of `settle()`: `activation_not_found`,
 `baseline_method_unknown`, `series_not_found`, `delivery_series_required`
@@ -325,7 +340,7 @@ shift; a minimum operating point below which a device cannot run; the ramp back
 to the operating point after an activation, and the notice, which is held
 and not yet applied; the volume of an offer against the power its devices
 can give, which is the person's to say; the operating point of each device in the forecast of an offer, which reads what it declares and not a forecast series of its production or its consumption, and the power an activation in one direction frees in the other; the period a participant takes part
-in a pool kept as a history when it moves from one group to another, and the limits a household and the market each set
+in a pool kept as a history when it moves from one group to another, the commands of a household that moves to another group, which stay asked, and the limits a household and the market each set
 on what its devices give; another split of an order than pro rata to what
 each device can give (by the cost of each, or by what each has already
 given); the penalty of an activation that fell
