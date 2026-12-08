@@ -487,6 +487,12 @@ export async function offerDelivery(db: Db, offerId: string, method = 'meter_bef
   return first(db, 'select * from flexibility.offer_delivery($1, $2)', [offerId, method]);
 }
 
+/** The orders asked on an offer and where their commands stand (`flexibility.offer_orders()`): a figure of the pool, never a household. */
+export async function offerOrders(db: Db, offerId: string) {
+  await requireModule(db, 'flexibility');
+  return rows(db, 'select * from flexibility.offer_orders($1)', [offerId]);
+}
+
 export async function offerShares(db: Db, offerId: string, method = 'meter_before_meter_after') {
   await requireModule(db, 'flexibility');
   return rows(db, 'select * from flexibility.offer_shares($1, $2)', [offerId, method]);

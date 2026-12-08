@@ -317,6 +317,15 @@ export const MODULE_TOOLS: Tool[] = [
     run: ({ db }, a) => core.offerDelivery(db, a.offer_id, a.method),
   }),
   tool({
+    name: 'flexibility_offer_orders',
+    title: 'Orders on an offer',
+    module: 'flexibility',
+    description: 'The orders asked on a flexibility offer and where they stand (flexibility.offer_orders()): one row per reference, role and period, with the power asked of the pool (kW), the devices it was split over, and how many of their commands are proposed, validated, launched, done, failed or dismissed. Read it after flexibility_activate_offer to say whether the person validated the order; a figure of the pool, never a household; stored nowhere.',
+    input: z.object({ offer_id: uuid }),
+    writes: false,
+    run: ({ db }, a) => core.offerOrders(db, a.offer_id),
+  }),
+  tool({
     name: 'flexibility_offer_shares',
     title: 'Share of each participant in an offer',
     module: 'flexibility',

@@ -71,7 +71,8 @@ describe('the flexibility tools', () => {
   it('are offered when the module is installed', async () => {
     const names = (await client.listTools()).tools.map((t) => t.name);
     expect(names).toEqual(expect.arrayContaining(['flexibility_offer_capacity', 'flexibility_offer_forecast',
-      'flexibility_offer_delivery', 'flexibility_offer_shares', 'flexibility_activate_offer', 'flexibility_offers']));
+      'flexibility_offer_delivery', 'flexibility_offer_shares', 'flexibility_activate_offer', 'flexibility_offers',
+      'flexibility_offer_orders']));
   });
 
   it('read the power the offer can give, and what it can still give hour by hour', async () => {
@@ -156,6 +157,13 @@ describe('the party an offer is made to, through the server with its key', () =>
     const commands = await db.query<{ status: string }>(`select c.status from flexibility.activations a join actions.actions c on c.id = a.command_id
                                                           where a.external_ref = 'BRP-1'`);
     expect(commands.rows.map((c) => c.status)).toEqual(['proposed', 'proposed']);
+    // Where its order stands: two commands proposed, no device named.
+    const orders = await as('flexibility_offer_orders', { offer_id: offer });
+    expect(orders.isError, orders.content[0]!.text).toBeFalsy();
+    const standing = (JSON.parse(orders.content[0]!.text) as Record<string, unknown>[]).find((o) => o.external_ref === 'BRP-1');
+    expect(standing).toMatchObject({ requested_role: 'balance_responsible', devices: 2, proposed: 2, validated: 0 });
+    expect(Number(standing!.requested_kw)).toBe(1);
+    expect(Object.keys(standing!)).not.toContain('device_id');
     for (const tool of ['list_participants', 'list_devices']) {
       const r = await as(tool, tool === 'list_devices' ? { participant_id: house } : {});
       expect(r.isError, r.content[0]!.text).toBeFalsy();
