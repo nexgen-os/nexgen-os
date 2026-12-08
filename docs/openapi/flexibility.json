@@ -108,7 +108,7 @@
       "post": {
         "operationId": "flexibility.activate_offer",
         "summary": "flexibility.activate_offer()",
-        "description": "One order on an offer, split over the devices it pools, asked by whoever writes them (data.write) or by the party the offer is made to (flexibility.order): the power asked (kW, in the direction of the offer) from a start to an end, by whom, in which role, with which reference, shared pro rata to what each device that takes part on those days can give (the lesser of offer_devices.max_kw and what it declares), each share rounded down to the watt and to the minimum step of its device, the devices with a step first. One activation per device through flexibility.activate(), each carried out as a command that is only proposed, all or none. Returns the activations, their devices and the power asked of each. Refuses offer_not_found (also for an offer the person cannot read), not_allowed (an offer the person reads and may not order on), offer_not_accepted, activation_period_invalid, offer_capacity_undecided (a device saying neither what it can give nor what the offer allows of it), activation_power_invalid (more than the devices that take part can give), activation_step_invalid (a remainder the steps cannot hold), and what flexibility.activate() refuses.",
+        "description": "One order on an offer, split over the devices it pools, asked by whoever writes them (data.write) or by the party the offer is made to (flexibility.order): the power asked (kW, in the direction of the offer) from a start to an end, by whom, in which role, with which reference, shared pro rata to what each device that takes part on those days can give (the lesser of offer_devices.max_kw and what it declares), each share rounded down to the watt and to the minimum step of its device, the devices with a step first. One activation per device through flexibility.activate(), each carried out as a command that is only proposed, all or none. Returns the activations, their devices and the power asked of each. Refuses offer_not_found (also for an offer the person cannot read), not_allowed (an offer the person reads and may not order on), offer_not_accepted, activation_period_invalid, offer_capacity_undecided (a device saying neither what it can give nor what the offer allows of it), activation_power_invalid (more than the devices that take part can give), offer_volume_exceeded (more, with what is already asked under the offer at the same instant, than the volume it offers; flexibility.offer_asked_kw()), activation_step_invalid (a remainder the steps cannot hold), and what flexibility.activate() refuses.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -286,6 +286,67 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/offer_asked_kw": {
+      "post": {
+        "operationId": "flexibility.offer_asked_kw",
+        "summary": "flexibility.offer_asked_kw()",
+        "description": "The most power asked under an offer at once from a start to an end, kW, in its direction: the sum of the power of the activations under it that run at the same instant and whose command still holds (neither dismissed nor failed), the activation named last left out. Read each time from the activations the person reads, stored nowhere; zero when nothing is asked. What the volume of the offer (volume_kw) is checked against.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_offer_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_start_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_end_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_except": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_offer_id",
+                  "p_start_at",
+                  "p_end_at"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "number"
                 }
               }
             }

@@ -8,6 +8,10 @@ release may break, and says how. How a release is cut:
 
 ## [Unreleased]
 
+### Added
+
+- An offer is never asked more at once than the volume it offers — module `flexibility` 0.21.0. `flexibility.offer_asked_kw(offer, from, to)` gives the most power asked under an offer at once over a period, from the activations whose command still holds (neither dismissed nor failed). An order on the offer (`activate_offer()`, the MCP tool `flexibility_activate_offer`), an activation of one device under it, or a change of the power an activation asks, that would take it past its volume is refused `offer_volume_exceeded`, with the power already asked and the volume; a dismissed command frees what it held. No table, no column: the volume stays written once, on the offer. `modules/flexibility/supabase/migrations/0021_offer_volume.sql`.
+
 ## [0.7.0] — 2026-12-08
 
 The `heat` module, from a heat device to heat shared on a network and the cost of a MWh delivered; the offers of the `flexibility` module, pooled over a group, ordered, delivered and shared; API keys rotated, bound to networks and delegated to a participant; import jobs and signed webhooks; inviting a person, signing in and reaching a hosted MCP server from the command line; and `@nexgen-os/core` under MIT.

@@ -107,6 +107,23 @@ from flexibility.power_down_available('<production series>', '2026-06-01T06:00:0
 select devices, capacity_kw, volume_kw from flexibility.offer_capacity('<offer>');
 ```
 
+- An offer is never asked more at once than the volume it offers. Its
+  volume (`volume_kw`) is the limit of the market, what the party it is
+  made to may ask of the pool, beside what each device declares and what
+  the offer allows of it. `flexibility.offer_asked_kw(offer, from, to)`
+  gives the most power asked under the offer at once over a period, kW:
+  the sum of the activations under it that run at the same instant and
+  whose command still holds — neither dismissed nor failed, as the
+  forecast reads them. An order (`activate_offer()`), an activation of one
+  device under the offer, or a change of the power an activation asks,
+  that would take it past the volume is refused `offer_volume_exceeded`,
+  with the power already asked and the volume; a command dismissed frees
+  what it held. Read each time, stored nowhere.
+
+```sql
+select flexibility.offer_asked_kw('<offer>', '2026-06-01T18:00:00Z', '2026-06-01T19:00:00Z');
+```
+
 - `flexibility.offer_forecast(offer, step)`: the flexibility an offer can
   still give over its window, bucket by bucket of `step` (15 minutes by
   default, dated at its start, in UTC), the grid on which the party it is
@@ -209,7 +226,7 @@ insert into flexibility.offer_devices (offer_id, device_id) values ('<offer>', '
   what the device declares — the power in its direction, its minimum step,
   its shortest and longest activation — and, when it names an offer,
   against it: accepted, one of its devices, its direction, inside its
-  window; kept in `flexibility.activations`
+  window, within its volume with what is already asked under it; kept in `flexibility.activations`
   and carried out as a command (`actions.command()`) on the setpoint series
   of power of the device, at its start, with the source ref
   `flexibility.activations:<id>`. The command is proposed: the person, or
@@ -328,7 +345,7 @@ forecast production of a device), `step_unsupported`, and what
 `device_not_flexible`, `module_required`, `direction_invalid`,
 `activation_period_invalid`, `activation_duration_invalid`,
 `activation_power_invalid`, `activation_step_invalid`, `offer_not_accepted`,
-`activation_outside_offer`, `activation_outside_participation`, `time_zone_required` (a period without a time zone), and what `actions.command()` refuses. Refusals of a change of the period or of the group of a participant (`join_date`, `leave_date`, `parent_id`) with a command still waiting under an offer: `time_zone_required` (a period without a time zone). Refusals
+`activation_outside_offer`, `activation_outside_participation`, `offer_volume_exceeded` (more, with what is already asked under the offer at the same instant, than its volume), `time_zone_required` (a period without a time zone), and what `actions.command()` refuses. Refusals of a change of the period or of the group of a participant (`join_date`, `leave_date`, `parent_id`) with a command still waiting under an offer: `time_zone_required` (a period without a time zone). Refusals
 of an offer: `offer_product_country`, `offer_direction_invalid`,
 `offer_volume_invalid`, `offer_device_foreign`. Refusals of `settle()`: `activation_not_found`,
 `baseline_method_unknown`, `series_not_found`, `delivery_series_required`
@@ -340,7 +357,8 @@ and what `resample()` refuses. Refusals of `offer_read()`, `offer_capacity()` an
 `activation_period_invalid`, `offer_capacity_undecided` (a device that says
 neither what it can give in the direction of the offer nor what the offer
 allows of it), `activation_power_invalid` (more than the devices that take
-part can give), `activation_step_invalid` (a rest the steps of the devices
+part can give), `offer_volume_exceeded` (more, with the orders already
+asked at the same instant, than the volume offered), `activation_step_invalid` (a rest the steps of the devices
 cannot hold), and what `activate()` refuses. Refusals of `monthly()`: `device_not_flexible`
 (also for a device the person cannot read), `period_invalid`,
 `baseline_method_unknown`, `time_zone_required` (a participant without a
@@ -354,8 +372,8 @@ shift; a minimum operating point below which a device cannot run; the ramp back
 to the operating point after an activation, and the notice, which is held
 and not yet applied; the volume of an offer against the power its devices
 can give, which is the person's to say; the operating point of each device in the forecast of an offer, which reads what it declares and not a forecast series of its production or its consumption, and the power an activation in one direction frees in the other; the period a participant takes part
-in a pool kept as a history when it moves from one group to another, and the limits a household and the market each set
-on what its devices give; another split of an order than pro rata to what
+in a pool kept as a history when it moves from one group to another, the limit a household sets
+on what its devices give, and the capacity a market prequalified, which the volume of an offer does not check; another split of an order than pro rata to what
 each device can give (by the cost of each, or by what each has already
 given); the penalty of an activation that fell
 short, which reads the rules of its product and comes with them; no pack publishes a product yet.

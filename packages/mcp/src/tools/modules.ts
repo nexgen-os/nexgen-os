@@ -338,7 +338,7 @@ export const MODULE_TOOLS: Tool[] = [
     name: 'flexibility_activate_offer',
     title: 'Order on an offer',
     module: 'flexibility',
-    description: 'One order on an accepted flexibility offer (flexibility.activate_offer()): the power asked of the pool in the direction of the offer, from a start to an end, split over the devices that take part pro rata to what each can give, all or none. Each share is an activation carried out as a command proposed by you: nothing reaches a device until the person validates it with actions_validate. Read flexibility_offer_forecast first; only on the person\'s word.',
+    description: 'One order on an accepted flexibility offer (flexibility.activate_offer()): the power asked of the pool in the direction of the offer, from a start to an end, split over the devices that take part pro rata to what each can give, all or none, and never more at once, with the orders already asked, than the volume offered (offer_volume_exceeded; flexibility_offer_orders says what is asked). Each share is an activation carried out as a command proposed by you: nothing reaches a device until the person validates it with actions_validate. Read flexibility_offer_forecast first; only on the person\'s word.',
     input: z.object({
       offer_id: uuid, start_at: instant, end_at: instant, requested_kw: z.number().positive(),
       requested_role: z.string().optional().describe('The market role of whoever asks, as the person names it'),
