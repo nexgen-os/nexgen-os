@@ -310,7 +310,7 @@ own README.
 | `activation_duration_invalid` | `flexibility.activate()` | … outside … to … |
 | `activation_not_found` | `flexibility.settle()` | … |
 | `activation_outside_offer` | `flexibility.activations_offer()` | … … from … to … on …, the offer is … from … to … |
-| `activation_outside_participation` | `flexibility.activations_offer()` | … takes part from … to …, the activation runs from … to … |
+| `activation_outside_participation` | `flexibility.activations_offer()` | … is no longer held by the participant that offers …, the activation runs from … to …<br>… takes part from … to …, the activation runs from … to … |
 | `activation_period_invalid` | `flexibility.activate()`, `flexibility.activate_offer()` | from … to … |
 | `activation_power_invalid` | `flexibility.activate()`, `flexibility.activate_offer()`, `flexibility.activations_offer()` | … kW asked, the devices of offer … that take part can give … kW …<br>… kW asked, the offer … allows … kW of …<br>… kW asked, … kW … at most |
 | `activation_step_invalid` | `flexibility.activate()`, `flexibility.activate_offer()` | … kW is not a multiple of … kW<br>… kW of the … kW asked of offer … fall between the steps of its devices |

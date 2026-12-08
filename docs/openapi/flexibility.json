@@ -809,7 +809,7 @@
       "post": {
         "operationId": "flexibility.participation_gaps",
         "summary": "flexibility.participation_gaps()",
-        "description": "The participants that do not take part when a device is asked from a start to an end under an offer of a participant: the participant of the device, and each group between it and the one that offers, whose join_date is after the day it starts or whose leave_date is before the day it ends, in its time zone (a group has no place: that of the participant of the device), the leave day included. Empty when all take part. Refuses time_zone_required for a period without a time zone.",
+        "description": "The participants that do not take part when a device is asked from a start to an end under an offer of a participant: the participant of the device, and each group between it and the one that offers, whose join_date is after the day it starts or whose leave_date is before the day it ends, in its time zone (a group has no place: that of the participant of the device), the leave day included (held true); and the participant of the device when the one that offers no longer holds it, moved to another group (held false). Empty when all take part. Refuses time_zone_required for a period without a time zone.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -874,6 +874,9 @@
                       "leave_date": {
                         "type": "string",
                         "format": "date"
+                      },
+                      "held": {
+                        "type": "boolean"
                       }
                     }
                   }
