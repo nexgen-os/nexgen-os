@@ -590,11 +590,12 @@ describe('an offer of a group', () => {
   });
 
   it('splits one order on the offer over the devices that take part, pro rata to what each can give', async () => {
-    // A second offer of the group, 5 kW downwards: the supplier lets House 1
-    // give 2 kW of its battery, House 2 the 3 kW its battery declares.
+    // A second offer of the group, 15 kW downwards, room for the orders below
+    // asked at the same time: the supplier lets House 1 give 2 kW of its
+    // battery, House 2 the 3 kW its battery declares.
     const ordered = (await one<{ id: string }>(db,
       `insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh)
-       values ($1, 'zz_reserve_down', 'down', $2, $3, 5, 120) returning id`, [group, at(0), at(120)])).id;
+       values ($1, 'zz_reserve_down', 'down', $2, $3, 15, 120) returning id`, [group, at(0), at(120)])).id;
     await db.query(`insert into flexibility.offer_devices (offer_id, device_id, max_kw) values ($1, $2, 2), ($1, $3, null)`,
       [ordered, batteries[0], batteries[1]]);
     const order = (kw: number, ref: string, from = at(15), to = at(45)) => db.query<{ device_id: string; requested_kw: string }>(
@@ -943,6 +944,52 @@ describe('an offer of a group', () => {
     await db.query(`update participants set parent_id = $2 where id = $1`, [houses[1], street]);
     expect((await commands(batteries[1])).map((c) => c.status)).toEqual(['dismissed']);
     expect((await gaps()).rows).toEqual([]);
+  });
+
+  it('is never asked more at once than the volume it offers', async () => {
+    // An offer of the group on 5 June, 4 kW downwards from 10:00 to 12:00; its
+    // two batteries can give 3 kW each, 6 kW together, more than it offers.
+    const t = (h: number) => new Date(Date.UTC(2026, 5, 5) + h * 3_600_000).toISOString();
+    const capped = (await one<{ id: string }>(db,
+      `insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh, status)
+       values ($1, 'zz_reserve_down', 'down', $2, $3, 4, 120, 'accepted') returning id`, [group, t(10), t(12)])).id;
+    await pool(capped, batteries[0]);
+    await pool(capped, batteries[1]);
+    const order = (kw: number, ref: string, from: number, to: number) => db.query(
+      `select * from flexibility.activate_offer($1, $2, $3, $4, null, 'balance_responsible', $5)`, [capped, t(from), t(to), kw, ref]);
+    const asked = async (from: number, to: number) => Number((await one<{ kw: string }>(db,
+      `select flexibility.offer_asked_kw($1, $2, $3) kw`, [capped, t(from), t(to)])).kw);
+    const kept = async (ref: string) => (await db.query(`select 1 from flexibility.activations where external_ref = $1`, [ref])).rows.length;
+
+    // More than the volume in one order: refused, nothing kept, though the batteries could give it.
+    expect(await refusal(() => order(5, 'CAP-X', 10, 11))).toBe('offer_volume_exceeded');
+    expect(await kept('CAP-X')).toBe(0);
+
+    // 3 kW from 10:00 to 11:00; from 10:30, 2 kW more would make 5: refused; 1 kW makes 4.
+    await order(3, 'CAP-1', 10, 11);
+    expect(await refusal(() => order(2, 'CAP-X', 10.5, 11.5))).toBe('offer_volume_exceeded');
+    await order(1, 'CAP-2', 10.5, 11.5);
+    // At 11:00 the first order has ended: 3 kW more make 4 again.
+    await order(3, 'CAP-3', 11, 12);
+    expect(await asked(10, 12)).toBe(4);
+    expect(await asked(10, 10.5)).toBe(3);
+    expect(await asked(11.5, 12)).toBe(3);
+
+    // One device asked under the offer, or an activation asking more, is held to it as well.
+    expect(await refusal(() => db.query(
+      `select flexibility.activate($1, 'down', $2, $3, 0.5, null, null, 'CAP-X', 'person', $4)`,
+      [batteries[0], t(11.25), t(11.5), capped]))).toBe('offer_volume_exceeded');
+    expect(await refusal(() => db.query(
+      `update flexibility.activations set requested_kw = requested_kw + 0.5 where external_ref = 'CAP-2'`))).toBe('offer_volume_exceeded');
+    expect(await kept('CAP-X')).toBe(0);
+
+    // A command dismissed frees what it held: the party the offer is made to asks anew.
+    const first = (await db.query<{ command_id: string }>(
+      `select command_id from flexibility.activations where external_ref = 'CAP-1'`)).rows.map((r) => r.command_id);
+    for (const command of first) await db.query(`select actions.move($1, 'dismissed')`, [command]);
+    expect(await asked(10, 10.5)).toBe(0);
+    await order(3, 'CAP-4', 10, 10.5);
+    expect(await asked(10, 12)).toBe(4);
   });
 });
 
