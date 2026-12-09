@@ -20,8 +20,7 @@
 
 import { readFileSync } from 'node:fs';
 import {
-  trimSlash,
-  GestureError, meterSeriesOfR6x, readMeterFile, requireMandate,
+  GestureError, meterSeriesOfR6x, readMeterFile, requireMandate, trimSlash,
   type CollectedSeries, type MeterDataHub, type MeterDataProvider, type MeterOfHub, type MeterReadingOptions, type SourceRow,
 } from '@nexgen-os/connector';
 

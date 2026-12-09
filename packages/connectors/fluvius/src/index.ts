@@ -21,8 +21,7 @@
 
 import { X509Certificate, createHash, createSign, randomUUID } from 'node:crypto';
 import {
-  trimSlash,
-  GestureError, requireMandate,
+  GestureError, requireMandate, trimSlash,
   type CollectedSeries, type MeterDataHub, type MeterDataProvider, type MeterOfHub, type MeterReadingOptions,
 } from '@nexgen-os/connector';
 import { instantsOf } from '@nexgen-os/enedis-r6x';

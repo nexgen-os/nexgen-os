@@ -14,8 +14,7 @@
 // check returned, and the collection order without the holder it names.
 
 import {
-  trimSlash,
-  GestureError, requireMandate,
+  GestureError, requireMandate, trimSlash,
   type CollectedSeries, type MeterDataHub, type MeterDataProvider, type MeterMandate, type MeterOfHub, type MeterReadingOptions,
 } from '@nexgen-os/connector';
 import { durationMs } from '@nexgen-os/enedis-r6x';
