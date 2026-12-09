@@ -28,6 +28,8 @@ services expect. No database, no network.
 | `GestureError`, `refusalCode()` | a refusal with its name first and the sentence that explains it, the one error class of every surface |
 | `SourceRow` | the `sources` row a connector package ships, with its licence and retention; `registerSource()` of the core writes it |
 | `Fetch` | the subset of `fetch` a connector calls, so a test or a proxy can stand in |
+| `getJson()` | the JSON body of a GET through the `Fetch` given, `Accept: application/json` sent; another status refused by the name the connector gives (`geocoder_unavailable: 503 from …`), a secret of the address kept out of the message by its `shown` form |
+| `trimSlash()` | the base address of a service without its trailing slashes, ready for a path |
 | `azimuthFromSouth()` | an azimuth clockwise from true north counted from south, west positive, in (-180, 180] — the convention of PVGIS, Open-Meteo and PVsyst |
 
 ```ts
