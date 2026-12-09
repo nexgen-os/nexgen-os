@@ -312,7 +312,7 @@ own README.
 | `activation_outside_offer` | `flexibility.activations_offer()` | … … from … to … on …, the offer is … from … to … |
 | `activation_outside_participation` | `flexibility.activations_offer()` | … is no longer held by the participant that offers …, the activation runs from … to …<br>… takes part from … to …, the activation runs from … to … |
 | `activation_period_invalid` | `flexibility.activate()`, `flexibility.activate_offer()` | from … to … |
-| `activation_power_invalid` | `flexibility.activate()`, `flexibility.activate_offer()`, `flexibility.activations_offer()` | … kW asked, the devices of offer … that take part can give … kW …<br>… kW asked, the offer … allows … kW of …<br>… kW asked, … kW … at most |
+| `activation_power_invalid` | `flexibility.activate()`, `flexibility.activate_offer()`, `flexibility.activations_offer()`, `flexibility.activations_power()` | … kW asked … of … from … to …, … kW already asked of the … kW it can give<br>… kW asked, the devices of offer … that take part can give … kW …<br>… kW asked, the offer … allows … kW of …<br>… kW asked, … kW … at most |
 | `activation_step_invalid` | `flexibility.activate()`, `flexibility.activate_offer()` | … kW is not a multiple of … kW<br>… kW of the … kW asked of offer … fall between the steps of its devices |
 | `baseline_method_unknown` | `flexibility.monthly()`, `flexibility.offer_delivery()`, `flexibility.offer_shares()`, `flexibility.settle()` | … |
 | `baseline_values_required` | `flexibility.settle()` | no value of … from … to … |
@@ -321,7 +321,7 @@ own README.
 | `device_not_flexible` | `flexibility.activate()`, `flexibility.monthly()` | … has no row in flexibility.devices |
 | `device_not_found` | `flexibility.devices_organisation()` | … |
 | `direction_invalid` | `flexibility.activate()` | … |
-| `household_limit_exceeded` | `flexibility.activations_household()` | … kW asked … of … from … to …, its household allows … kW |
+| `household_limit_exceeded` | `flexibility.activations_household()`, `flexibility.activations_power()` | … kW asked … of … from … to …, its household allows … kW<br>… kW asked … of … from … to …, … kW already asked of the … kW its household allows |
 | `module_required` | `flexibility.activate()` | an activation is a command of the actions module, which is not installed |
 | `not_allowed` | `flexibility.activate_offer()` | an order on offer … is asked with data.write or flexibility.order |
 | `offer_capacity_undecided` | `flexibility.activate_offer()` | a device of offer … says neither what it can give … nor what the offer allows of it<br>a device of offer … says neither what it can give …, nor what the offer allows of it, nor what its household allows |
