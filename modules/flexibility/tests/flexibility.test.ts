@@ -991,6 +991,74 @@ describe('an offer of a group', () => {
     await order(3, 'CAP-4', 10, 10.5);
     expect(await asked(10, 12)).toBe(4);
   });
+
+  it('gives no more than its household allows, which the household says on its device', async () => {
+    // An offer of the group on 6 June, 6 kW downwards from 10:00 to 12:00;
+    // the two batteries declare 3 kW each. The account of House 1 allows its
+    // battery 1 kW from 11:00, with the consent it already gives.
+    const t = (h: number) => new Date(Date.UTC(2026, 5, 6) + h * 3_600_000).toISOString();
+    const HOUSE_1 = '00000000-0000-4000-8000-0000000000d1';
+    const HOUSE_2 = '00000000-0000-4000-8000-0000000000d2';
+    await db.query(`insert into auth.users (id, email) values ($1, 'house1@example.org'), ($2, 'house2@example.org') on conflict do nothing`,
+      [HOUSE_1, HOUSE_2]);
+    await db.query('update participants set user_id = $2 where id = $1', [houses[0], HOUSE_1]);
+    await db.query('update participants set user_id = $2 where id = $1', [houses[1], HOUSE_2]);
+    const allows = (user: string, battery: string, kw: number, from: number, to: number | null = null) =>
+      asUser(db, user, async () => (await db.query(
+        `insert into attributes (object_kind, object_id, attribute_type, value, valid_from, valid_to, source)
+         values ('device', $1, 'flexibility_household_down_kw', $2, $3, $4, 'the household, in its app') returning id`,
+        [battery, JSON.stringify(kw), t(from), to === null ? null : t(to)])).rows);
+
+    const limited = (await one<{ id: string }>(db,
+      `insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh, status)
+       values ($1, 'zz_reserve_down', 'down', $2, $3, 6, 120, 'accepted') returning id`, [group, t(10), t(12)])).id;
+    await pool(limited, batteries[0]);
+    await pool(limited, batteries[1]);
+
+    // The household writes it on its own device, and on no other.
+    expect(await allows(HOUSE_1, batteries[0], 1, 11)).toHaveLength(1);
+    expect(await refusal(() => allows(HOUSE_2, batteries[0], 0, 10))).not.toBe('accepted');
+    expect(await refusal(() => allows(HOUSE_1, batteries[0], -1, 10))).toBe('invalid_value');
+
+    // What the offer may ask of each device: the lesser of the three layers, over the period.
+    const kw = async (device: string, from: number, to: number | null = null) => (await one<{ kw: string | null }>(db,
+      `select flexibility.offer_device_kw($1, $2, $3, $4) kw`, [limited, device, t(from), to === null ? null : t(to)])).kw;
+    expect(Number(await kw(batteries[0], 10, 11))).toBe(3);
+    expect(Number(await kw(batteries[0], 10, 12))).toBe(1);
+    expect(Number(await kw(batteries[0], 11))).toBe(1);
+    expect(Number(await kw(batteries[1], 10, 12))).toBe(3);
+    expect((await one<{ kw: string | null }>(db, `select flexibility.household_kw($1, 'down', $2, $3) kw`,
+      [batteries[1], t(10), t(12)])).kw).toBeNull();
+
+    // The forecast and the capacity read it: 6 kW from 10:00, 4 kW from 11:00, 4 kW now.
+    const forecast = await db.query<{ capacity_kw: string }>(
+      `select capacity_kw from flexibility.offer_forecast($1, '1 hour')`, [limited]);
+    expect(forecast.rows.map((r) => Number(r.capacity_kw))).toEqual([6, 4]);
+    expect(Number((await one<{ capacity_kw: string }>(db,
+      `select capacity_kw from flexibility.offer_capacity($1)`, [limited])).capacity_kw)).toBe(4);
+
+    // An order is split within it: 5 kW cannot be given from 11:00, 4 kW are 1 and 3.
+    const order = (kwAsked: number, ref: string, from: number, to: number) => db.query<{ device_id: string; requested_kw: string }>(
+      `select * from flexibility.activate_offer($1, $2, $3, $4, null, 'balance_responsible', $5)`, [limited, t(from), t(to), kwAsked, ref]);
+    expect(await refusal(() => order(5, 'HH-X', 11, 12))).toBe('activation_power_invalid');
+    const split = await order(4, 'HH-1', 11, 12);
+    expect(Object.fromEntries(split.rows.map((r) => [r.device_id, Number(r.requested_kw)])))
+      .toEqual({ [batteries[0]]: 1, [batteries[1]]: 3 });
+
+    // Any activation of the device, under an offer or not, is held to it.
+    expect(await refusal(() => db.query(
+      `select flexibility.activate($1, 'down', $2, $3, 1.5, null, null, 'HH-X')`, [batteries[0], t(11), t(11.5)]))).toBe('household_limit_exceeded');
+    expect(await refusal(() => db.query(
+      `update flexibility.activations set requested_kw = 2 where external_ref = 'HH-1' and device_id = $1`, [batteries[0]])))
+      .toBe('household_limit_exceeded');
+
+    // House 2 withdraws its consent from 10:00 to 11:00: zero, and battery 1 alone gives then.
+    expect(await allows(HOUSE_2, batteries[1], 0, 10, 11)).toHaveLength(1);
+    expect(await refusal(() => order(4, 'HH-X', 10, 11))).toBe('activation_power_invalid');
+    const alone = await order(3, 'HH-2', 10, 11);
+    expect(alone.rows.map((r) => [r.device_id, Number(r.requested_kw)])).toEqual([[batteries[0], 3]]);
+    expect((await db.query(`select 1 from flexibility.activations where external_ref = 'HH-X'`)).rows).toHaveLength(0);
+  });
 });
 
 describe('the activations of a device, month by month', () => {
