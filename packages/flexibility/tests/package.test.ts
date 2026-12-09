@@ -222,8 +222,9 @@ describe('parity with flexibility.monthly()', () => {
       (await one<{ id: string }>(db, `select install_device($1, 'solar', $2, null, 10, '2025-01-01') id`, [site, name])).id;
     devices.a = await install('Roof PV');
     devices.b = await install('Carport PV');
-    // A declares both powers; B can be asked nothing upwards and declares nothing downwards.
-    await db.query(`insert into flexibility.devices (id, power_up_kw, power_down_kw) values ($1, 3, 4.5), ($2, 0, null)`, [devices.a, devices.b]);
+    // A declares both powers; B declares nothing yet, and once asked can be asked
+    // nothing more upwards (below) and declares nothing downwards.
+    await db.query(`insert into flexibility.devices (id, power_up_kw, power_down_kw) values ($1, 3, 4.5), ($2, null, null)`, [devices.a, devices.b]);
     // One offer each way, both devices pooled, accepted.
     const offers: Record<Direction, string> = { up: '', down: '' };
     for (const direction of ['up', 'down'] as const) {
@@ -266,6 +267,8 @@ describe('parity with flexibility.monthly()', () => {
                         values ($1, 'meter_before_meter_after', 'parity test', '{}', $2)`, [id, JSON.stringify(results)]);
       }
     }
+    // An activation is never asked past what its device declares: B says its capacity of zero upwards afterwards.
+    await db.query(`update flexibility.devices set power_up_kw = 0 where id = $1`, [devices.b]);
   });
 
   afterAll(async () => {

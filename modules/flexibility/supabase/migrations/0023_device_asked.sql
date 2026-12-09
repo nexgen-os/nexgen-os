@@ -26,9 +26,9 @@
 --     give, what the forecast shows.
 --
 -- One trigger, `activations_power`, run after the checks of the offer,
--- takes the place of
--- `activations_household`. No table, no column: what is asked stays written
--- once, in the activations (decision 0065).
+-- takes the place of `activations_household`; it holds an activation
+-- written without `activate()` too. No table, no column: what is asked stays
+-- written once, in the activations (decision 0065).
 
 set search_path = nexgen, extensions;
 
@@ -233,3 +233,4 @@ grant execute on function flexibility.activate_offer(uuid, timestamptz, timestam
 update modules
    set version = '0.23.0',
        description = 'What a device can be asked upwards and downwards from its operating point, with the same id, the power a generator can give up interval by interval, read from its production series, the offers that pool the devices of a participant, or of the participants a group holds, each up to the power the offer may ask of it and the power its household allows, never asked more at once than it can give, and the power they can give together, now and quarter hour by quarter hour over the window, for a product of its pack, never asked more at once than the volume offered, read by the party an offer is made to with flexibility.read and never a household, which asks its orders with flexibility.order and reads where they stand, the activations asked of them while they take part and are held by the group that offers, one by one or as one order on the offer split over its devices, each carried out as a command, the commands still waiting dismissed when a household leaves or moves to another group, what each delivered against a named baseline and was paid, what an offer delivered over its activations and the share of each participant in it, and what they gave month by month.'
+ where code = 'flexibility';
