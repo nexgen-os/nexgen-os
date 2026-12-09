@@ -108,7 +108,7 @@
       "post": {
         "operationId": "flexibility.activate_offer",
         "summary": "flexibility.activate_offer()",
-        "description": "One order on an offer, split over the devices it pools, asked by whoever writes them (data.write) or by the party the offer is made to (flexibility.order): the power asked (kW, in the direction of the offer) from a start to an end, by whom, in which role, with which reference, shared pro rata to what each device that takes part on those days can give (the lesser of offer_devices.max_kw and what it declares), each share rounded down to the watt and to the minimum step of its device, the devices with a step first. One activation per device through flexibility.activate(), each carried out as a command that is only proposed, all or none. Returns the activations, their devices and the power asked of each. Refuses offer_not_found (also for an offer the person cannot read), not_allowed (an offer the person reads and may not order on), offer_not_accepted, activation_period_invalid, offer_capacity_undecided (a device saying neither what it can give nor what the offer allows of it), activation_power_invalid (more than the devices that take part can give), offer_volume_exceeded (more, with what is already asked under the offer at the same instant, than the volume it offers; flexibility.offer_asked_kw()), activation_step_invalid (a remainder the steps cannot hold), and what flexibility.activate() refuses.",
+        "description": "One order on an offer, split over the devices it pools, asked by whoever writes them (data.write) or by the party the offer is made to (flexibility.order): the power asked (kW, in the direction of the offer) from a start to an end, by whom, in which role, with which reference, shared pro rata to what each device that takes part on those days can give over the period (flexibility.offer_device_kw(): the lesser of offer_devices.max_kw, what it declares and what its household allows), each share rounded down to the watt and to the minimum step of its device, the devices with a step first. One activation per device through flexibility.activate(), each carried out as a command that is only proposed, all or none. Returns the activations, their devices and the power asked of each. Refuses offer_not_found (also for an offer the person cannot read), not_allowed (an offer the person reads and may not order on), offer_not_accepted, activation_period_invalid, offer_capacity_undecided (a device saying neither what it can give, nor what the offer allows of it, nor what its household allows), activation_power_invalid (more than the devices that take part can give), offer_volume_exceeded (more, with what is already asked under the offer at the same instant, than the volume it offers; flexibility.offer_asked_kw()), activation_step_invalid (a remainder the steps cannot hold), and what flexibility.activate() refuses.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -184,6 +184,66 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/household_kw": {
+      "post": {
+        "operationId": "flexibility.household_kw",
+        "summary": "flexibility.household_kw()",
+        "description": "The most power the household of a device allows it to be asked in a direction (up or down) from a start to an end, kW: the lowest of its attributes flexibility_household_up_kw or flexibility_household_down_kw that hold over the period, at the start alone when the end is left out; zero gives nothing; null when the household says nothing. Read each time from the attributes the person reads, stored nowhere.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_device_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_direction": {
+                    "type": "string"
+                  },
+                  "p_start_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_end_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_device_id",
+                  "p_direction",
+                  "p_start_at"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "number"
                 }
               }
             }
@@ -361,7 +421,7 @@
       "post": {
         "operationId": "flexibility.offer_capacity",
         "summary": "flexibility.offer_capacity()",
-        "description": "The power an offer can give in its direction, kW: the sum over the devices it pools of the lesser of what the offer allows of each (offer_devices.max_kw) and what the device declares in that direction (power_down_kw or power_up_kw); null when one device says neither; zero without a device. With the number of devices and the volume offered. Read each time, stored nowhere. Refuses offer_not_found (also for an offer the person cannot read).",
+        "description": "The power an offer can give in its direction now, kW: the sum over the devices it pools of what the offer may ask of each (flexibility.offer_device_kw(): the lesser of offer_devices.max_kw, what the device declares in that direction and what its household allows now); null when one device says none of the three; zero without a device. With the number of devices and the volume offered. Read each time, stored nowhere. Refuses offer_not_found (also for an offer the person cannot read).",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -561,11 +621,72 @@
         }
       }
     },
+    "/rpc/offer_device_kw": {
+      "post": {
+        "operationId": "flexibility.offer_device_kw",
+        "summary": "flexibility.offer_device_kw()",
+        "description": "What an offer may ask of one of the devices it pools from a start to an end, kW, in the direction of the offer: the lesser of what the offer allows of it (offer_devices.max_kw), what the device declares in that direction (power_up_kw or power_down_kw) and what its household allows over the period (flexibility.household_kw()), at the start alone when the end is left out; null when none of the three says, or when the offer does not pool the device. The one place this lesser is taken, read by activate_offer(), offer_forecast() and offer_capacity(). Read each time, stored nowhere.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_offer_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_device_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_start_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_end_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_offer_id",
+                  "p_device_id",
+                  "p_start_at"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/offer_forecast": {
       "post": {
         "operationId": "flexibility.offer_forecast",
         "summary": "flexibility.offer_forecast()",
-        "description": "The flexibility an offer can still give over its window, bucket by bucket of the step (15 minutes by default, dated at its start, UTC): the devices of the offer that take part in the bucket (their participant and each group up to the one that offers, flexibility.participation_gaps()), the power they can give in the direction of the offer (kW, the lesser of offer_devices.max_kw and what each declares, as flexibility.offer_capacity()), the power already asked of them in that direction over the bucket (kW, its mean, under any offer or none; an activation whose command was dismissed or failed holds nothing), the power still available (kW, device by device, never below zero), its energy over the bucket (kWh) and the energy cumulated from the start of the window (kWh). Null where a device says neither what it can give nor what the offer allows of it, and in the cumulated energy from there on. A forecast, not a limit: read each time, stored nowhere. Refuses offer_not_found (also for an offer the person cannot read), step_unsupported (a step of a day or more, or one that does not divide the window), and time_zone_required (a period without a time zone).",
+        "description": "The flexibility an offer can still give over its window, bucket by bucket of the step (15 minutes by default, dated at its start, UTC): the devices of the offer that take part in the bucket (their participant and each group up to the one that offers, flexibility.participation_gaps()), the power they can give in the direction of the offer (kW, flexibility.offer_device_kw() over the bucket: the lesser of offer_devices.max_kw, what each declares and what its household allows), the power already asked of them in that direction over the bucket (kW, its mean, under any offer or none; an activation whose command was dismissed or failed holds nothing), the power still available (kW, device by device, never below zero), its energy over the bucket (kWh) and the energy cumulated from the start of the window (kWh). Null where a device says neither what it can give, nor what the offer allows of it, nor what its household allows, and in the cumulated energy from there on. A forecast, not a limit: read each time, stored nowhere. Refuses offer_not_found (also for an offer the person cannot read), step_unsupported (a step of a day or more, or one that does not divide the window), and time_zone_required (a period without a time zone).",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

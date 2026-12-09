@@ -96,10 +96,37 @@ from flexibility.power_down_available('<production series>', '2026-06-01T06:00:0
   `offer_devices`: what it was asked and delivered stays its history, and a
   household that comes back is not asked again.
 
+- A household says what its devices give, and every order respects it.
+  On its device, with the consent it already gives and withdraws
+  (`account.consent`), the account of a participant writes the most power
+  it allows downwards or upwards: the attributes
+  `flexibility_household_down_kw` and `flexibility_household_up_kw`, kW,
+  zero for nothing, dated by the period of the attribute (`valid_from`,
+  `valid_to`; history kept by closing a period and opening the next).
+  `flexibility.household_kw(device, direction, from, to)` reads the lowest
+  over a period, null when the household says nothing. What an offer may
+  ask of one of its devices is the lesser of the three layers it reads —
+  what the offer allows (`max_kw`), what the device declares, what its
+  household allows — taken in one place,
+  `flexibility.offer_device_kw(offer, device, from, to)`, which the split of
+  an order, the forecast and the capacity read. Any activation of the
+  device, under an offer or not, that asks more is refused
+  `household_limit_exceeded`. A limit lowered after an order leaves the
+  commands already asked as they are: the household dismisses them, as any
+  command it decides. No table, no column: the limit is written once, by
+  the household, on its device.
+
+```sql
+insert into attributes (object_kind, object_id, attribute_type, value, valid_from, source)
+values ('device', '<battery>', 'flexibility_household_down_kw', '2', '2026-06-01T00:00:00Z', 'the household, in its app');
+select flexibility.offer_device_kw('<offer>', '<battery>', '2026-06-01T18:00:00Z', '2026-06-01T19:00:00Z');
+```
+
 - `flexibility.offer_capacity(offer)`: the power an offer can give in its
-  direction, kW — the sum over its devices of the lesser of what the offer
-  allows of each (`max_kw`) and what the device declares in that direction;
-  null when one device says neither, zero without a device; with the number
+  direction now, kW — the sum over its devices of what the offer may ask of
+  each (`offer_device_kw()`: the lesser of what the offer allows, what the
+  device declares in that direction and what its household allows now);
+  null when one device says none of the three, zero without a device; with the number
   of devices and the volume offered. The figure the party an offer is made
   to reads of a pool, never a household. Read each time, stored nowhere.
 
@@ -129,14 +156,15 @@ select flexibility.offer_asked_kw('<offer>', '2026-06-01T18:00:00Z', '2026-06-01
   default, dated at its start, in UTC), the grid on which the party it is
   made to plans its orders: the devices that take part in the bucket (as
   `participation_gaps()` reads it), the power they can give in the direction
-  of the offer (`capacity_kw`, as `offer_capacity()` reads it), the power
+  of the offer (`capacity_kw`, `offer_device_kw()` over the bucket, what
+  each household allows then included), the power
   already asked of them in that direction over the bucket (`asked_kw`, its
   mean, under this offer, another or none; an activation whose command was
   dismissed or failed holds nothing), the power still available
   (`available_kw`, device by device, never below zero), its energy
   (`available_kwh`) and the energy cumulated from the start of the window
-  (`cumulative_kwh`). A device that says neither what it can give nor what
-  the offer allows of it leaves the bucket undecided, null, and the
+  (`cumulative_kwh`). A device that says neither what it can give, nor what
+  the offer allows of it, nor what its household allows leaves the bucket undecided, null, and the
   cumulated energy from there on. A forecast, never a limit: read each
   time, stored nowhere.
 
@@ -244,9 +272,9 @@ select flexibility.activate('<device>', 'down', '2026-06-01T06:00:00Z', '2026-06
   requested_role, external_ref, source)`: one order on an offer, the power
   the party it is made to asks of the pool in the direction of the offer,
   split over its devices — never a household it names. The power is shared
-  pro rata to what each device that takes part on those days can give (the
-  lesser of what the offer allows of it and what it declares, as
-  `offer_capacity()` reads it), each share rounded down to the watt and to
+  pro rata to what each device that takes part on those days can give over
+  the period (`offer_device_kw()`: the lesser of what the offer allows of
+  it, what it declares and what its household allows), each share rounded down to the watt and to
   the minimum step of its device, the devices with a step first so that the
   ones without absorb what the rounding left. One activation per device
   through `activate()`, each carried out as a command, all or none; the
@@ -345,7 +373,7 @@ forecast production of a device), `step_unsupported`, and what
 `device_not_flexible`, `module_required`, `direction_invalid`,
 `activation_period_invalid`, `activation_duration_invalid`,
 `activation_power_invalid`, `activation_step_invalid`, `offer_not_accepted`,
-`activation_outside_offer`, `activation_outside_participation`, `offer_volume_exceeded` (more, with what is already asked under the offer at the same instant, than its volume), `time_zone_required` (a period without a time zone), and what `actions.command()` refuses. Refusals of a change of the period or of the group of a participant (`join_date`, `leave_date`, `parent_id`) with a command still waiting under an offer: `time_zone_required` (a period without a time zone). Refusals
+`activation_outside_offer`, `activation_outside_participation`, `offer_volume_exceeded` (more, with what is already asked under the offer at the same instant, than its volume), `household_limit_exceeded` (more than the household of the device allows over the period), `time_zone_required` (a period without a time zone), and what `actions.command()` refuses. Refusals of a change of the period or of the group of a participant (`join_date`, `leave_date`, `parent_id`) with a command still waiting under an offer: `time_zone_required` (a period without a time zone). Refusals
 of an offer: `offer_product_country`, `offer_direction_invalid`,
 `offer_volume_invalid`, `offer_device_foreign`. Refusals of `settle()`: `activation_not_found`,
 `baseline_method_unknown`, `series_not_found`, `delivery_series_required`
@@ -355,8 +383,8 @@ that does not divide the activation), `baseline_values_required`,
 `delivery_values_required` (an interval of the activation without a value),
 and what `resample()` refuses. Refusals of `offer_read()`, `offer_capacity()` and `offer_orders()`: `offer_not_found` (also for an offer the person cannot read). Refusals of `offer_forecast()`: `offer_not_found` (also for an offer the person cannot read), `step_unsupported` (a step of a day or more, or one that does not divide the window of the offer), `time_zone_required` (a participant with a period and no time zone). Refusals of `activate_offer()`: `offer_not_found` (also for an offer the person cannot read), `not_allowed` (an offer the person reads and may not order on), `offer_not_accepted`,
 `activation_period_invalid`, `offer_capacity_undecided` (a device that says
-neither what it can give in the direction of the offer nor what the offer
-allows of it), `activation_power_invalid` (more than the devices that take
+neither what it can give in the direction of the offer, nor what the offer
+allows of it, nor what its household allows), `activation_power_invalid` (more than the devices that take
 part can give), `offer_volume_exceeded` (more, with the orders already
 asked at the same instant, than the volume offered), `activation_step_invalid` (a rest the steps of the devices
 cannot hold), and what `activate()` refuses. Refusals of `monthly()`: `device_not_flexible`
@@ -372,8 +400,8 @@ shift; a minimum operating point below which a device cannot run; the ramp back
 to the operating point after an activation, and the notice, which is held
 and not yet applied; the volume of an offer against the power its devices
 can give, which is the person's to say; the operating point of each device in the forecast of an offer, which reads what it declares and not a forecast series of its production or its consumption, and the power an activation in one direction frees in the other; the period a participant takes part
-in a pool kept as a history when it moves from one group to another, the limit a household sets
-on what its devices give, and the capacity a market prequalified, which the volume of an offer does not check; another split of an order than pro rata to what
+in a pool kept as a history when it moves from one group to another; the limit a household sets
+summed over the activations of its device that overlap, each held to it on its own as to the power the device declares; the comfort a household sets in its own terms (a temperature, a charge by an hour), which it says in kW; the capacity a market prequalified, which the volume of an offer does not check; another split of an order than pro rata to what
 each device can give (by the cost of each, or by what each has already
 given); the penalty of an activation that fell
 short, which reads the rules of its product and comes with them; no pack publishes a product yet.

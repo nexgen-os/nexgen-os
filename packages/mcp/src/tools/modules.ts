@@ -293,7 +293,7 @@ export const MODULE_TOOLS: Tool[] = [
     name: 'flexibility_offer_capacity',
     title: 'Power an offer can give',
     module: 'flexibility',
-    description: 'The power a flexibility offer can give in its direction, kW (flexibility.offer_capacity()): the sum over the devices it pools of the lesser of what the offer allows of each and what it declares, with the number of devices and the volume offered. Null when a device says neither: say so, never fill it. A figure of the pool, never a household; stored nowhere.',
+    description: 'The power a flexibility offer can give in its direction, kW (flexibility.offer_capacity()): the sum over the devices it pools of the lesser of what the offer allows of each, what it declares and what its household allows now, with the number of devices and the volume offered. Null when a device says none of the three: say so, never fill it. A figure of the pool, never a household; stored nowhere.',
     input: z.object({ offer_id: uuid }),
     writes: false,
     run: ({ db }, a) => core.offerCapacity(db, a.offer_id),

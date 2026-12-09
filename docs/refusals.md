@@ -12,7 +12,7 @@ command line, the MCP server and the Python client it is the start of the
 line or of the `error` they report. A named refusal is fixed, never retried
 as it is.
 
-This page lists the 329 names the schema of the core and of the modules raise, from
+This page lists the 330 names the schema of the core and of the modules raise, from
 their migrations. "What it says" is the text after the name, `…` standing
 for the value the database puts in at the time. The refusals of a format
 library, a connector, an engine and the command line are named in their
@@ -27,7 +27,7 @@ own README.
 - [Module `community`](#module-community) — 13
 - [Module `consumption`](#module-consumption) — 6
 - [Module `energy_contracts`](#module-energy_contracts) — 18
-- [Module `flexibility`](#module-flexibility) — 29
+- [Module `flexibility`](#module-flexibility) — 30
 - [Module `forecast`](#module-forecast) — 11
 - [Module `grid`](#module-grid) — 24
 - [Module `heat`](#module-heat) — 12
@@ -321,9 +321,10 @@ own README.
 | `device_not_flexible` | `flexibility.activate()`, `flexibility.monthly()` | … has no row in flexibility.devices |
 | `device_not_found` | `flexibility.devices_organisation()` | … |
 | `direction_invalid` | `flexibility.activate()` | … |
+| `household_limit_exceeded` | `flexibility.activations_household()` | … kW asked … of … from … to …, its household allows … kW |
 | `module_required` | `flexibility.activate()` | an activation is a command of the actions module, which is not installed |
 | `not_allowed` | `flexibility.activate_offer()` | an order on offer … is asked with data.write or flexibility.order |
-| `offer_capacity_undecided` | `flexibility.activate_offer()` | a device of offer … says neither what it can give … nor what the offer allows of it |
+| `offer_capacity_undecided` | `flexibility.activate_offer()` | a device of offer … says neither what it can give … nor what the offer allows of it<br>a device of offer … says neither what it can give …, nor what the offer allows of it, nor what its household allows |
 | `offer_device_foreign` | `flexibility.offer_devices_check()` | … is not a device of the participant of offer …<br>… is not a device of the participant of offer … nor of a participant it groups |
 | `offer_direction_invalid` | `flexibility.offers_check()` | … buys …, the offer is … |
 | `offer_not_accepted` | `flexibility.activate_offer()`, `flexibility.activations_offer()` | … is … |
