@@ -590,21 +590,26 @@ describe('an offer of a group', () => {
   });
 
   it('splits one order on the offer over the devices that take part, pro rata to what each can give', async () => {
-    // A second offer of the group, 15 kW downwards, room for the orders below
-    // asked at the same time: the supplier lets House 1 give 2 kW of its
-    // battery, House 2 the 3 kW its battery declares.
+    // A second offer of the group, 15 kW downwards: the supplier lets House 1
+    // give 2 kW of its battery, House 2 the 3 kW its battery declares. The
+    // orders below are asked from 06:00 to 06:30, before anything else, each
+    // dismissed before the next: a battery is never asked more at once than
+    // it can give.
     const ordered = (await one<{ id: string }>(db,
       `insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh)
        values ($1, 'zz_reserve_down', 'down', $2, $3, 15, 120) returning id`, [group, at(0), at(120)])).id;
     await db.query(`insert into flexibility.offer_devices (offer_id, device_id, max_kw) values ($1, $2, 2), ($1, $3, null)`,
       [ordered, batteries[0], batteries[1]]);
-    const order = (kw: number, ref: string, from = at(15), to = at(45)) => db.query<{ device_id: string; requested_kw: string }>(
+    const order = (kw: number, ref: string, from = at(0), to = at(30)) => db.query<{ device_id: string; requested_kw: string }>(
       `select device_id, requested_kw from flexibility.activate_offer($1, $2, $3, $4, null, 'balance_responsible', $5)`,
       [ordered, from, to, kw, ref]);
     const split = async (kw: number, ref: string) =>
       Object.fromEntries((await order(kw, ref)).rows.map((r) => [r.device_id, Number(r.requested_kw)]));
     const kept = async (ref: string) => (await db.query<{ offer_id: string; command_id: string | null }>(
       `select offer_id, command_id from flexibility.activations where external_ref = $1`, [ref])).rows;
+    const dismiss = async (ref: string) => {
+      for (const a of await kept(ref)) await db.query(`update actions.actions set status = 'dismissed' where id = $1`, [a.command_id]);
+    };
 
     expect(await refusal(() => order(4, 'ORDER-0'))).toBe('offer_not_accepted');
     await db.query(`update flexibility.offers set status = 'accepted' where id = $1`, [ordered]);
@@ -614,21 +619,28 @@ describe('an offer of a group', () => {
     const first = await kept('ORDER-1');
     expect(first).toHaveLength(2);
     expect(first.every((a) => a.offer_id === ordered && a.command_id !== null)).toBe(true);
+    // While it holds, the batteries can still give 0.4 and 0.6 kW: 1.5 kW more is refused.
+    expect(await refusal(() => order(1.5, 'ORDER-X'))).toBe('activation_power_invalid');
+    expect(await split(1, 'ORDER-1B')).toEqual({ [batteries[1]]: 0.6, [batteries[0]]: 0.4 });
+    await dismiss('ORDER-1');
+    await dismiss('ORDER-1B');
     expect(await refusal(() => order(5.5, 'ORDER-X'))).toBe('activation_power_invalid');
     expect(await refusal(() => order(0, 'ORDER-X'))).toBe('activation_power_invalid');
     expect(await refusal(() => order(4, 'ORDER-X', at(45), at(15)))).toBe('activation_period_invalid');
-    expect(await refusal(() => order(4, 'ORDER-X', at(90), at(150)))).toBe('activation_outside_offer');
+    expect(await refusal(() => order(2, 'ORDER-X', at(90), at(150)))).toBe('activation_outside_offer');
 
     // The street of House 2 joins on 2 June: only House 1 takes part, 2 kW at most.
     await db.query(`update participants set join_date = '2026-06-02' where id = $1`, [street]);
     expect(await refusal(() => order(3, 'ORDER-X'))).toBe('activation_power_invalid');
     expect(await split(2, 'ORDER-2')).toEqual({ [batteries[0]]: 2 });
+    await dismiss('ORDER-2');
     await db.query(`update participants set join_date = null where id = $1`, [street]);
 
     // The battery of House 2 moves by steps of 1 kW: it is served first, 2.4 rounded down
     // to 2, and House 1 takes the rest; a rest the steps cannot hold refuses the whole order.
     await db.query(`update flexibility.devices set min_step_kw = 1 where id = $1`, [batteries[1]]);
     expect(await split(4, 'ORDER-3')).toEqual({ [batteries[1]]: 2, [batteries[0]]: 2 });
+    await dismiss('ORDER-3');
     expect(await refusal(() => order(4.5, 'ORDER-4'))).toBe('activation_step_invalid');
     expect(await kept('ORDER-4')).toHaveLength(0);
     await db.query(`update flexibility.devices set min_step_kw = null where id = $1`, [batteries[1]]);
@@ -648,8 +660,8 @@ describe('an offer of a group', () => {
   it('forecasts, quarter hour by quarter hour, what the devices that take part can still give', async () => {
     // A third offer of the group, 5 kW downwards from 06:00 to 08:00: the
     // supplier lets House 1 give 2 kW of its battery, House 2 the 3 kW its
-    // battery declares. Under the second offer, ORDER-1 asked 1.6 and 2.4 kW
-    // and ORDER-3 2 and 2 kW from 06:15 to 06:45, ORDER-2 2 kW of House 1 alone.
+    // battery declares. The orders under the second offer were dismissed and
+    // hold nothing.
     const planned = (await one<{ id: string }>(db,
       `insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh)
        values ($1, 'zz_reserve_down', 'down', $2, $3, 5, 120) returning id`, [group, at(0), at(120)])).id;
@@ -662,43 +674,43 @@ describe('an offer of a group', () => {
         ...['capacity_kw', 'asked_kw', 'available_kw', 'available_kwh', 'cumulative_kwh']
           .map((k) => (r[k] === null ? null : Number(Number(r[k]).toFixed(6))))]);
     // Every activation so far, by battery and quarter hour (kW asked, downwards):
-    //   06:30-07:00 POOL-1 2.5 + 2.5; 07:00-07:30 POOL-2 2.5 + 2.5; 07:30-07:45 POOL-3 2 of House 1;
-    //   06:15-06:45 ORDER-1 1.6 + 2.4, ORDER-2 2 + 0, ORDER-3 2 + 2.
-    // House 1 can give 2 kW, House 2 3 kW; what is asked beyond leaves nothing, never less:
-    // at 06:45 POOL-1 asks 2.5 kW of each, House 1 has nothing left, House 2 0.5 kW.
+    //   06:30-07:00 POOL-1 2.5 + 2.5; 07:00-07:30 POOL-2 2.5 + 2.5; 07:30-07:45 POOL-3 2 of House 1.
+    // House 1 can give 2 kW under this offer, House 2 3 kW; what another offer asked beyond
+    // leaves nothing, never less: from 06:30 POOL-1 asks 2.5 kW of each, House 1 has nothing
+    // left, House 2 0.5 kW.
     expect(await forecast()).toEqual([
       ['06:00', 2, 5, 0, 5, 1.25, 1.25],
-      ['06:15', 2, 5, 10, 0, 0, 1.25],
-      ['06:30', 2, 5, 15, 0, 0, 1.25],
-      ['06:45', 2, 5, 5, 0.5, 0.125, 1.375],
-      ['07:00', 2, 5, 5, 0.5, 0.125, 1.5],
-      ['07:15', 2, 5, 5, 0.5, 0.125, 1.625],
-      ['07:30', 2, 5, 2, 3, 0.75, 2.375],
-      ['07:45', 2, 5, 0, 5, 1.25, 3.625],
+      ['06:15', 2, 5, 0, 5, 1.25, 2.5],
+      ['06:30', 2, 5, 5, 0.5, 0.125, 2.625],
+      ['06:45', 2, 5, 5, 0.5, 0.125, 2.75],
+      ['07:00', 2, 5, 5, 0.5, 0.125, 2.875],
+      ['07:15', 2, 5, 5, 0.5, 0.125, 3],
+      ['07:30', 2, 5, 2, 3, 0.75, 3.75],
+      ['07:45', 2, 5, 0, 5, 1.25, 5],
     ]);
-    // An hour reads the mean of what is asked over it: from 06:00, House 1 is asked
-    // 5.6 / 2 + 2.5 / 2 = 4.05 kW and House 2 4.4 / 2 + 2.5 / 2 = 3.45 kW, nothing left;
-    // from 07:00, House 1 2.5 / 2 + 2 / 4 = 1.75 kW and House 2 1.25 kW: 0.25 + 1.75 left.
+    // An hour reads the mean of what is asked over it: from 06:00, each house is asked
+    // 2.5 / 2 = 1.25 kW, 0.75 + 1.75 left; from 07:00, House 1 2.5 / 2 + 2 / 4 = 1.75 kW
+    // and House 2 1.25 kW: 0.25 + 1.75 left.
     expect(await forecast('1 hour')).toEqual([
-      ['06:00', 2, 5, 7.5, 0, 0, 0],
-      ['07:00', 2, 5, 3, 2, 2, 2],
+      ['06:00', 2, 5, 2.5, 2.5, 2.5, 2.5],
+      ['07:00', 2, 5, 3, 2, 2, 4.5],
     ]);
     // House 1 leaves on 31 May: only House 2 takes part, its 3 kW, and only what is asked of it counts.
     await db.query(`update participants set leave_date = '2026-05-31' where id = $1`, [houses[0]]);
     expect((await forecast()).slice(-2)).toEqual([
-      ['07:30', 1, 3, 0, 3, 0.75, 1.875],
-      ['07:45', 1, 3, 0, 3, 0.75, 2.625],
+      ['07:30', 1, 3, 0, 3, 0.75, 2.75],
+      ['07:45', 1, 3, 0, 3, 0.75, 3.5],
     ]);
     await db.query(`update participants set leave_date = null where id = $1`, [houses[0]]);
     // A command dismissed holds nothing: POOL-3 dismissed frees 07:30.
     const pool3 = (await one<{ command_id: string }>(db, `select command_id from flexibility.activations where external_ref = 'POOL-3'`)).command_id;
     await db.query(`update actions.actions set status = 'dismissed' where id = $1`, [pool3]);
-    expect((await forecast())[6]).toEqual(['07:30', 2, 5, 0, 5, 1.25, 2.875]);
+    expect((await forecast())[6]).toEqual(['07:30', 2, 5, 0, 5, 1.25, 4.25]);
     // A battery that declares nothing, of which the offer says nothing: undecided, and the cumulated energy with it.
     await db.query(`update flexibility.devices set power_down_kw = null where id = $1`, [batteries[1]]);
     expect((await forecast()).slice(0, 2)).toEqual([
       ['06:00', 2, null, 0, null, null, null],
-      ['06:15', 2, null, 10, null, null, null],
+      ['06:15', 2, null, 0, null, null, null],
     ]);
     await db.query(`update flexibility.devices set power_down_kw = 3 where id = $1`, [batteries[1]]);
     expect(await refusal(() => forecast('7 minutes'))).toBe('step_unsupported');
@@ -771,7 +783,7 @@ describe('an offer of a group', () => {
 
     // 3 kW of 6: 1.5 kW of each battery, split as for whoever writes the devices.
     const split = await withKey<{ requested_kw: string }>(
-      `select requested_kw from flexibility.activate_offer($1, $2, $3, 3, null, 'balance_responsible', 'BRP-ORDER-1')`, [asked, at(60), at(75)]);
+      `select requested_kw from flexibility.activate_offer($1, $2, $3, 3, null, 'balance_responsible', 'BRP-ORDER-1')`, [asked, at(105), at(120)]);
     expect(split.map((r) => Number(r.requested_kw))).toEqual([1.5, 1.5]);
     // Kept as two activations, each carried out as a command that is only proposed.
     const kept = await asOwner<{ command_id: string; status: string }>(
@@ -789,7 +801,7 @@ describe('an offer of a group', () => {
     // Nor does it ask one device, or change an offer.
     expect(await refusal(() => withKey(
       `select flexibility.activate($1, 'down', $2, $3, 1, null, 'balance_responsible', 'BRP-ORDER-2', 'person', $4)`,
-      [batteries[0], at(60), at(75), asked]))).not.toBe('accepted');
+      [batteries[0], at(105), at(120), asked]))).not.toBe('accepted');
     expect(await withKey(`update flexibility.offers set volume_kw = 6 where id = $1 returning id`, [asked])).toEqual([]);
     expect(await asOwner(`select 1 from flexibility.activations where external_ref = 'BRP-ORDER-2'`)).toEqual([]);
 
@@ -799,7 +811,7 @@ describe('an offer of a group', () => {
       (await read<Record<string, unknown>>('select * from flexibility.offer_orders($1)', [asked]))
         .map((o) => ({ ...o, requested_kw: Number(o.requested_kw), start_at: (o.start_at as Date).toISOString() }));
     expect(await orders(withKey)).toEqual([{
-      offer_id: asked, external_ref: 'BRP-ORDER-1', requested_role: 'balance_responsible', start_at: at(60),
+      offer_id: asked, external_ref: 'BRP-ORDER-1', requested_role: 'balance_responsible', start_at: at(105),
       end_at: expect.any(Date), requested_kw: 3, devices: 2,
       proposed: 2, validated: 0, launched: 0, done: 0, failed: 0, dismissed: 0,
     }]);
@@ -822,7 +834,7 @@ describe('an offer of a group', () => {
     await db.query(`insert into auth.users (id) values ($1) on conflict do nothing`, [USER_B]);
     await db.query(`insert into organisation_members (organisation_id, user_id, role) values ($1, $2, 'viewer')`, [org, USER_B]);
     expect(await refusal(() => asUser(db, USER_B, () => db.query(
-      `select * from flexibility.activate_offer($1, $2, $3, 1)`, [asked, at(60), at(75)])))).toBe('not_allowed');
+      `select * from flexibility.activate_offer($1, $2, $3, 1)`, [asked, at(105), at(120)])))).toBe('not_allowed');
     await db.query(`delete from organisation_members where organisation_id = $1 and user_id = $2`, [org, USER_B]);
   });
 
@@ -1058,6 +1070,50 @@ describe('an offer of a group', () => {
     const alone = await order(3, 'HH-2', 10, 11);
     expect(alone.rows.map((r) => [r.device_id, Number(r.requested_kw)])).toEqual([[batteries[0], 3]]);
     expect((await db.query(`select 1 from flexibility.activations where external_ref = 'HH-X'`)).rows).toHaveLength(0);
+  });
+  it('never asks a device more at once than it can give, whatever the offers that ask it', async () => {
+    // Two offers of the group on 7 June, 6 kW downwards each from 10:00 to 12:00,
+    // pool the two batteries: House 2's gives the 3 kW it declares, House 1's
+    // the 1 kW its household still allows (from 6 June, 11:00, with no end).
+    const t = (h: number) => new Date(Date.UTC(2026, 5, 7) + h * 3_600_000).toISOString();
+    const offer = async () => {
+      const id = (await one<{ id: string }>(db,
+        `insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh, status)
+         values ($1, 'zz_reserve_down', 'down', $2, $3, 6, 120, 'accepted') returning id`, [group, t(10), t(12)])).id;
+      await pool(id, batteries[0]);
+      await pool(id, batteries[1]);
+      return id;
+    };
+    const [a, b] = [await offer(), await offer()];
+    const order = async (offerId: string, kw: number, ref: string, from: number, to: number) =>
+      Object.fromEntries((await db.query<{ device_id: string; requested_kw: string }>(
+        `select device_id, requested_kw from flexibility.activate_offer($1, $2, $3, $4, null, 'balance_responsible', $5)`,
+        [offerId, t(from), t(to), kw, ref])).rows.map((r) => [r.device_id, Number(r.requested_kw)]));
+    const alone = (battery: string, kw: number, ref: string) => db.query(
+      `select flexibility.activate($1, 'down', $2, $3, $4, null, null, $5)`, [battery, t(10.75), t(11), kw, ref]);
+    const asked = async (battery: string) => Number((await one<{ kw: string }>(db,
+      `select flexibility.device_asked_kw($1, 'down', $2, $3) kw`, [battery, t(10), t(12)])).kw);
+
+    // 2 kW on the first offer from 10:00 to 11:00: 1.5 of House 2, 0.5 of House 1.
+    expect(await order(a, 2, 'DEV-1', 10, 11)).toEqual({ [batteries[1]]: 1.5, [batteries[0]]: 0.5 });
+    // From 10:30 the second offer finds 1.5 and 0.5 kW left: 2.5 kW refused, 2 kW split over what is left.
+    expect(await refusal(() => order(b, 2.5, 'DEV-X', 10.5, 11.5))).toBe('activation_power_invalid');
+    expect(await order(b, 2, 'DEV-2', 10.5, 11.5)).toEqual({ [batteries[1]]: 1.5, [batteries[0]]: 0.5 });
+    expect(await asked(batteries[1])).toBe(3);
+    expect(await asked(batteries[0])).toBe(1);
+
+    // Asked alone, with no offer, a battery has nothing left: what it declares, what its household allows.
+    expect(await refusal(() => alone(batteries[1], 0.5, 'DEV-X'))).toBe('activation_power_invalid');
+    expect(await refusal(() => alone(batteries[0], 0.5, 'DEV-X'))).toBe('household_limit_exceeded');
+    expect((await db.query(`select 1 from flexibility.activations where external_ref = 'DEV-X'`)).rows).toHaveLength(0);
+
+    // The first order dismissed frees what it held until 11:00.
+    for (const r of (await db.query<{ command_id: string }>(
+      `select command_id from flexibility.activations where external_ref = 'DEV-1'`)).rows) {
+      await db.query(`update actions.actions set status = 'dismissed' where id = $1`, [r.command_id]);
+    }
+    expect(await refusal(() => alone(batteries[1], 1.5, 'DEV-3'))).toBe('accepted');
+    expect(await asked(batteries[1])).toBe(3);
   });
 });
 
