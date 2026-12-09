@@ -20,6 +20,7 @@
 
 import { readFileSync } from 'node:fs';
 import {
+  trimSlash,
   GestureError, meterSeriesOfR6x, readMeterFile, requireMandate,
   type CollectedSeries, type MeterDataHub, type MeterDataProvider, type MeterOfHub, type MeterReadingOptions, type SourceRow,
 } from '@nexgen-os/connector';
@@ -131,7 +132,7 @@ const DAY = 86_400_000;
 /** A connector on Switchgrid's API v0. `source_code` is `switchgrid`. */
 export function switchgrid(options: SwitchgridOptions): SwitchgridConnector {
   if (!options.token) throw new GestureError('secret_not_found: switchgrid needs the token its connectors row names');
-  const base = (options.baseUrl ?? 'https://api.switchgrid.tech').replace(/\/+$/, '');
+  const base = trimSlash(options.baseUrl ?? 'https://api.switchgrid.tech');
   const doFetch = options.fetch ?? (globalThis.fetch as unknown as HttpFetch);
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const interval = options.poll?.intervalMs ?? 20_000;

@@ -25,6 +25,7 @@
 import { X509Certificate } from 'node:crypto';
 import { Agent, request as httpsRequest } from 'node:https';
 import {
+  trimSlash,
   GestureError, requireMandate,
   type CollectedSeries, type MeterDataHub, type MeterDataProvider, type MeterOfHub, type MeterReadingOptions,
 } from '@nexgen-os/connector';
@@ -124,7 +125,7 @@ export function ores(options: OresOptions): OresConnector {
   if (Boolean(credentials.certificate) !== Boolean(credentials.privateKey)) {
     throw new GestureError('secret_not_found: ores needs the certificate and its private key together');
   }
-  const base = `${(options.baseUrl ?? 'https://edap.ores.be').replace(/\/+$/, '')}/b2b/tpda/v1/api/external/v1`;
+  const base = `${trimSlash(options.baseUrl ?? 'https://edap.ores.be')}/b2b/tpda/v1/api/external/v1`;
   const consentPage = (options.consentPageUrl ?? 'https://www.myores.be/tpda/').replace(/\/*$/, '/');
   const doFetch = options.fetch
     ?? (credentials.certificate ? certificateFetch(credentials.certificate, credentials.privateKey!) : (globalThis.fetch as unknown as HttpFetch));

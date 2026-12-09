@@ -4,7 +4,7 @@
 // the register as a source (`ban`); the adapter lives here with the other
 // geocoders, as code never belongs in a pack.
 
-import type { Fetch, Geocoder, Place, Precision } from '@nexgen-os/connector';
+import { getJson, trimSlash, type Fetch, type Geocoder, type Place, type Precision } from '@nexgen-os/connector';
 
 export const SOURCE_CODE = 'ban';
 
@@ -37,7 +37,7 @@ const PRECISION: Record<BanFeature['properties']['type'], Precision> = {
 };
 
 export function ban(options: { baseUrl?: string; fetch?: Fetch } = {}): Geocoder {
-  const base = (options.baseUrl ?? 'https://api-adresse.data.gouv.fr').replace(/\/+$/, '');
+  const base = trimSlash(options.baseUrl ?? 'https://api-adresse.data.gouv.fr');
   const doFetch = options.fetch ?? (globalThis.fetch as unknown as Fetch);
 
   return {
@@ -48,11 +48,11 @@ export function ban(options: { baseUrl?: string; fetch?: Fetch } = {}): Geocoder
         params.set('lat', String(search.near.lat));
         params.set('lon', String(search.near.lon));
       }
-      const body = (await getJson(doFetch, `${base}/search/?${params}`)) as { features: BanFeature[] };
+      const body = (await getJson(doFetch, `${base}/search/?${params}`, 'geocoder_unavailable')) as { features: BanFeature[] };
       return body.features.map(fromBan);
     },
     async reverse(lon, lat) {
-      const body = (await getJson(doFetch, `${base}/reverse/?lon=${lon}&lat=${lat}`)) as { features: BanFeature[] };
+      const body = (await getJson(doFetch, `${base}/reverse/?lon=${lon}&lat=${lat}`, 'geocoder_unavailable')) as { features: BanFeature[] };
       return body.features[0] ? fromBan(body.features[0]) : null;
     },
   };
@@ -75,8 +75,3 @@ function fromBan(f: BanFeature): Place {
   return place;
 }
 
-async function getJson(doFetch: Fetch, url: string): Promise<unknown> {
-  const response = await doFetch(url, { headers: { Accept: 'application/json' } });
-  if (!response.ok) throw new Error(`geocoder_unavailable: ${response.status} from ${url}`);
-  return response.json();
-}

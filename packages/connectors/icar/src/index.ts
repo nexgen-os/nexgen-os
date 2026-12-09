@@ -1,7 +1,7 @@
 // ICAR — the geocoding service of the Service public de Wallonie as a Geocoder
 // of the core's shape. Open, no key.
 
-import type { Fetch, Geocoder, Place, Precision } from '@nexgen-os/connector';
+import { getJson, trimSlash, type Fetch, type Geocoder, type Place, type Precision } from '@nexgen-os/connector';
 
 interface Common {
   baseUrl?: string;
@@ -46,7 +46,7 @@ export function icar(options: Common = {}): Geocoder {
     source_code: 'icar',
     async search(text, search = {}) {
       const params = new URLSearchParams({ address: text, crs: 'EPSG:4326' });
-      const body = (await getJson(doFetch, `${base}/geocode?${params}`)) as IcarAnswer;
+      const body = (await getJson(doFetch, `${base}/geocode?${params}`, 'geocoder_unavailable')) as IcarAnswer;
       const streetAsked = body.address?.street !== undefined;
       return body.candidates
         .filter((c) => (streetAsked ? c.street !== undefined : c.street !== undefined || [1, 8].includes(digit(c.score, 100))))
@@ -56,7 +56,7 @@ export function icar(options: Common = {}): Geocoder {
     },
     async reverse(lon, lat) {
       const params = new URLSearchParams({ x: String(lon), y: String(lat), distance: '100', geom: 'true', crs: 'EPSG:4326' });
-      const body = (await getJson(doFetch, `${base}/revgeocode?${params}`)) as IcarAnswer;
+      const body = (await getJson(doFetch, `${base}/revgeocode?${params}`, 'geocoder_unavailable')) as IcarAnswer;
       const nearest = body.candidates[0];
       return nearest ? fromIcar(nearest, nearest.house ? 'rooftop' : nearest.street ? 'street' : 'city') : null;
     },
@@ -91,12 +91,3 @@ function digit(score: number, level: 1 | 10 | 100): number {
   return Math.floor(Math.abs(score) / level) % 10;
 }
 
-async function getJson(doFetch: Fetch, url: string): Promise<unknown> {
-  const response = await doFetch(url, { headers: { Accept: 'application/json' } });
-  if (!response.ok) throw new Error(`geocoder_unavailable: ${response.status} from ${url}`);
-  return response.json();
-}
-
-function trimSlash(url: string): string {
-  return url.replace(/\/+$/, '');
-}

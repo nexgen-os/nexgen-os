@@ -1,7 +1,7 @@
 // UrbIS — the Brussels address register (Paradigm geolocation service) as a Geocoder
 // of the core's shape. Open, no key.
 
-import type { Fetch, Geocoder, Place } from '@nexgen-os/connector';
+import { getJson, trimSlash, type Fetch, type Geocoder, type Place } from '@nexgen-os/connector';
 
 interface Common {
   baseUrl?: string;
@@ -42,7 +42,7 @@ export function urbis(options: UrbisOptions): Geocoder {
       const languages = wanted && options.languages.includes(wanted) ? [wanted, ...options.languages.filter((l) => l !== wanted)] : options.languages;
       for (const language of languages) {
         const params = new URLSearchParams({ language, spatialReference: '4326', address: text });
-        const body = (await getJson(doFetch, `${base}/Rest/Localize/getaddresses?${params}`)) as { result?: UrbisAddress[] };
+        const body = (await getJson(doFetch, `${base}/Rest/Localize/getaddresses?${params}`, 'geocoder_unavailable')) as { result?: UrbisAddress[] };
         const places = (body.result ?? []).filter((r) => r.qualificationCode.streetName === '1').map(fromUrbis);
         if (places.length) return places.slice(0, search.limit ?? 5);
       }
@@ -69,12 +69,3 @@ function fromUrbis(r: UrbisAddress): Place {
   };
 }
 
-async function getJson(doFetch: Fetch, url: string): Promise<unknown> {
-  const response = await doFetch(url, { headers: { Accept: 'application/json' } });
-  if (!response.ok) throw new Error(`geocoder_unavailable: ${response.status} from ${url}`);
-  return response.json();
-}
-
-function trimSlash(url: string): string {
-  return url.replace(/\/+$/, '');
-}

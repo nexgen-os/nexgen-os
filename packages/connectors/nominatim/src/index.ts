@@ -1,7 +1,7 @@
 // Nominatim — https://nominatim.org, the OpenStreetMap geocoder, as a connector.
 // Source `nominatim`; the data is OpenStreetMap's (ODbL).
 
-import type { Fetch, Geocoder, Place, Precision } from '@nexgen-os/connector';
+import { getJson, trimSlash, type Fetch, type Geocoder, type Place, type Precision } from '@nexgen-os/connector';
 
 export interface NominatimOptions {
   /**
@@ -42,13 +42,13 @@ export function nominatim(options: NominatimOptions): Geocoder {
       if (search.country) params.set('countrycodes', search.country.toLowerCase());
       if (search.language) params.set('accept-language', search.language);
       if (search.near) params.set('viewbox', viewbox(search.near));
-      const rows = (await getJson(doFetch, `${base}/search?${params}`, headers)) as NominatimPlace[];
+      const rows = (await getJson(doFetch, `${base}/search?${params}`, 'geocoder_unavailable', { headers })) as NominatimPlace[];
       return rows.map(fromNominatim).filter((p): p is Place => p !== null);
     },
     async reverse(lon, lat, search = {}) {
       const params = new URLSearchParams({ lat: String(lat), lon: String(lon), format: 'jsonv2', addressdetails: '1', zoom: '18' });
       if (search.language) params.set('accept-language', search.language);
-      const row = (await getJson(doFetch, `${base}/reverse?${params}`, headers)) as NominatimPlace;
+      const row = (await getJson(doFetch, `${base}/reverse?${params}`, 'geocoder_unavailable', { headers })) as NominatimPlace;
       return row.error ? null : fromNominatim(row);
     },
   };
@@ -100,13 +100,3 @@ function viewbox(near: { lon: number; lat: number }): string {
   return [near.lon - d, near.lat + d, near.lon + d, near.lat - d].join(',');
 }
 
-
-async function getJson(doFetch: Fetch, url: string, headers: Record<string, string>): Promise<unknown> {
-  const response = await doFetch(url, { headers: { Accept: 'application/json', ...headers } });
-  if (!response.ok) throw new Error(`geocoder_unavailable: ${response.status} from ${url}`);
-  return response.json();
-}
-
-function trimSlash(url: string): string {
-  return url.replace(/\/+$/, '');
-}

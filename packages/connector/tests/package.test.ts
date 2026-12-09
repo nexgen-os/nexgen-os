@@ -6,7 +6,7 @@
 // again, and the connectors moved onto it no longer import the core.
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { GestureError, azimuthFromSouth, meterSeriesOfDsmr, meterSeriesOfR6x, readMeterFile, requireMandate } from '@nexgen-os/connector';
+import { GestureError, azimuthFromSouth, getJson, meterSeriesOfDsmr, meterSeriesOfR6x, readMeterFile, requireMandate, trimSlash, type Fetch } from '@nexgen-os/connector';
 import * as core from '@nexgen-os/core';
 
 const root = new URL('../../../', import.meta.url);
@@ -80,5 +80,30 @@ describe('azimuthFromSouth()', () => {
     expect(azimuthFromSouth(0)).toBe(180);
     expect(azimuthFromSouth(360)).toBe(180);
     expect(azimuthFromSouth(-45)).toBe(135);
+  });
+});
+
+describe('getJson()', () => {
+  it('sends Accept: application/json beside the headers given, and returns the body', async () => {
+    const asked: { url: string; headers?: Record<string, string> }[] = [];
+    const doFetch: Fetch = async (url, init) => {
+      asked.push({ url, headers: init?.headers });
+      return { ok: true, status: 200, json: async () => ({ answer: 42 }) };
+    };
+    expect(await getJson(doFetch, 'https://example.org/a?b=1', 'source_unavailable', { headers: { 'User-Agent': 'test' } })).toEqual({ answer: 42 });
+    expect(asked).toEqual([{ url: 'https://example.org/a?b=1', headers: { Accept: 'application/json', 'User-Agent': 'test' } }]);
+  });
+
+  it('refuses another status by the name given, with the status and the address, or its shown form', async () => {
+    const doFetch: Fetch = async () => ({ ok: false, status: 503, json: async () => ({}) });
+    await expect(getJson(doFetch, 'https://example.org/a', 'geocoder_unavailable')).rejects.toThrow('geocoder_unavailable: 503 from https://example.org/a');
+    await expect(getJson(doFetch, 'https://example.org/a?token=secret', 'source_unavailable', { shown: 'the example service' })).rejects.toThrow(/^source_unavailable: 503 from the example service$/);
+  });
+});
+
+describe('trimSlash()', () => {
+  it('drops the trailing slashes of a base address, and only those', () => {
+    expect(trimSlash('https://example.org/api//')).toBe('https://example.org/api');
+    expect(trimSlash('https://example.org/api')).toBe('https://example.org/api');
   });
 });

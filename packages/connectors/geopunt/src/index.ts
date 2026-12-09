@@ -1,7 +1,7 @@
 // Geopunt — the Flemish address register as a Geocoder of the core's shape.
 // Open, no key.
 
-import type { Fetch, Geocoder, Place, Precision } from '@nexgen-os/connector';
+import { getJson, trimSlash, type Fetch, type Geocoder, type Place, type Precision } from '@nexgen-os/connector';
 
 interface Common {
   baseUrl?: string;
@@ -33,12 +33,12 @@ export function geopunt(options: Common = {}): Geocoder {
     source_code: 'geopunt',
     async search(text, search = {}) {
       const params = new URLSearchParams({ q: text, c: String(search.limit ?? 5) });
-      const body = (await getJson(doFetch, `${base}/v4/Location?${params}`)) as { LocationResult: GeopuntLocation[] };
+      const body = (await getJson(doFetch, `${base}/v4/Location?${params}`, 'geocoder_unavailable')) as { LocationResult: GeopuntLocation[] };
       const typed = new Set(text.toLowerCase().split(/[\s,]+/));
       return body.LocationResult.map((l) => fromGeopunt(l, typed));
     },
     async reverse(lon, lat) {
-      const body = (await getJson(doFetch, `${base}/v4/Location?latlon=${lat},${lon}&c=1`)) as { LocationResult: GeopuntLocation[] };
+      const body = (await getJson(doFetch, `${base}/v4/Location?latlon=${lat},${lon}&c=1`, 'geocoder_unavailable')) as { LocationResult: GeopuntLocation[] };
       return body.LocationResult[0] ? fromGeopunt(body.LocationResult[0]) : null;
     },
   };
@@ -73,12 +73,3 @@ function fromGeopunt(l: GeopuntLocation, typed?: Set<string>): Place {
   return place;
 }
 
-async function getJson(doFetch: Fetch, url: string): Promise<unknown> {
-  const response = await doFetch(url, { headers: { Accept: 'application/json' } });
-  if (!response.ok) throw new Error(`geocoder_unavailable: ${response.status} from ${url}`);
-  return response.json();
-}
-
-function trimSlash(url: string): string {
-  return url.replace(/\/+$/, '');
-}

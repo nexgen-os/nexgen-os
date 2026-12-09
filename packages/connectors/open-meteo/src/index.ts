@@ -10,7 +10,7 @@
 // a plane is counted from south, west positive, where the core counts from
 // true north, clockwise.
 
-import { azimuthFromSouth, type CollectedSeries, type Fetch, type Point, type WeatherProvider } from '@nexgen-os/connector';
+import { trimSlash, azimuthFromSouth, type CollectedSeries, type Fetch, type Point, type WeatherProvider } from '@nexgen-os/connector';
 
 export const SOURCE_CODE = 'open_meteo';
 
@@ -53,8 +53,8 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
 export function openMeteo(options: { baseUrl?: string; archiveUrl?: string; fetch?: Fetch; now?: () => Date } = {}): WeatherProvider {
-  const base = (options.baseUrl ?? 'https://api.open-meteo.com').replace(/\/+$/, '');
-  const archive = (options.archiveUrl ?? 'https://archive-api.open-meteo.com').replace(/\/+$/, '');
+  const base = trimSlash(options.baseUrl ?? 'https://api.open-meteo.com');
+  const archive = trimSlash(options.archiveUrl ?? 'https://archive-api.open-meteo.com');
   const doFetch = options.fetch ?? (globalThis.fetch as unknown as Fetch);
   const now = options.now ?? (() => new Date());
 

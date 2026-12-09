@@ -1,7 +1,7 @@
 // Photon — https://github.com/komoot/photon, search as you type on OpenStreetMap, as a connector.
 // Source `photon`; the data is OpenStreetMap's (ODbL).
 
-import type { Fetch, Geocoder, Place, Precision } from '@nexgen-os/connector';
+import { getJson, trimSlash, type Fetch, type Geocoder, type Place, type Precision } from '@nexgen-os/connector';
 
 export interface PhotonOptions {
   /** Default: the public instance of komoot. */
@@ -47,7 +47,7 @@ export function photon(options: PhotonOptions = {}): Geocoder {
         params.set('lat', String(search.near.lat));
         params.set('lon', String(search.near.lon));
       }
-      const body = (await getJson(doFetch, `${base}/api?${params}`, {})) as { features: PhotonFeature[] };
+      const body = (await getJson(doFetch, `${base}/api?${params}`, 'geocoder_unavailable')) as { features: PhotonFeature[] };
       const wanted = search.country?.toUpperCase();
       return body.features
         .map(fromPhoton)
@@ -55,7 +55,7 @@ export function photon(options: PhotonOptions = {}): Geocoder {
     },
     async reverse(lon, lat) {
       const params = new URLSearchParams({ lon: String(lon), lat: String(lat) });
-      const body = (await getJson(doFetch, `${base}/reverse?${params}`, {})) as { features: PhotonFeature[] };
+      const body = (await getJson(doFetch, `${base}/reverse?${params}`, 'geocoder_unavailable')) as { features: PhotonFeature[] };
       const first = body.features[0];
       return first ? fromPhoton(first) : null;
     },
@@ -89,13 +89,3 @@ function fromPhoton(feature: PhotonFeature): Place | null {
   return place;
 }
 
-
-async function getJson(doFetch: Fetch, url: string, headers: Record<string, string>): Promise<unknown> {
-  const response = await doFetch(url, { headers: { Accept: 'application/json', ...headers } });
-  if (!response.ok) throw new Error(`geocoder_unavailable: ${response.status} from ${url}`);
-  return response.json();
-}
-
-function trimSlash(url: string): string {
-  return url.replace(/\/+$/, '');
-}

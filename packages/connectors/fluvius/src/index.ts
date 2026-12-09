@@ -21,6 +21,7 @@
 
 import { X509Certificate, createHash, createSign, randomUUID } from 'node:crypto';
 import {
+  trimSlash,
   GestureError, requireMandate,
   type CollectedSeries, type MeterDataHub, type MeterDataProvider, type MeterOfHub, type MeterReadingOptions,
 } from '@nexgen-os/connector';
@@ -140,8 +141,8 @@ export function fluvius(options: FluviusOptions): FluviusConnector {
   if (!options.tenantId || !options.scope) {
     throw new GestureError('config_invalid: fluvius needs the tenant and the scope of the API in its connectors row');
   }
-  const base = `${(options.baseUrl ?? 'https://apihub.fluvius.be').replace(/\/+$/, '')}/${environment === 'live' ? 'esco-live' : 'esco-sbx'}/v3/api`;
-  const authority = (options.authorityUrl ?? 'https://login.microsoftonline.com').replace(/\/+$/, '');
+  const base = `${trimSlash(options.baseUrl ?? 'https://apihub.fluvius.be')}/${environment === 'live' ? 'esco-live' : 'esco-sbx'}/v3/api`;
+  const authority = trimSlash(options.authorityUrl ?? 'https://login.microsoftonline.com');
   const tokenUrl = `${authority}/${encodeURIComponent(options.tenantId)}/oauth2/v2.0/token`;
   const consentPage = options.consentPageUrl ?? 'https://mijn.fluvius.be/verbruik/dienstverlener';
   const doFetch = options.fetch ?? (globalThis.fetch as unknown as HttpFetch);

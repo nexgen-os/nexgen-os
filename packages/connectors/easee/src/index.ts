@@ -38,7 +38,7 @@
 // installation's vault.
 
 import { readFileSync } from 'node:fs';
-import { GestureError, type ChargerReading, type CollectedSeries, type SourceRow } from '@nexgen-os/connector';
+import { trimSlash, GestureError, type ChargerReading, type CollectedSeries, type SourceRow } from '@nexgen-os/connector';
 
 /** The subset of `fetch` the connector uses, so a test or a proxy can stand in. */
 export type HttpFetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) =>
@@ -111,7 +111,7 @@ export interface EaseeConnector {
 /** A connector on the cloud API of Easee, with the account of the charger's owner. `source_code` is `easee`. */
 export function easee(options: EaseeOptions): EaseeConnector {
   if (!options.username || !options.password) throw new GestureError('secret_not_found: easee needs the account of the charger\'s owner (the secret of its connectors row)');
-  const base = (options.baseUrl ?? 'https://api.easee.com').replace(/\/+$/, '');
+  const base = trimSlash(options.baseUrl ?? 'https://api.easee.com');
   const doFetch = options.fetch ?? (globalThis.fetch as unknown as HttpFetch);
   const now = options.now ?? Date.now;
   let token: { value: string; refresh: string | null; expires: number } | null = null;

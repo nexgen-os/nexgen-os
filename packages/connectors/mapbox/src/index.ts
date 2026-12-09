@@ -10,7 +10,7 @@
 // placed by it keeps the point.
 
 import { readFileSync } from 'node:fs';
-import type { Fetch, Geocoder, Place, Precision, SearchOptions, SourceRow } from '@nexgen-os/connector';
+import { getJson, trimSlash, type Fetch, type Geocoder, type Place, type Precision, type SearchOptions, type SourceRow } from '@nexgen-os/connector';
 
 export interface MapboxOptions {
   /** The access token, resolved by the caller from the `secret_ref` of the organisation's `connectors` row; never stored. */
@@ -55,8 +55,10 @@ export interface MapboxGeocoder extends Geocoder {
 /** A geocoder on Mapbox. `source_code` is `mapbox`. */
 export function mapbox(options: MapboxOptions): MapboxGeocoder {
   if (!options?.accessToken) throw new Error('secret_not_found: mapbox needs the access token its connectors row names');
-  const base = (options.baseUrl ?? 'https://api.mapbox.com').replace(/\/+$/, '');
+  const base = trimSlash(options.baseUrl ?? 'https://api.mapbox.com');
   const doFetch = options.fetch ?? (globalThis.fetch as unknown as Fetch);
+  // The token travels in the query: never in a message.
+  const get = (url: string) => getJson(doFetch, url, 'geocoder_unavailable', { shown: url.replace(/access_token=[^&]*/, 'access_token=…') });
   const common = () => {
     const params = new URLSearchParams({ access_token: options.accessToken });
     if (options.permanent ?? true) params.set('permanent', 'true');
@@ -71,7 +73,7 @@ export function mapbox(options: MapboxOptions): MapboxGeocoder {
     if (search.country) params.set('country', search.country.toLowerCase());
     if (search.language) params.set('language', search.language);
     if (search.near) params.set('proximity', `${search.near.lon},${search.near.lat}`);
-    const body = (await getJson(doFetch, `${base}/search/geocode/v6/forward?${params}`)) as { features?: MapboxFeature[] };
+    const body = (await get(`${base}/search/geocode/v6/forward?${params}`)) as { features?: MapboxFeature[] };
     return (body.features ?? []).map(fromMapbox).filter((p): p is Place => p !== null);
   };
 
@@ -90,7 +92,7 @@ export function mapbox(options: MapboxOptions): MapboxGeocoder {
       params.set('types', 'address');
       params.set('limit', '1');
       if (search.language) params.set('language', search.language);
-      const body = (await getJson(doFetch, `${base}/search/geocode/v6/reverse?${params}`)) as { features?: MapboxFeature[] };
+      const body = (await get(`${base}/search/geocode/v6/reverse?${params}`)) as { features?: MapboxFeature[] };
       const first = body.features?.[0];
       return first ? fromMapbox(first) : null;
     },
@@ -143,9 +145,3 @@ function precisionOf(type: string | undefined, accuracy: string | undefined): Pr
   return 'city';
 }
 
-async function getJson(doFetch: Fetch, url: string): Promise<unknown> {
-  const response = await doFetch(url, { headers: { Accept: 'application/json' } });
-  // The token travels in the query: never in a message.
-  if (!response.ok) throw new Error(`geocoder_unavailable: ${response.status} from ${url.replace(/access_token=[^&]*/, 'access_token=…')}`);
-  return response.json();
-}

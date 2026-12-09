@@ -14,6 +14,7 @@
 // check returned, and the collection order without the holder it names.
 
 import {
+  trimSlash,
   GestureError, requireMandate,
   type CollectedSeries, type MeterDataHub, type MeterDataProvider, type MeterMandate, type MeterOfHub, type MeterReadingOptions,
 } from '@nexgen-os/connector';
@@ -102,7 +103,7 @@ const DAY = 86_400_000;
 export function enedisSge(options: EnedisSgeOptions): EnedisSgeConnector {
   if (!options.baseUrl) throw new GestureError('connector_config_required: enedis_sge needs base_url in its connectors row');
   if (!options.login) throw new GestureError('secret_not_found: enedis_sge needs the login its connectors row names');
-  const base = options.baseUrl.replace(/\/+$/, '');
+  const base = trimSlash(options.baseUrl);
   const windowDays = options.windowDays ?? 7;
   const send = async (service: SgeService, body: string) =>
     options.transport({ url: `${base}${service.path}`, soapAction: service.action ?? service.operation, body });

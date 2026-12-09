@@ -10,7 +10,7 @@
 // dates an hour at its start; PVGIS gives power in watts, the core keeps
 // kilowatts and kilowatt-hours.
 
-import { azimuthFromSouth, type CollectedSeries, type Fetch, type Point } from '@nexgen-os/connector';
+import { getJson, trimSlash, azimuthFromSouth, type CollectedSeries, type Fetch, type Point } from '@nexgen-os/connector';
 
 export const SOURCE_CODE = 'pvgis';
 
@@ -58,7 +58,7 @@ interface PvcalcAnswer {
 }
 
 export function pvgis(options: { baseUrl?: string; fetch?: Fetch } = {}) {
-  const base = (options.baseUrl ?? 'https://re.jrc.ec.europa.eu/api/v5_3').replace(/\/+$/, '');
+  const base = trimSlash(options.baseUrl ?? 'https://re.jrc.ec.europa.eu/api/v5_3');
   const doFetch = options.fetch ?? (globalThis.fetch as unknown as Fetch);
 
   const systemParams = (system: PvgisSystem) => ({
@@ -86,7 +86,7 @@ export function pvgis(options: { baseUrl?: string; fetch?: Fetch } = {}) {
         pvcalculation: '1', ...systemParams(system), outputformat: 'json',
       });
       if (extra.raddatabase) params.set('raddatabase', extra.raddatabase);
-      const body = (await getJson(doFetch, `${base}/seriescalc?${params}`)) as SeriescalcAnswer;
+      const body = (await getJson(doFetch, `${base}/seriescalc?${params}`, 'source_unavailable', { shown: 'PVGIS' })) as SeriescalcAnswer;
       const m = body.inputs.meteo_data;
       const rows = body.outputs.hourly;
       return {
@@ -103,7 +103,7 @@ export function pvgis(options: { baseUrl?: string; fetch?: Fetch } = {}) {
     async yearly(where: Point, system: PvgisSystem, extra: { raddatabase?: string } = {}): Promise<PvgisYearly> {
       const params = new URLSearchParams({ lat: String(where.lat), lon: String(where.lon), ...systemParams(system), outputformat: 'json' });
       if (extra.raddatabase) params.set('raddatabase', extra.raddatabase);
-      const body = (await getJson(doFetch, `${base}/PVcalc?${params}`)) as PvcalcAnswer;
+      const body = (await getJson(doFetch, `${base}/PVcalc?${params}`, 'source_unavailable', { shown: 'PVGIS' })) as PvcalcAnswer;
       return {
         meta: { radiation_db: body.inputs.meteo_data.radiation_db, meteo_db: body.inputs.meteo_data.meteo_db },
         annual_kwh: body.outputs.totals.fixed.E_y,
@@ -122,12 +122,6 @@ export function hourStart(stamp: string): string {
   const m = /^(\d{4})(\d{2})(\d{2}):(\d{2})(\d{2})$/.exec(stamp);
   if (!m) throw new Error(`pvgis_time_unreadable: ${stamp}`);
   return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), 0)).toISOString();
-}
-
-async function getJson(doFetch: Fetch, url: string): Promise<unknown> {
-  const response = await doFetch(url, { headers: { Accept: 'application/json' } });
-  if (!response.ok) throw new Error(`source_unavailable: ${response.status} from PVGIS`);
-  return response.json();
 }
 
 function round(n: number): number {

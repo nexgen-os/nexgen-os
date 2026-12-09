@@ -14,7 +14,7 @@
 //   siteModel(area)                all of it, as a CityModel for `importCityJson()`
 
 import { readFileSync } from 'node:fs';
-import type { SourceRow } from '@nexgen-os/connector';
+import { trimSlash, type SourceRow } from '@nexgen-os/connector';
 import type { CityBuilding, CityModel, Point as CityPoint } from '@nexgen-os/cityjson';
 import { readGeoTiff, type Raster } from './geotiff.js';
 
@@ -71,7 +71,7 @@ interface GbgFeature {
  * `grb_unavailable` with the status of the service.
  */
 export function grb(options: Common & { baseUrl?: string; limit?: number } = {}) {
-  const base = (options.baseUrl ?? 'https://geo.api.vlaanderen.be/GRB/wfs').replace(/\/+$/, '');
+  const base = trimSlash(options.baseUrl ?? 'https://geo.api.vlaanderen.be/GRB/wfs');
   const doFetch = options.fetch ?? (globalThis.fetch as unknown as BinaryFetch);
   const limit = options.limit ?? 500;
   return {
@@ -119,7 +119,7 @@ const COVERAGES: Record<HeightModel, string> = { surface: 'DHMVII_DSM_1m', terra
  * status of the service.
  */
 export function dhmv(options: Common & { baseUrl?: string; maxCells?: number } = {}) {
-  const base = (options.baseUrl ?? 'https://geo.api.vlaanderen.be/DHMV/wcs').replace(/\/+$/, '');
+  const base = trimSlash(options.baseUrl ?? 'https://geo.api.vlaanderen.be/DHMV/wcs');
   const doFetch = options.fetch ?? (globalThis.fetch as unknown as BinaryFetch);
   const maxCells = options.maxCells ?? 4_000_000;
   return {

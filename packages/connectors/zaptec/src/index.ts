@@ -39,7 +39,7 @@
 // installation's vault.
 
 import { readFileSync } from 'node:fs';
-import { GestureError, type ChargerReading, type CollectedSeries, type SeriesPoint, type SourceRow } from '@nexgen-os/connector';
+import { trimSlash, GestureError, type ChargerReading, type CollectedSeries, type SeriesPoint, type SourceRow } from '@nexgen-os/connector';
 
 /** The subset of `fetch` the connector uses, so a test or a proxy can stand in. */
 export type HttpFetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) =>
@@ -155,7 +155,7 @@ const SESSIONS_PAGE_SIZE = 200;
 /** A connector on the cloud API of Zaptec, with the account of the charger's owner. `source_code` is `zaptec`. */
 export function zaptec(options: ZaptecOptions): ZaptecConnector {
   if (!options.username || !options.password) throw new GestureError('secret_not_found: zaptec needs the account of the charger\'s owner (the secret of its connectors row)');
-  const base = (options.baseUrl ?? 'https://api.zaptec.com').replace(/\/+$/, '');
+  const base = trimSlash(options.baseUrl ?? 'https://api.zaptec.com');
   const doFetch = options.fetch ?? (globalThis.fetch as unknown as HttpFetch);
   const now = options.now ?? Date.now;
   let token: { value: string; expires: number } | null = null;
