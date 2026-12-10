@@ -1216,6 +1216,71 @@
         }
       }
     },
+    "/rpc/prequalified_kw": {
+      "post": {
+        "operationId": "flexibility.prequalified_kw",
+        "summary": "flexibility.prequalified_kw()",
+        "description": "The capacity a participant is prequalified for, for a product and a direction, from a start to an end, kW: the largest of its prequalifications that hold over the whole period; null when none does (two that follow each other are not joined). Read each time from the prequalifications the person reads, stored nowhere.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_product_code": {
+                    "type": "string"
+                  },
+                  "p_direction": {
+                    "type": "string"
+                  },
+                  "p_start_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_end_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_participant_id",
+                  "p_product_code",
+                  "p_direction",
+                  "p_start_at",
+                  "p_end_at"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/ramped_kw": {
       "post": {
         "operationId": "flexibility.ramped_kw",
