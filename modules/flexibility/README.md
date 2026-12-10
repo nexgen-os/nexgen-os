@@ -18,8 +18,9 @@ activation may be asked.
 | Table | What a row is |
 |---|---|
 | `flexibility.devices` | a device of any type, same id: the power it can be asked above and below its operating point (`power_up_kw`, `power_down_kw`, kW), its ramp (`ramp_kw_per_min`), its minimum step (`min_step_kw`), the shortest and longest activation it takes (`min_duration`, `max_duration`) and the notice it needs (`notice`) |
-| `flexibility.products` | a product a market buys of a flexible device, as the pack of its country publishes it (a vocabulary, no product in code): its `code`, its `country`, its `direction` when it buys only one, the smallest volume an offer may carry (`min_volume_kw`, kW), its `source_code` and `reference` |
+| `flexibility.products` | a product a market buys of a flexible device, as the pack of its country publishes it (a vocabulary, no product in code): its `code`, its `country`, its `direction` when it buys only one, the smallest volume an offer may carry (`min_volume_kw`, kW), whether its market prequalifies the pool first (`prequalification_required`), its `source_code` and `reference` |
 | `flexibility.offers` | an offer of a participant for a product: its `direction`, its window (`window_start`, `window_end`, UTC, the start of the first interval and the end of the last), its volume (`volume_kw`, kW), its price (`price_per_mwh`, in the currency of the country of the product, read from `countries` and never written on the offer), the party it is offered to as a contact (`contact_id`), its `status` (`draft`, `submitted`, `accepted`, `rejected`, `withdrawn`, `expired`) |
+| `flexibility.prequalifications` | what a system operator granted the participant that offers — a household, or a group for the households it holds — for a product and a direction: the capacity it may offer (`capacity_kw`, kW), from `valid_from` until `valid_to` (empty: no end), and the `reference` the operator gave it; a capacity changed is a new row, the earlier one closed |
 | `flexibility.offer_devices` | a flexible device an offer pools, a device of the participant that offers or, for a group, of a participant it groups, in the country of the product, and the power the offer may ask of it (`max_kw`, kW, in its direction; zero gives nothing, empty leaves what the device declares) |
 | `flexibility.activations` | an activation of one flexible device: its direction (`up`, more injection or less offtake as the grid sees it; `down`, the reverse), `start_at` and `end_at` (UTC), the power asked (`requested_kw`, kW, a change from the operating point), who asked (`requested_by`, a contact of the core) in which market role (`requested_role`), their reference (`external_ref`), the offer it is asked under (`offer_id`, or none), and the id of the command that carries it out (`command_id`) |
 | `flexibility.settlements` | what an activation delivered, one row per activation and baseline method: its `provenance` (the program and its version), its `inputs` (the series read and its sign as the grid sees it, the step, the baseline window) and its `results` (`baseline_kw`, the power delivered and the power reachable at the ramp interval by interval, `delivered_kw`, `requested_kwh`, `adjusted_kwh`, `deviation_kw`, `deviation_pct`, `realisation`, `ramped_kwh`, `realisation_at_ramp`, `remuneration`, the worst `quality` read) |
@@ -131,6 +132,24 @@ from flexibility.power_down_available('<production series>', '2026-06-01T06:00:0
 
 ```sql
 select flexibility.device_asked_kw('<battery>', 'down', '2026-06-01T18:00:00Z', '2026-06-01T19:00:00Z');
+```
+
+- An offer on a product whose market prequalifies the pool never offers
+  more than the capacity granted. The pack says it of the product
+  (`prequalification_required`); what the system operator granted is a row
+  of `flexibility.prequalifications`, for the participant that offers, a
+  product and a direction, with its period and its reference.
+  `flexibility.prequalified_kw(participant, product, direction, from, to)`
+  gives the capacity that holds over a whole period, null when none does.
+  An offer submitted or accepted whose volume is more than that capacity
+  over its window, or which has none, is refused `offer_not_prequalified`;
+  a draft is not checked, it is prepared before the test. The volume stays
+  written on the offer, the capacity on the prequalification.
+
+```sql
+insert into flexibility.prequalifications (participant_id, product_code, direction, capacity_kw, valid_from, reference)
+values ('<group>', '<product>', 'down', 250, '2026-09-01T00:00:00Z', '<reference of the operator>');
+select flexibility.prequalified_kw('<group>', '<product>', 'down', '2026-10-01T00:00:00Z', '2026-10-02T00:00:00Z');
 ```
 
 ```sql
@@ -393,7 +412,7 @@ forecast production of a device), `step_unsupported`, and what
 `activation_power_invalid`, `activation_step_invalid`, `offer_not_accepted`,
 `activation_outside_offer`, `activation_outside_participation`, `offer_volume_exceeded` (more, with what is already asked under the offer at the same instant, than its volume), `household_limit_exceeded` (more, with what is already asked of the device at the same instant, than its household allows over the period), `activation_power_invalid` also when, with what is already asked of the device at the same instant, it asks more than the device declares or its offer may ask of it, `time_zone_required` (a period without a time zone), and what `actions.command()` refuses. Refusals of a change of the period or of the group of a participant (`join_date`, `leave_date`, `parent_id`) with a command still waiting under an offer: `time_zone_required` (a period without a time zone). Refusals
 of an offer: `offer_product_country`, `offer_direction_invalid`,
-`offer_volume_invalid`, `offer_device_foreign`. Refusals of `settle()`: `activation_not_found`,
+`offer_volume_invalid`, `offer_not_prequalified` (submitted or accepted with more volume than the capacity prequalified over its window, or none), `offer_device_foreign`. Refusals of `settle()`: `activation_not_found`,
 `baseline_method_unknown`, `series_not_found`, `delivery_series_required`
 (a series that is not a measured power or energy of the device or of a meter
 of its participant), `step_unsupported` (a step of a day or more, or one
@@ -418,7 +437,7 @@ shift; a minimum operating point below which a device cannot run; the ramp back
 to the operating point after an activation, and the notice, which is held
 and not yet applied; the volume of an offer against the power its devices
 can give, which is the person's to say; the operating point of each device in the forecast of an offer, which reads what it declares and not a forecast series of its production or its consumption, and the power an activation in one direction frees in the other; the period a participant takes part
-in a pool kept as a history when it moves from one group to another; the comfort a household sets in its own terms (a temperature, a charge by an hour), which it says in kW; the capacity a market prequalified, which the volume of an offer does not check; another split of an order than pro rata to what
+in a pool kept as a history when it moves from one group to another; the comfort a household sets in its own terms (a temperature, a charge by an hour), which it says in kW; a prequalification withdrawn or lowered after an offer was accepted, which leaves the offer as it is; two prequalifications that follow each other, which are not joined to cover a window; another split of an order than pro rata to what
 each device can give (by the cost of each, or by what each has already
 given); the penalty of an activation that fell
 short, which reads the rules of its product and comes with them; no pack publishes a product yet.

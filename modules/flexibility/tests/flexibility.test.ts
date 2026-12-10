@@ -371,6 +371,53 @@ describe('an offer', () => {
     expect((await asUser(db, USER_B, () => db.query('select offer_id from flexibility.offer_devices'))).rows).toHaveLength(0);
     expect((await asUser(db, USER_B, () => db.query('select code from flexibility.products'))).rows).toHaveLength(2);
   });
+
+  it('never offers more than the capacity prequalified, when its product asks a prequalification', async () => {
+    // A product of Testland whose market prequalifies the pool first; the
+    // barn roof drafts an offer of 3 kW downwards from 06:00 to 08:00.
+    await db.query(`insert into flexibility.products (code, country, name, direction, source_code, reference, published_by, prequalification_required)
+                    values ('zz_balancing_down', 'ZZ', 'Prequalified downward reserve', 'down', 'zz_tso', 'Rules of the reserve, article 9', 'pack:zz', true)`);
+    const id = (await newOffer({ product: 'zz_balancing_down' })).id;
+    const submit = (status = 'submitted') => db.query(`update flexibility.offers set status = $2 where id = $1`, [id, status]);
+    const prequalify = (kw: number, from: string, to: string | null) =>
+      db.query(`insert into flexibility.prequalifications (participant_id, product_code, direction, capacity_kw, valid_from, valid_to, reference)
+                values ($1, 'zz_balancing_down', 'down', $2, $3, $4, 'PQ-2026-17')`, [site, kw, from, to]);
+    const granted = async (from: string, to: string) =>
+      (await one<{ kw: string | null }>(db, `select flexibility.prequalified_kw($1, 'zz_balancing_down', 'down', $2, $3) kw`, [site, from, to])).kw;
+
+    // A draft is prepared before the test; submitted without a prequalification, it is refused.
+    expect(await refusal(() => submit())).toBe('offer_not_prequalified');
+    expect(await granted(at(0), at(120))).toBeNull();
+
+    // 2 kW granted until 07:00: the window of the offer is not covered.
+    await prequalify(2, at(-60), at(60));
+    expect(await granted(at(0), at(60))).toBe('2.000');
+    expect(await granted(at(0), at(120))).toBeNull();
+    expect(await refusal(() => submit())).toBe('offer_not_prequalified');
+
+    // 2 kW granted from then on, the earlier one closed: 3 kW offered is more.
+    await prequalify(2, at(-60), null);
+    expect(await granted(at(0), at(120))).toBe('2.000');
+    expect(await refusal(() => submit())).toBe('offer_not_prequalified');
+    await db.query(`update flexibility.offers set volume_kw = 2 where id = $1`, [id]);
+    expect(await asUser(db, USER_A, () => refusal(() => submit()))).toBe('accepted');
+    await submit('accepted');
+
+    // Once offered, its volume and its window stay within what was granted.
+    expect(await refusal(() => db.query(`update flexibility.offers set volume_kw = 3 where id = $1`, [id]))).toBe('offer_not_prequalified');
+    expect(await refusal(() => db.query(`update flexibility.offers set window_start = $2 where id = $1`, [id, at(-90)])))
+      .toBe('offer_not_prequalified');
+
+    // A product that asks none is not held to it; a prequalification says what it rests on.
+    expect(await refusal(() => prequalify(0, at(0), null))).toMatch(/prequalifications_capacity/);
+    expect(await refusal(() => db.query(
+      `insert into flexibility.prequalifications (participant_id, product_code, direction, capacity_kw, valid_from, reference)
+       values ($1, 'zz_balancing_down', 'down', 2, $2, ' ')`, [site, at(0)]))).toMatch(/prequalifications_reference/);
+
+    // Read by the organisation of the participant, and by nobody else.
+    expect((await asUser(db, USER_A, () => db.query('select id from flexibility.prequalifications'))).rows).toHaveLength(2);
+    expect((await asUser(db, USER_B, () => db.query('select id from flexibility.prequalifications'))).rows).toHaveLength(0);
+  });
 });
 
 describe('an offer of a group', () => {
