@@ -256,7 +256,7 @@ from flexibility.offer_delivery_intervals('<offer>');
   pool. A key that holds it alone, issued by an owner of the organisation
   that offers and delegated to the group that offers, reads the rows of
   `flexibility.offers` and what `offer_capacity()`, `offer_forecast()`,
-  `offer_delivery()`, `offer_delivery_intervals()` and `offer_orders()` give — the same figures the organisation reads — and
+  `offer_delivery()`, `offer_delivery_intervals()` and `offer_orders()` give, and what `offers_monthly()` gives of the group, — the same figures the organisation reads — and
   nothing else: no participant, device, series, activation or share. Its
   capabilities all end in `.read`, so it runs read only. The four functions
   check the offer once, in `flexibility.offer_read(offer)` (with `data.read`
@@ -301,6 +301,28 @@ select * from delegate_api_key('<key>', '<the group that offers>');
 ```sql
 select participant_id, activations, adjusted_kwh, remuneration, currency
 from flexibility.offer_shares('<offer>');
+```
+
+- `flexibility.offers_monthly(participant, from, to, method)`: what the
+  offers of a participant delivered, month by month — the period a pool is
+  settled on, over every offer of the month, by the party its offers are
+  made to with whoever offers, and by a supplier with the households it
+  groups. Per month, direction and currency of the country of the product:
+  the offers asked (`offers`), the activations asked under them and their
+  devices, the activations settled with the baseline `method`
+  (`meter_before_meter_after` by default), the energy asked and adjusted of
+  the settled ones, the realisation against the power asked and against the
+  ramp, and the remuneration at the price of each offer. An activation
+  counts in the month it starts, cut in the time zone of the participant of
+  its device, as `monthly()` cuts it; its months sum to what
+  `offer_delivery()` gives of each offer. A figure of the pool, never a
+  household, read by whoever reads the offers of the participant — with
+  `data.read`, or with `flexibility.read`, its key included. Read each time,
+  stored nowhere.
+
+```sql
+select month, offers, activations, adjusted_kwh, realisation, remuneration, currency
+from flexibility.offers_monthly('<group>', '2026-01-01T00:00:00Z', '2027-01-01T00:00:00Z');
 ```
 
 ```sql
@@ -449,7 +471,7 @@ neither what it can give in the direction of the offer, nor what the offer
 allows of it, nor what its household allows), `activation_power_invalid` (more than the devices that take
 part can give), `offer_volume_exceeded` (more, with the orders already
 asked at the same instant, than the volume offered), `activation_step_invalid` (a rest the steps of the devices
-cannot hold), and what `activate()` refuses. Refusals of `monthly()`: `device_not_flexible`
+cannot hold), and what `activate()` refuses. Refusals of `offers_monthly()`: `participant_not_found` (also for a participant the person cannot read), `period_invalid`, `baseline_method_unknown`, `time_zone_required` (a device whose participant has no time zone). Refusals of `monthly()`: `device_not_flexible`
 (also for a device the person cannot read), `period_invalid`,
 `baseline_method_unknown`, `time_zone_required` (a participant without a
 time zone).
