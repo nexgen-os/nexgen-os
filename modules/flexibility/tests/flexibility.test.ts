@@ -418,6 +418,41 @@ describe('an offer', () => {
     expect((await asUser(db, USER_A, () => db.query('select id from flexibility.prequalifications'))).rows).toHaveLength(2);
     expect((await asUser(db, USER_B, () => db.query('select id from flexibility.prequalifications'))).rows).toHaveLength(0);
   });
+
+  it('joins two prequalifications that follow each other to cover a window', async () => {
+    // The operator granted 3 kW until 07:00, then 2 kW from 07:00: the
+    // window of the offer, 06:00 to 08:00, crosses the change.
+    await db.query(`insert into flexibility.products (code, country, name, direction, source_code, reference, published_by, prequalification_required)
+                    values ('zz_balancing_joined', 'ZZ', 'Prequalified downward reserve, renewed', 'down', 'zz_tso', 'Rules of the reserve, article 9', 'pack:zz', true)`);
+    const id = (await newOffer({ product: 'zz_balancing_joined', volume: 2 })).id;
+    const submit = () => db.query(`update flexibility.offers set status = 'submitted' where id = $1`, [id]);
+    const prequalify = (kw: number, from: string, to: string | null) =>
+      db.query(`insert into flexibility.prequalifications (participant_id, product_code, direction, capacity_kw, valid_from, valid_to, reference)
+                values ($1, 'zz_balancing_joined', 'down', $2, $3, $4, 'PQ-2026-21')`, [site, kw, from, to]);
+    const granted = async (from: string, to: string) =>
+      (await one<{ kw: string | null }>(db, `select flexibility.prequalified_kw($1, 'zz_balancing_joined', 'down', $2, $3) kw`, [site, from, to])).kw;
+
+    // A gap between the two: 3 kW until 06:30, 2 kW from 07:00.
+    await prequalify(3, at(-60), at(30));
+    await prequalify(2, at(60), null);
+    expect(await granted(at(0), at(30))).toBe('3.000');
+    expect(await granted(at(0), at(120))).toBeNull();
+    expect(await refusal(() => submit())).toBe('offer_not_prequalified');
+
+    // The gap closed, 3 kW from 06:30 to 07:00: the window is covered, at
+    // the lowest capacity that holds over it.
+    await prequalify(3, at(30), at(60));
+    expect(await granted(at(0), at(60))).toBe('3.000');
+    expect(await granted(at(0), at(120))).toBe('2.000');
+    expect(await granted(at(60), at(120))).toBe('2.000');
+    expect(await refusal(() => submit())).toBe('accepted');
+    expect(await refusal(() => db.query(`update flexibility.offers set volume_kw = 3 where id = $1`, [id]))).toBe('offer_not_prequalified');
+
+    // Where two hold at once, the larger counts.
+    await prequalify(5, at(0), at(120));
+    expect(await granted(at(0), at(120))).toBe('5.000');
+    expect(await granted(at(-60), at(120))).toBe('3.000');
+  });
 });
 
 describe('an offer of a group', () => {

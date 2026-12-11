@@ -140,7 +140,12 @@ select flexibility.device_asked_kw('<battery>', 'down', '2026-06-01T18:00:00Z', 
   of `flexibility.prequalifications`, for the participant that offers, a
   product and a direction, with its period and its reference.
   `flexibility.prequalified_kw(participant, product, direction, from, to)`
-  gives the capacity that holds over a whole period, null when none does.
+  gives the capacity that holds at every instant of a period: the period
+  is cut at each start and end of a prequalification inside it, each piece
+  takes the largest capacity that holds there, and the period the lowest of
+  its pieces — two prequalifications that follow each other, the earlier
+  closed when the operator changed the capacity, are joined to cover a
+  window; null when an instant of the period has none.
   An offer submitted or accepted whose volume is more than that capacity
   over its window, or which has none, is refused `offer_not_prequalified`;
   a draft is not checked, it is prepared before the test. The volume stays
@@ -457,7 +462,7 @@ shift; a minimum operating point below which a device cannot run; the ramp back
 to the operating point after an activation, and the notice, which is held
 and not yet applied; the volume of an offer against the power its devices
 can give, which is the person's to say; the operating point of each device in the forecast of an offer, which reads what it declares and not a forecast series of its production or its consumption, and the power an activation in one direction frees in the other; the period a participant takes part
-in a pool kept as a history when it moves from one group to another; the comfort a household sets in its own terms (a temperature, a charge by an hour), which it says in kW; a prequalification withdrawn or lowered after an offer was accepted, which leaves the offer as it is; two prequalifications that follow each other, which are not joined to cover a window; another split of an order than pro rata to what
+in a pool kept as a history when it moves from one group to another; the comfort a household sets in its own terms (a temperature, a charge by an hour), which it says in kW; a prequalification withdrawn or lowered after an offer was accepted, which leaves the offer as it is; another split of an order than pro rata to what
 each device can give (by the cost of each, or by what each has already
 given); the penalty of an activation that fell
 short, which reads the rules of its product and comes with them; no pack publishes a product yet.

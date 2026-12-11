@@ -1311,7 +1311,7 @@
       "post": {
         "operationId": "flexibility.prequalified_kw",
         "summary": "flexibility.prequalified_kw()",
-        "description": "The capacity a participant is prequalified for, for a product and a direction, from a start to an end, kW: the largest of its prequalifications that hold over the whole period; null when none does (two that follow each other are not joined). Read each time from the prequalifications the person reads, stored nowhere.",
+        "description": "The capacity a participant is prequalified for, for a product and a direction, from a start to an end, kW: the capacity that holds at every instant of the period — in each piece of it, the largest of the prequalifications that hold there, and the lowest of the pieces, so that two that follow each other are joined; null when an instant of the period has none. Read each time from the prequalifications the person reads, stored nowhere.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
