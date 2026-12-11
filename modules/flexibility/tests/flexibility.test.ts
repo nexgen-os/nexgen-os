@@ -616,6 +616,38 @@ describe('an offer of a group', () => {
       .toBe('offer_not_found');
   });
 
+  it('gives what it delivered interval by interval, the power asked against the power delivered, which sums to what it delivered', async () => {
+    const intervals = async (offer = pooled) => (await db.query<Record<string, unknown>>(
+      `select interval_start, interval_end, activations, devices, requested_kw, delivered_kw, ramped_kw, deviation_kw, realisation
+         from flexibility.offer_delivery_intervals($1)`, [offer])).rows
+      .map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) =>
+        [k, v instanceof Date ? v.toISOString() : typeof v === 'number' ? Number(v.toFixed(6)) : v])));
+    // POOL-1 is settled on both batteries: 2.5 kW asked of each from 06:30 to 07:00, and delivered.
+    const quarter = (from: number) => ({ interval_start: at(from), interval_end: at(from + 15), activations: 2, devices: 2,
+      requested_kw: 5, delivered_kw: 5, ramped_kw: 5, deviation_kw: 0, realisation: 1 });
+    expect(await intervals()).toEqual([quarter(30), quarter(45)]);
+    // House 2 gave only 1.5 kW of its 2.5 in the second quarter hour: the gap shows there, and the energy agrees.
+    const second = await one<{ id: string; device_id: string }>(db,
+      `select id, device_id from flexibility.activations where external_ref = 'POOL-1' and device_id = $1`, [batteries[1]]);
+    const { seriesId } = await store(db, { object_kind: 'device', object_id: second.device_id, quantity_code: 'production_power', step: '15 minutes' },
+      [3, 3, 0.5, 1.5, 3, 3, 3, 3].map((value, i) => ({ at: at(15 * i), value })));
+    await db.query(`select flexibility.settle($1, $2)`, [second.id, seriesId]);
+    expect(await intervals()).toEqual([quarter(30), { ...quarter(45), delivered_kw: 4, deviation_kw: -1, realisation: 0.8 }]);
+    const whole = await one<{ adjusted_kwh: number }>(db, `select adjusted_kwh from flexibility.offer_delivery($1)`, [pooled]);
+    const rows = await intervals();
+    expect(Number(rows.reduce((n, r) => n + (r.delivered_kw as number) * 0.25, 0).toFixed(6))).toBe(Number(whole.adjusted_kwh.toFixed(6)));
+    // As it was, for the tests that follow.
+    await store(db, { object_kind: 'device', object_id: second.device_id, quantity_code: 'production_power', step: '15 minutes' },
+      [3, 3, 0.5, 0.5, 3, 3, 3, 3].map((value, i) => ({ at: at(15 * i), value })));
+    await db.query(`select flexibility.settle($1, $2)`, [second.id, seriesId]);
+    expect(await intervals()).toEqual([quarter(30), quarter(45)]);
+    expect(await refusal(() => db.query(`select * from flexibility.offer_delivery_intervals($1, 'day_matching')`, [pooled])))
+      .toBe('baseline_method_unknown');
+    expect(await refusal(() => db.query(`select * from flexibility.offer_delivery_intervals($1)`, [gen()]))).toBe('offer_not_found');
+    expect(await refusal(() => asUser(db, USER_B, () => db.query(`select * from flexibility.offer_delivery_intervals($1)`, [pooled]))))
+      .toBe('offer_not_found');
+  });
+
   it('gives whoever offers the share of each participant in it, which sums to what it delivered', async () => {
     const shares = (await db.query<Record<string, unknown>>(
       `select participant_id, currency, activations, devices, settled, requested_kwh, adjusted_kwh, realisation, remuneration

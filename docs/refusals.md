@@ -314,7 +314,7 @@ own README.
 | `activation_period_invalid` | `flexibility.activate()`, `flexibility.activate_offer()` | from … to … |
 | `activation_power_invalid` | `flexibility.activate()`, `flexibility.activate_offer()`, `flexibility.activations_offer()`, `flexibility.activations_power()` | … kW asked … of … from … to …, … kW already asked of the … kW it can give<br>… kW asked, the devices of offer … that take part can give … kW …<br>… kW asked, the offer … allows … kW of …<br>… kW asked, … kW … at most |
 | `activation_step_invalid` | `flexibility.activate()`, `flexibility.activate_offer()` | … kW is not a multiple of … kW<br>… kW of the … kW asked of offer … fall between the steps of its devices |
-| `baseline_method_unknown` | `flexibility.monthly()`, `flexibility.offer_delivery()`, `flexibility.offer_shares()`, `flexibility.settle()` | … |
+| `baseline_method_unknown` | `flexibility.monthly()`, `flexibility.offer_delivery()`, `flexibility.offer_delivery_intervals()`, `flexibility.offer_shares()`, `flexibility.settle()` | … |
 | `baseline_values_required` | `flexibility.settle()` | no value of … from … to … |
 | `delivery_series_required` | `flexibility.settle()` | … is a … … series of a …, not a measured power or energy of the device or of a meter of its participant |
 | `delivery_values_required` | `flexibility.settle()` | … of … intervals of … have a value from … to … |

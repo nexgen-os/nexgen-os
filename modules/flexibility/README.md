@@ -225,13 +225,33 @@ select activations, devices, settled, adjusted_kwh, realisation, remuneration, c
 from flexibility.offer_delivery('<offer>');
 ```
 
+- `flexibility.offer_delivery_intervals(offer, method)`: what an offer
+  delivered interval by interval, the report a balance responsible party
+  reconciles its position with — for each interval its activations were
+  settled on (`interval_start`, `interval_end`, UTC, at the step of the
+  settlement, 15 minutes by default), the activations settled there and
+  their devices, the power asked of them (`requested_kw`, kW, in the
+  direction of the offer), the power delivered against the baseline
+  `method` (`delivered_kw`) and the power reachable at the ramp each device
+  declares (`ramped_kw`), the deviation (`deviation_kw`, delivered less
+  asked) and the realisation (delivered over asked). The energy of its
+  intervals sums to the energy adjusted of `offer_delivery()`. Read each
+  time from the intervals of the settlements, stored nowhere; a figure of
+  the pool, never a household, read by whoever reads the offer
+  (`offer_read()`), its key included.
+
+```sql
+select interval_start, requested_kw, delivered_kw, deviation_kw, realisation
+from flexibility.offer_delivery_intervals('<offer>');
+```
+
 - The party an offer is made to reads it with a key, never a household. A
   capability of the module, `flexibility.read` (held by the presets `owner`
   and `editor`), reads the offers of a participant and the figures of their
   pool. A key that holds it alone, issued by an owner of the organisation
   that offers and delegated to the group that offers, reads the rows of
   `flexibility.offers` and what `offer_capacity()`, `offer_forecast()`,
-  `offer_delivery()` and `offer_orders()` give — the same figures the organisation reads — and
+  `offer_delivery()`, `offer_delivery_intervals()` and `offer_orders()` give — the same figures the organisation reads — and
   nothing else: no participant, device, series, activation or share. Its
   capabilities all end in `.read`, so it runs read only. The four functions
   check the offer once, in `flexibility.offer_read(offer)` (with `data.read`

@@ -686,6 +686,97 @@
         }
       }
     },
+    "/rpc/offer_delivery_intervals": {
+      "post": {
+        "operationId": "flexibility.offer_delivery_intervals",
+        "summary": "flexibility.offer_delivery_intervals()",
+        "description": "What an offer delivered, interval by interval, read each time from the settlements of one baseline method (meter_before_meter_after by default) of the activations asked under it: for each interval they were settled on (its start and end, UTC, at the step of the settlement), the activations settled and their devices, the power asked of them (kW, in the direction of the offer), the power delivered against the baseline and the power reachable at the ramp each device declares (kW), the deviation (delivered less asked, kW) and the realisation (delivered over asked). An activation not yet settled gives no interval. One figure of a pool, never a household, read by whoever reads the offer (offer_read(): data.read or flexibility.read). Nothing is stored. Refuses offer_not_found (also for an offer the person cannot read), baseline_method_unknown.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_offer_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_method": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_offer_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "offer_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "direction": {
+                        "type": "string"
+                      },
+                      "interval_start": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "interval_end": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "activations": {
+                        "type": "integer"
+                      },
+                      "devices": {
+                        "type": "integer"
+                      },
+                      "requested_kw": {
+                        "type": "number"
+                      },
+                      "delivered_kw": {
+                        "type": "number"
+                      },
+                      "ramped_kw": {
+                        "type": "number"
+                      },
+                      "deviation_kw": {
+                        "type": "number"
+                      },
+                      "realisation": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/offer_device_kw": {
       "post": {
         "operationId": "flexibility.offer_device_kw",

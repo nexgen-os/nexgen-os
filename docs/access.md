@@ -163,7 +163,7 @@ participant of another organisation is refused
 
 A module may add a capability narrower than `data.read`. `flexibility.read`
 reads the offers of a participant and the figures of their pool — capacity,
-forecast, delivery, the orders asked and where their commands stand — and
+forecast, delivery as a whole and interval by interval, the orders asked and where their commands stand — and
 never a household: a key issued with it alone,
 delegated to the group that offers, is the access of the balance responsible
 party an offer is made to (`nexgen-os key create --capabilities
