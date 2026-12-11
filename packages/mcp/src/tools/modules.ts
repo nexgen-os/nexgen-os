@@ -317,6 +317,15 @@ export const MODULE_TOOLS: Tool[] = [
     run: ({ db }, a) => core.offerDelivery(db, a.offer_id, a.method),
   }),
   tool({
+    name: 'flexibility_offer_delivery_intervals',
+    title: 'What an offer delivered, interval by interval',
+    module: 'flexibility',
+    description: 'What a flexibility offer delivered, interval by interval (flexibility.offer_delivery_intervals()): for each interval its activations were settled on (start and end, UTC), the activations settled and their devices, the power asked of them and the power delivered against a baseline method (meter_before_meter_after by default), the power reachable at the ramp, the deviation (delivered less asked, kW) and the realisation. The report a balance responsible party reconciles its position with; an activation not yet settled gives no interval. A figure of the pool, never a household; stored nowhere.',
+    input: z.object({ offer_id: uuid, method: z.string().optional() }),
+    writes: false,
+    run: ({ db }, a) => core.offerDeliveryIntervals(db, a.offer_id, a.method),
+  }),
+  tool({
     name: 'flexibility_offer_orders',
     title: 'Orders on an offer',
     module: 'flexibility',

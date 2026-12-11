@@ -450,7 +450,8 @@ export async function limitCharging(db: Db, deviceId: string, schedule: Record<s
  * household: what its devices can give (`flexibility.offer_capacity()`),
  * quarter hour by quarter hour what they can still give
  * (`flexibility.offer_forecast()`), what it delivered
- * (`flexibility.offer_delivery()`); and, for whoever offers, the share of
+ * (`flexibility.offer_delivery()`), as a whole and interval by interval
+ * (`flexibility.offer_delivery_intervals()`); and, for whoever offers, the share of
  * each participant in it (`flexibility.offer_shares()`). Read each time,
  * stored nowhere.
  */
@@ -485,6 +486,17 @@ export async function offerForecast(db: Db, offerId: string, step = '15 minutes'
 export async function offerDelivery(db: Db, offerId: string, method = 'meter_before_meter_after') {
   await requireModule(db, 'flexibility');
   return first(db, 'select * from flexibility.offer_delivery($1, $2)', [offerId, method]);
+}
+
+/**
+ * What an offer delivered, interval by interval (`flexibility.offer_delivery_intervals()`):
+ * the power asked of the pool against the power delivered, the deviation and
+ * the realisation, the report a balance responsible party reconciles its
+ * position with. A figure of the pool, never a household.
+ */
+export async function offerDeliveryIntervals(db: Db, offerId: string, method = 'meter_before_meter_after') {
+  await requireModule(db, 'flexibility');
+  return rows(db, 'select * from flexibility.offer_delivery_intervals($1, $2)', [offerId, method]);
 }
 
 /** The orders asked on an offer and where their commands stand (`flexibility.offer_orders()`): a figure of the pool, never a household. */

@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { personSession } from '@nexgen-os/core';
+import { personSession, store } from '@nexgen-os/core';
 import { buildServer } from '@nexgen-os/mcp';
 import { MODULE_COMPUTATIONS } from '../../modules/computations.js';
 import { USER_A, asUser, freshDatabase, one, organisation, participant, sqlClient } from '../helpers/db.js';
@@ -72,7 +72,7 @@ describe('the flexibility tools', () => {
     const names = (await client.listTools()).tools.map((t) => t.name);
     expect(names).toEqual(expect.arrayContaining(['flexibility_offer_capacity', 'flexibility_offer_forecast',
       'flexibility_offer_delivery', 'flexibility_offer_shares', 'flexibility_activate_offer', 'flexibility_offers',
-      'flexibility_offer_orders']));
+      'flexibility_offer_orders', 'flexibility_offer_delivery_intervals']));
   });
 
   it('read the power the offer can give, and what it can still give hour by hour', async () => {
@@ -109,6 +109,22 @@ describe('the flexibility tools', () => {
     const shares = await call('flexibility_offer_shares', { offer_id: offer });
     expect(shares.map((s: Record<string, unknown>) => [s.participant_id, s.activations])).toEqual([[house, 2]]);
     expect(await refused('flexibility_offer_delivery', { offer_id: offer, method: 'day_matching' })).toMatch(/baseline_method_unknown/);
+  });
+
+  it('read what the offer delivered interval by interval, once an activation is settled', async () => {
+    expect(await call('flexibility_offer_delivery_intervals', { offer_id: offer })).toEqual([]);
+    // Each battery injected 3 kW, then 1.8 and 2.2 kW while ORDER-1 asked 2.4 and 1.6 kW less from 06:00 to 06:30.
+    for (const [battery, during] of [[batteries[0]!, 0.6], [batteries[1]!, 1.4]] as const) {
+      const { seriesId } = await store(db, { object_kind: 'device', object_id: battery, quantity_code: 'production_power', step: '15 minutes' },
+        [3, during, during, 3].map((value, i) => ({ at: new Date(Date.parse('2026-06-01T05:45:00Z') + i * 900_000).toISOString(), value })));
+      const asked = await one<{ id: string }>(db, `select id from flexibility.activations where external_ref = 'ORDER-1' and device_id = $1`, [battery]);
+      await db.query('select flexibility.settle($1, $2)', [asked.id, seriesId]);
+    }
+    const intervals = await call('flexibility_offer_delivery_intervals', { offer_id: offer });
+    expect(intervals.map((r: Record<string, unknown>) => [new Date(r.interval_start as string).toISOString(), r.activations, ...numbers(r, ['requested_kw', 'delivered_kw', 'deviation_kw'])]))
+      .toEqual([['2026-06-01T06:00:00.000Z', 2, 4, 4, 0], ['2026-06-01T06:15:00.000Z', 2, 4, 4, 0]]);
+    expect(Object.keys(intervals[0])).not.toContain('device_id');
+    expect(await refused('flexibility_offer_delivery_intervals', { offer_id: offer, method: 'day_matching' })).toMatch(/baseline_method_unknown/);
   });
 });
 
@@ -171,5 +187,9 @@ describe('the party an offer is made to, through the server with its key', () =>
     }
     const shares = await as('flexibility_offer_shares', { offer_id: offer });
     expect(JSON.parse(shares.content[0]!.text)).toEqual([]);
+    // What the pool delivered, interval by interval, it reads: a figure of the pool.
+    const intervals = await as('flexibility_offer_delivery_intervals', { offer_id: offer });
+    expect(intervals.isError, intervals.content[0]!.text).toBeFalsy();
+    expect(JSON.parse(intervals.content[0]!.text)).toHaveLength(2);
   });
 });
