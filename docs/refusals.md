@@ -329,7 +329,7 @@ own README.
 | `offer_direction_invalid` | `flexibility.offers_check()` | … buys …, the offer is … |
 | `offer_not_accepted` | `flexibility.activate_offer()`, `flexibility.activations_offer()` | … is … |
 | `offer_not_found` | `flexibility.activate_offer()`, `flexibility.offer_capacity()`, `flexibility.offer_delivery()`, `flexibility.offer_forecast()`, `flexibility.offer_read()`, `flexibility.offer_shares()` | … |
-| `offer_not_prequalified` | `flexibility.offers_check()` | … kW offered … on … from … to …, the participant is prequalified for … kW |
+| `offer_not_prequalified` | `flexibility.activations_prequalified()`, `flexibility.offers_check()` | … kW asked of offer … from … to …, … kW already asked, the participant is prequalified for … kW<br>… kW offered … on … from … to …, the participant is prequalified for … kW |
 | `offer_product_country` | `flexibility.offer_devices_check()`, `flexibility.offers_check()` | … is a product of …, the device … is in …<br>… is a product of …, the participant is in … |
 | `offer_volume_exceeded` | `flexibility.activate_offer()`, `flexibility.activations_offer()` | … kW asked of offer … from … to …, … kW already asked of the … kW it offers |
 | `offer_volume_invalid` | `flexibility.offers_check()` | … kW offered, … asks … kW at least |

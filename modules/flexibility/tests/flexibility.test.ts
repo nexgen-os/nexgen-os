@@ -453,6 +453,43 @@ describe('an offer', () => {
     expect(await granted(at(0), at(120))).toBe('5.000');
     expect(await granted(at(-60), at(120))).toBe('3.000');
   });
+
+  it('is never asked more than the capacity prequalified when the order runs, lowered or withdrawn after it was accepted', async () => {
+    // 3 kW granted from 05:00 with no end; the offer of 3 kW downwards from
+    // 06:00 to 08:00 on the barn PV is accepted.
+    await db.query(`insert into flexibility.products (code, country, name, direction, source_code, reference, published_by, prequalification_required)
+                    values ('zz_balancing_lowered', 'ZZ', 'Prequalified downward reserve, lowered', 'down', 'zz_tso', 'Rules of the reserve, article 9', 'pack:zz', true)`);
+    // A second system on the barn roof, 5 kW downwards, asked by this offer only.
+    const shed = (await one<{ id: string }>(db, `select install_device($1, 'solar', 'Barn shed PV', null, 5, '2025-01-01') id`, [site])).id;
+    await db.query(`insert into flexibility.devices (id, power_down_kw) values ($1, 5)`, [shed]);
+    const id = (await newOffer({ product: 'zz_balancing_lowered', volume: 3 })).id;
+    await db.query(`insert into flexibility.offer_devices (offer_id, device_id) values ($1, $2)`, [id, shed]);
+    const first = (await one<{ id: string }>(db,
+      `insert into flexibility.prequalifications (participant_id, product_code, direction, capacity_kw, valid_from, valid_to, reference)
+       values ($1, 'zz_balancing_lowered', 'down', 3, $2, null, 'PQ-2026-30') returning id`, [site, at(-60)])).id;
+    await db.query(`update flexibility.offers set status = 'accepted' where id = $1`, [id]);
+
+    // While 3 kW holds, an order of 2 kW runs.
+    const asked = (await activate('down', at(0), at(15), id, shed)).id;
+
+    // The operator lowers it to 1 kW from 07:00: the earlier one closed, the next opened.
+    await db.query(`update flexibility.prequalifications set valid_to = $2 where id = $1`, [first, at(60)]);
+    await db.query(`insert into flexibility.prequalifications (participant_id, product_code, direction, capacity_kw, valid_from, valid_to, reference)
+                    values ($1, 'zz_balancing_lowered', 'down', 1, $2, null, 'PQ-2026-31')`, [site, at(60)]);
+    // The offer stays as it is; an order of 2 kW from 07:00, or across the change, is more than holds then.
+    expect((await one<{ status: string; volume_kw: string }>(db, `select status, volume_kw from flexibility.offers where id = $1`, [id])))
+      .toEqual({ status: 'accepted', volume_kw: '3.000' });
+    expect(await refusal(() => activate('down', at(60), at(75), id, shed))).toBe('offer_not_prequalified');
+    expect(await refusal(() => activate('down', at(45), at(75), id, shed))).toBe('offer_not_prequalified');
+    // Before 07:00 the 3 kW still hold; an order kept is not checked again, a change of it is.
+    expect(await refusal(() => activate('down', at(15), at(30), id, shed))).toBe('accepted');
+    expect(await refusal(() => db.query(`update flexibility.activations set start_at = $2, end_at = $3 where id = $1`, [asked, at(60), at(75)])))
+      .toBe('offer_not_prequalified');
+
+    // Withdrawn from 07:30: nothing more can be asked from then on.
+    await db.query(`update flexibility.prequalifications set valid_to = $1 where valid_to is null and product_code = 'zz_balancing_lowered'`, [at(90)]);
+    expect(await refusal(() => activate('down', at(90), at(105), id, shed))).toBe('offer_not_prequalified');
+  });
 });
 
 describe('an offer of a group', () => {
