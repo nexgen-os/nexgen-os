@@ -72,7 +72,7 @@ describe('the flexibility tools', () => {
     const names = (await client.listTools()).tools.map((t) => t.name);
     expect(names).toEqual(expect.arrayContaining(['flexibility_offer_capacity', 'flexibility_offer_forecast',
       'flexibility_offer_delivery', 'flexibility_offer_shares', 'flexibility_activate_offer', 'flexibility_offers',
-      'flexibility_offer_orders', 'flexibility_offer_delivery_intervals']));
+      'flexibility_offer_orders', 'flexibility_offer_delivery_intervals', 'flexibility_offers_monthly']));
   });
 
   it('read the power the offer can give, and what it can still give hour by hour', async () => {
@@ -125,6 +125,17 @@ describe('the flexibility tools', () => {
       .toEqual([['2026-06-01T06:00:00.000Z', 2, 4, 4, 0], ['2026-06-01T06:15:00.000Z', 2, 4, 4, 0]]);
     expect(Object.keys(intervals[0])).not.toContain('device_id');
     expect(await refused('flexibility_offer_delivery_intervals', { offer_id: offer, method: 'day_matching' })).toMatch(/baseline_method_unknown/);
+  });
+
+  it('read what the offers of the house delivered, month by month, which sums to what its offer delivered', async () => {
+    const year = { from: '2026-01-01T00:00:00Z', to: '2027-01-01T00:00:00Z' };
+    const months = await call('flexibility_offers_monthly', { participant_id: house, ...year });
+    const delivery = await call('flexibility_offer_delivery', { offer_id: offer });
+    expect(months.map((r: Record<string, unknown>) => [String(r.month).slice(0, 10), r.direction, r.currency, r.offers, r.activations, r.settled]))
+      .toEqual([['2026-06-01', 'down', 'ZZZ', 1, delivery.activations, delivery.settled]]);
+    expect(numbers(months[0], ['adjusted_kwh', 'remuneration'])).toEqual(numbers(delivery, ['adjusted_kwh', 'remuneration']));
+    expect(Object.keys(months[0])).not.toContain('device_id');
+    expect(await refused('flexibility_offers_monthly', { participant_id: house, from: year.to, to: year.from })).toMatch(/period_invalid/);
   });
 });
 
@@ -191,5 +202,9 @@ describe('the party an offer is made to, through the server with its key', () =>
     const intervals = await as('flexibility_offer_delivery_intervals', { offer_id: offer });
     expect(intervals.isError, intervals.content[0]!.text).toBeFalsy();
     expect(JSON.parse(intervals.content[0]!.text)).toHaveLength(2);
+    // What its offers delivered, month by month, it reads too: a figure of the pool.
+    const months = await as('flexibility_offers_monthly', { participant_id: house, from: '2026-01-01T00:00:00Z', to: '2027-01-01T00:00:00Z' });
+    expect(months.isError, months.content[0]!.text).toBeFalsy();
+    expect(JSON.parse(months.content[0]!.text)).toHaveLength(1);
   });
 });
