@@ -150,6 +150,13 @@ select flexibility.device_asked_kw('<battery>', 'down', '2026-06-01T18:00:00Z', 
   over its window, or which has none, is refused `offer_not_prequalified`;
   a draft is not checked, it is prepared before the test. The volume stays
   written on the offer, the capacity on the prequalification.
+- An order under such an offer is held to the capacity that holds when it
+  runs. The operator may lower a capacity, or withdraw it, after the offer
+  was accepted: the offer stays as it is, and each activation under it,
+  with what is already asked under the offer at the same instant, is
+  checked against the capacity prequalified over its own period; more, or
+  none, is refused `offer_not_prequalified`. An order on the offer is all
+  or none; an activation already kept is not checked again.
 
 ```sql
 insert into flexibility.prequalifications (participant_id, product_code, direction, capacity_kw, valid_from, reference)
@@ -457,7 +464,7 @@ forecast production of a device), `step_unsupported`, and what
 `device_not_flexible`, `module_required`, `direction_invalid`,
 `activation_period_invalid`, `activation_duration_invalid`,
 `activation_power_invalid`, `activation_step_invalid`, `offer_not_accepted`,
-`activation_outside_offer`, `activation_outside_participation`, `offer_volume_exceeded` (more, with what is already asked under the offer at the same instant, than its volume), `household_limit_exceeded` (more, with what is already asked of the device at the same instant, than its household allows over the period), `activation_power_invalid` also when, with what is already asked of the device at the same instant, it asks more than the device declares or its offer may ask of it, `time_zone_required` (a period without a time zone), and what `actions.command()` refuses. Refusals of a change of the period or of the group of a participant (`join_date`, `leave_date`, `parent_id`) with a command still waiting under an offer: `time_zone_required` (a period without a time zone). Refusals
+`activation_outside_offer`, `activation_outside_participation`, `offer_volume_exceeded` (more, with what is already asked under the offer at the same instant, than its volume), `offer_not_prequalified` (more, with what is already asked under the offer at the same instant, than the capacity prequalified over its period, on a product that asks a prequalification), `household_limit_exceeded` (more, with what is already asked of the device at the same instant, than its household allows over the period), `activation_power_invalid` also when, with what is already asked of the device at the same instant, it asks more than the device declares or its offer may ask of it, `time_zone_required` (a period without a time zone), and what `actions.command()` refuses. Refusals of a change of the period or of the group of a participant (`join_date`, `leave_date`, `parent_id`) with a command still waiting under an offer: `time_zone_required` (a period without a time zone). Refusals
 of an offer: `offer_product_country`, `offer_direction_invalid`,
 `offer_volume_invalid`, `offer_not_prequalified` (submitted or accepted with more volume than the capacity prequalified over its window, or none), `offer_device_foreign`. Refusals of `settle()`: `activation_not_found`,
 `baseline_method_unknown`, `series_not_found`, `delivery_series_required`
@@ -484,7 +491,7 @@ shift; a minimum operating point below which a device cannot run; the ramp back
 to the operating point after an activation, and the notice, which is held
 and not yet applied; the volume of an offer against the power its devices
 can give, which is the person's to say; the operating point of each device in the forecast of an offer, which reads what it declares and not a forecast series of its production or its consumption, and the power an activation in one direction frees in the other; the period a participant takes part
-in a pool kept as a history when it moves from one group to another; the comfort a household sets in its own terms (a temperature, a charge by an hour), which it says in kW; a prequalification withdrawn or lowered after an offer was accepted, which leaves the offer as it is; another split of an order than pro rata to what
+in a pool kept as a history when it moves from one group to another; the comfort a household sets in its own terms (a temperature, a charge by an hour), which it says in kW; a prequalification withdrawn or lowered after an offer was accepted, which leaves the offer as it is and holds only the orders from then on; another split of an order than pro rata to what
 each device can give (by the cost of each, or by what each has already
 given); the penalty of an activation that fell
 short, which reads the rules of its product and comes with them; no pack publishes a product yet.
