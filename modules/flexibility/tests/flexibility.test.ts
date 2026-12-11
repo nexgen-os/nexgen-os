@@ -703,6 +703,38 @@ describe('an offer of a group', () => {
       .toBe('offer_not_found');
   });
 
+  it('gives what the offers of the group delivered, month by month, which sums to what each delivered', async () => {
+    const months = `select month, direction, currency, offers, activations, devices, settled, requested_kwh, adjusted_kwh,
+                           realisation, realisation_at_ramp, remuneration
+                      from flexibility.offers_monthly($1, $2, $3)`;
+    const round = (rows: Record<string, unknown>[]) => rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) =>
+      [k, v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === 'number' ? Number(v.toFixed(6)) : v])));
+    const year = ['2026-01-01T00:00:00Z', '2027-01-01T00:00:00Z'];
+    // One offer of the group in June, its five activations, POOL-1 settled on both batteries.
+    const rows = round((await db.query<Record<string, unknown>>(months, [group, ...year])).rows);
+    expect(rows).toEqual([{ month: '2026-06-01', direction: 'down', currency: 'ZZZ', offers: 1, activations: 5, devices: 2,
+      settled: 2, requested_kwh: 2.5, adjusted_kwh: 2.5, realisation: 1, realisation_at_ramp: 1, remuneration: 0.3 }]);
+    // The months sum to what the offer delivered.
+    const whole = round([await one<Record<string, unknown>>(db,
+      `select activations, settled, adjusted_kwh, remuneration from flexibility.offer_delivery($1)`, [pooled])])[0];
+    expect({ activations: rows[0].activations, settled: rows[0].settled, adjusted_kwh: rows[0].adjusted_kwh, remuneration: rows[0].remuneration })
+      .toEqual(whole);
+    // An activation counts in the month it starts: none before June, none for a household that offers nothing.
+    expect((await db.query(months, [group, '2026-01-01T00:00:00Z', '2026-06-01T00:00:00Z'])).rows).toEqual([]);
+    expect((await db.query(months, [houses[0], ...year])).rows).toEqual([]);
+    // The party the offers are made to reads the same figures with its key, the group's and no other.
+    const withKey = await groupKey('{flexibility.read}');
+    expect(await withKey(months, [group, ...year])).toEqual(await asOwner(months, [group, ...year]));
+    const apart = (await one<{ id: string }>(db, `select participant_of('device', $1) id`, [outsider])).id;
+    expect(await refusal(() => withKey(months, [apart, ...year]))).toBe('participant_not_found');
+    // Refused by name.
+    expect(await refusal(() => db.query(months, [group, year[1], year[0]]))).toBe('period_invalid');
+    expect(await refusal(() => db.query(`select * from flexibility.offers_monthly($1, $2, $3, 'day_matching')`, [group, ...year])))
+      .toBe('baseline_method_unknown');
+    expect(await refusal(() => db.query(months, [gen(), ...year]))).toBe('participant_not_found');
+    expect(await refusal(() => asUser(db, USER_B, () => db.query(months, [group, ...year])))).toBe('participant_not_found');
+  });
+
   it('splits one order on the offer over the devices that take part, pro rata to what each can give', async () => {
     // A second offer of the group, 15 kW downwards: the supplier lets House 1
     // give 2 kW of its battery, House 2 the 3 kW its battery declares. The
