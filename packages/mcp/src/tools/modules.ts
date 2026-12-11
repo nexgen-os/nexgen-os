@@ -326,6 +326,15 @@ export const MODULE_TOOLS: Tool[] = [
     run: ({ db }, a) => core.offerDeliveryIntervals(db, a.offer_id, a.method),
   }),
   tool({
+    name: 'flexibility_offers_monthly',
+    title: 'What the offers of a participant delivered, month by month',
+    module: 'flexibility',
+    description: 'What the flexibility offers of a participant — a household, or a group for the households it holds — delivered, month by month (flexibility.offers_monthly()): per month, direction and currency of the country of the product, the offers asked, the activations under them and their devices, the activations settled against a baseline method (meter_before_meter_after by default), the energy asked and adjusted (kWh), the realisation against the power asked and against the ramp, and the remuneration at the price of each offer. An activation counts in the month it starts, in the time zone of the participant of its device. The period a pool is settled on; a figure of the pool, never a household; stored nowhere.',
+    input: z.object({ participant_id: uuid, from: instant, to: instant, method: z.string().optional() }),
+    writes: false,
+    run: ({ db }, a) => core.offersMonthly(db, a.participant_id, a.from, a.to, a.method),
+  }),
+  tool({
     name: 'flexibility_offer_orders',
     title: 'Orders on an offer',
     module: 'flexibility',
