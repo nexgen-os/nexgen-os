@@ -115,7 +115,8 @@ describe('an activation', () => {
     db.query<{ id: string }>(`select flexibility.activate($1, $2, $3, $4, $5, null, 'aggregator', 'ACT-1') id`, [pv, direction, from, to, kw]);
 
   beforeAll(async () => {
-    await db.query(`update flexibility.devices set power_down_kw = 4, power_up_kw = 0, min_step_kw = 0.5, min_duration = '15 minutes', max_duration = '1 hour' where id = $1`, [pv]);
+    // No notice: the activations below are asked of a morning already past.
+    await db.query(`update flexibility.devices set power_down_kw = 4, power_up_kw = 0, min_step_kw = 0.5, min_duration = '15 minutes', max_duration = '1 hour', notice = null where id = $1`, [pv]);
   });
 
   it('is kept with the command that carries it out, on the setpoint series of power of the device, at its start', async () => {
@@ -140,6 +141,19 @@ describe('an activation', () => {
     expect(await refusal(() => activate(1, 'down', at(30), at(0)))).toBe('activation_period_invalid');
     expect(await refusal(() => activate(1, 'sideways'))).toBe('direction_invalid');
     expect(await refusal(() => db.query(`select flexibility.activate(gen_random_uuid(), 'down', now(), now() + interval '30 minutes', 1)`))).toBe('device_not_flexible');
+  });
+
+  it('is asked with the notice its device needs, from the moment it is asked to its start', async () => {
+    const soon = (minutes: number) => db.query(
+      `select flexibility.activate($1, 'down', now() + make_interval(mins => $2), now() + make_interval(mins => $2 + 30), 1) id`, [pv, minutes]);
+    await db.query('begin');
+    await db.query(`update flexibility.devices set notice = '1 hour' where id = $1`, [pv]);
+    expect(await refusal(() => soon(30))).toBe('activation_notice_short');
+    await db.query('rollback');
+    await db.query('begin');
+    await db.query(`update flexibility.devices set notice = '1 hour' where id = $1`, [pv]);
+    expect(await refusal(() => soon(90))).toBe('accepted');
+    await db.query('rollback');
   });
 
   it('is read by the organisation of its device and by nobody else', async () => {
@@ -850,6 +864,13 @@ describe('an offer of a group', () => {
     expect(await refusal(() => order(0, 'ORDER-X'))).toBe('activation_power_invalid');
     expect(await refusal(() => order(4, 'ORDER-X', at(45), at(15)))).toBe('activation_period_invalid');
     expect(await refusal(() => order(2, 'ORDER-X', at(90), at(150)))).toBe('activation_outside_offer');
+
+    // A battery that needs more notice than the order gives is left out: House 2 asks an hour, the order runs at once.
+    await db.query('begin');
+    await db.query(`update flexibility.devices set notice = '1 hour' where id = $1`, [batteries[1]]);
+    expect(await split(2, 'ORDER-N')).toEqual({ [batteries[0]]: 2 });
+    expect(await refusal(() => order(1, 'ORDER-X'))).toBe('activation_power_invalid');
+    await db.query('rollback');
 
     // The street of House 2 joins on 2 June: only House 1 takes part, 2 kW at most.
     await db.query(`update participants set join_date = '2026-06-02' where id = $1`, [street]);

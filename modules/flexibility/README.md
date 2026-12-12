@@ -358,7 +358,9 @@ insert into flexibility.offer_devices (offer_id, device_id) values ('<offer>', '
 - `flexibility.activate(device, direction, start, end, kW, requested_by,
   requested_role, external_ref, source, offer)`: an activation, checked against
   what the device declares — the power in its direction, its minimum step,
-  its shortest and longest activation — and, when it names an offer,
+  its shortest and longest activation, the notice it needs from the moment
+  the activation is asked to its start (`activation_notice_short`) — and,
+  when it names an offer,
   against it: accepted, one of its devices, its direction, inside its
   window, within its volume with what is already asked under it; kept in `flexibility.activations`
   and carried out as a command (`actions.command()`) on the setpoint series
@@ -378,8 +380,9 @@ select flexibility.activate('<device>', 'down', '2026-06-01T06:00:00Z', '2026-06
   requested_role, external_ref, source)`: one order on an offer, the power
   the party it is made to asks of the pool in the direction of the offer,
   split over its devices — never a household it names. The power is shared
-  pro rata to what each device that takes part on those days can still give
-  over the period: the lesser of what the offer allows of it, what it
+  pro rata to what each device that takes part on those days, and whose
+  notice the order gives from the moment it is asked, can still give over
+  the period: the lesser of what the offer allows of it, what it
   declares and what its household allows (`offer_device_kw()`), less what
   is already asked of it at once (`device_asked_kw()`); each share rounded down to the watt and to
   the minimum step of its device, the devices with a step first so that the
@@ -479,6 +482,7 @@ forecast production of a device), `step_unsupported`, and what
 `resample()` refuses (`time_zone_required`). Refusals of `activate()`:
 `device_not_flexible`, `module_required`, `direction_invalid`,
 `activation_period_invalid`, `activation_duration_invalid`,
+`activation_notice_short` (a start sooner than the notice of the device from the moment it is asked),
 `activation_power_invalid`, `activation_step_invalid`, `offer_not_accepted`,
 `activation_outside_offer`, `activation_outside_participation`, `offer_volume_exceeded` (more, with what is already asked under the offer at the same instant, than its volume), `offer_not_prequalified` (more, with what is already asked under the offer at the same instant, than the capacity prequalified over its period, on a product that asks a prequalification), `household_limit_exceeded` (more, with what is already asked of the device at the same instant, than its household allows over the period), `activation_power_invalid` also when, with what is already asked of the device at the same instant, it asks more than the device declares or its offer may ask of it, `time_zone_required` (a period without a time zone), and what `actions.command()` refuses. Refusals of a change of the period or of the group of a participant (`join_date`, `leave_date`, `parent_id`) with a command still waiting under an offer: `time_zone_required` (a period without a time zone). Refusals
 of an offer: `offer_product_country`, `offer_direction_invalid`,
@@ -504,8 +508,8 @@ time zone).
 The power upwards of a generator (its headroom below its rated power, which
 a PV system curtailed only has when it already is); the power a load can
 shift; a minimum operating point below which a device cannot run; the ramp back
-to the operating point after an activation, and the notice, which is held
-and not yet applied; the volume of an offer against the power its devices
+to the operating point after an activation, which is held and not yet
+applied; the volume of an offer against the power its devices
 can give, which is the person's to say; the operating point of each device in the forecast of an offer, which reads what it declares and not a forecast series of its production or its consumption, and the power an activation in one direction frees in the other; the period a participant takes part
 in a pool kept as a history when it moves from one group to another; the comfort a household sets in its own terms (a temperature, a charge by an hour), which it says in kW; a prequalification withdrawn or lowered after an offer was accepted, which leaves the offer as it is and holds only the orders from then on; another split of an order than pro rata to what
 each device can give (by the cost of each, or by what each has already

@@ -12,7 +12,7 @@ command line, the MCP server and the Python client it is the start of the
 line or of the `error` they report. A named refusal is fixed, never retried
 as it is.
 
-This page lists the 332 names the schema of the core and of the modules raise, from
+This page lists the 333 names the schema of the core and of the modules raise, from
 their migrations. "What it says" is the text after the name, `…` standing
 for the value the database puts in at the time. The refusals of a format
 library, a connector, an engine and the command line are named in their
@@ -27,7 +27,7 @@ own README.
 - [Module `community`](#module-community) — 13
 - [Module `consumption`](#module-consumption) — 6
 - [Module `energy_contracts`](#module-energy_contracts) — 18
-- [Module `flexibility`](#module-flexibility) — 32
+- [Module `flexibility`](#module-flexibility) — 33
 - [Module `forecast`](#module-forecast) — 11
 - [Module `grid`](#module-grid) — 24
 - [Module `heat`](#module-heat) — 12
@@ -309,6 +309,7 @@ own README.
 |---|---|---|
 | `activation_duration_invalid` | `flexibility.activate()` | … outside … to … |
 | `activation_not_found` | `flexibility.settle()` | … |
+| `activation_notice_short` | `flexibility.activate()` | … asked at … to start at …, it needs … notice |
 | `activation_outside_offer` | `flexibility.activations_offer()` | … … from … to … on …, the offer is … from … to … |
 | `activation_outside_participation` | `flexibility.activations_offer()` | … is no longer held by the participant that offers …, the activation runs from … to …<br>… takes part from … to …, the activation runs from … to … |
 | `activation_period_invalid` | `flexibility.activate()`, `flexibility.activate_offer()` | from … to … |
