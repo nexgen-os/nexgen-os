@@ -523,6 +523,18 @@ export async function offerShares(db: Db, offerId: string, method = 'meter_befor
   return rows(db, 'select * from flexibility.offer_shares($1, $2)', [offerId, method]);
 }
 
+/**
+ * The share of each participant in what the offers of a participant
+ * delivered, month by month (`flexibility.offers_monthly_shares()`): per
+ * month, participant, direction and currency, the figures a supplier
+ * rewards each household of its pool for, which sum to `offersMonthly()`.
+ * Read by the organisation that offers, never the party its offers are made to.
+ */
+export async function offersMonthlyShares(db: Db, participantId: string, from: string, to: string, method = 'meter_before_meter_after') {
+  await requireModule(db, 'flexibility');
+  return rows(db, 'select * from flexibility.offers_monthly_shares($1, $2, $3, $4)', [participantId, from, to, method]);
+}
+
 /** What an order on an offer reads: the power asked of the pool in the direction of the offer, and when. */
 export interface OfferOrder {
   offer_id: string;

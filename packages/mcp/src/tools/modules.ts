@@ -353,6 +353,15 @@ export const MODULE_TOOLS: Tool[] = [
     run: ({ db }, a) => core.offerShares(db, a.offer_id, a.method),
   }),
   tool({
+    name: 'flexibility_offers_monthly_shares',
+    title: 'Share of each participant in the month of a pool',
+    module: 'flexibility',
+    description: 'The share of each participant in what the flexibility offers of a participant — a household, or a group for the households it holds — delivered, month by month (flexibility.offers_monthly_shares()): per month, participant whose devices were asked, direction and currency, the offers, the activations and their devices, the activations settled against a baseline method (meter_before_meter_after by default), the energy asked and adjusted (kWh), the realisation and the remuneration — the figures a supplier rewards each household for, which sum to flexibility_offers_monthly. Read by the organisation that offers, never the party its offers are made to; stored nowhere.',
+    input: z.object({ participant_id: uuid, from: instant, to: instant, method: z.string().optional() }),
+    writes: false,
+    run: ({ db }, a) => core.offersMonthlyShares(db, a.participant_id, a.from, a.to, a.method),
+  }),
+  tool({
     name: 'flexibility_activate_offer',
     title: 'Order on an offer',
     module: 'flexibility',
