@@ -332,6 +332,22 @@ select month, offers, activations, adjusted_kwh, realisation, remuneration, curr
 from flexibility.offers_monthly('<group>', '2026-01-01T00:00:00Z', '2027-01-01T00:00:00Z');
 ```
 
+- `flexibility.offers_monthly_shares(participant, from, to, method)`: the
+  share of each participant in the month of `offers_monthly()`, the figures
+  a supplier rewards each household of its pool for, month by month — one
+  row per month, participant whose devices were asked, direction and
+  currency, with the same columns as `offers_monthly()`. The rows of a
+  month sum to the month of the pool, and over an offer to what
+  `offer_shares()` gives. Read under row level security by whoever reads
+  the devices of the pool: the organisation that offers, never the party its
+  offers are made to, whose key reads no participant (`participant_not_found`).
+  Read each time, stored nowhere.
+
+```sql
+select month, participant_id, activations, adjusted_kwh, remuneration, currency
+from flexibility.offers_monthly_shares('<group>', '2026-01-01T00:00:00Z', '2027-01-01T00:00:00Z');
+```
+
 ```sql
 insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh)
 values ('<participant>', '<product of its pack>', 'down', '2026-06-01T06:00:00Z', '2026-06-01T08:00:00Z', 3, 120)
@@ -478,7 +494,7 @@ neither what it can give in the direction of the offer, nor what the offer
 allows of it, nor what its household allows), `activation_power_invalid` (more than the devices that take
 part can give), `offer_volume_exceeded` (more, with the orders already
 asked at the same instant, than the volume offered), `activation_step_invalid` (a rest the steps of the devices
-cannot hold), and what `activate()` refuses. Refusals of `offers_monthly()`: `participant_not_found` (also for a participant the person cannot read), `period_invalid`, `baseline_method_unknown`, `time_zone_required` (a device whose participant has no time zone). Refusals of `monthly()`: `device_not_flexible`
+cannot hold), and what `activate()` refuses. Refusals of `offers_monthly()` and `offers_monthly_shares()`: `participant_not_found` (also for a participant the person cannot read), `period_invalid`, `baseline_method_unknown`, `time_zone_required` (a device whose participant has no time zone). Refusals of `monthly()`: `device_not_flexible`
 (also for a device the person cannot read), `period_invalid`,
 `baseline_method_unknown`, `time_zone_required` (a participant without a
 time zone).

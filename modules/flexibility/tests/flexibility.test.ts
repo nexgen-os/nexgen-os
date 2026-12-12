@@ -772,6 +772,45 @@ describe('an offer of a group', () => {
     expect(await refusal(() => asUser(db, USER_B, () => db.query(months, [group, ...year])))).toBe('participant_not_found');
   });
 
+  it('gives whoever offers the share of each household in the month, which sums to the month of the group', async () => {
+    const shares = `select month, participant_id, direction, currency, offers, activations, devices, settled, requested_kwh, adjusted_kwh,
+                           realisation, realisation_at_ramp, remuneration
+                      from flexibility.offers_monthly_shares($1, $2, $3)`;
+    const round = (rows: Record<string, unknown>[]) => rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) =>
+      [k, v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === 'number' ? Number(v.toFixed(6)) : v])));
+    const year = ['2026-01-01T00:00:00Z', '2027-01-01T00:00:00Z'];
+    // June: House 1 was asked POOL-1, POOL-2 and POOL-3, House 2 POOL-1 and POOL-2; POOL-1 of each is settled, 1.25 kWh, 0.15.
+    const rows = round((await db.query<Record<string, unknown>>(shares, [group, ...year])).rows);
+    const share = (participantId: string, activations: number) => ({ month: '2026-06-01', participant_id: participantId, direction: 'down',
+      currency: 'ZZZ', offers: 1, activations, devices: 1, settled: 1, requested_kwh: 1.25, adjusted_kwh: 1.25, realisation: 1,
+      realisation_at_ramp: 1, remuneration: 0.15 });
+    expect(rows).toEqual([share(houses[0], 3), share(houses[1], 2)].sort((a, b) => a.participant_id.localeCompare(b.participant_id)));
+    // The households of a month sum to the month of the group.
+    const month = round((await db.query<Record<string, unknown>>(
+      `select activations, settled, adjusted_kwh, remuneration from flexibility.offers_monthly($1, $2, $3)`, [group, ...year])).rows)[0];
+    const sum = (k: string) => Number(rows.reduce((n, r) => n + (r[k] as number), 0).toFixed(6));
+    expect({ activations: sum('activations'), settled: sum('settled'), adjusted_kwh: sum('adjusted_kwh'), remuneration: sum('remuneration') })
+      .toEqual(month);
+    // Over its one offer, each household's month is its share of the offer.
+    const ofOffer = round((await db.query<Record<string, unknown>>(
+      `select participant_id, activations, adjusted_kwh, remuneration from flexibility.offer_shares($1) order by participant_id`, [pooled])).rows);
+    expect(rows.map((r) => ({ participant_id: r.participant_id, activations: r.activations, adjusted_kwh: r.adjusted_kwh, remuneration: r.remuneration })))
+      .toEqual(ofOffer);
+    // An activation counts in the month it starts: none before June, none for a household that offers nothing.
+    expect((await db.query(shares, [group, '2026-01-01T00:00:00Z', '2026-06-01T00:00:00Z'])).rows).toEqual([]);
+    expect((await db.query(shares, [houses[0], ...year])).rows).toEqual([]);
+    // The organisation that offers reads them; the party its offers are made to reads no household.
+    expect(round(await asOwner<Record<string, unknown>>(shares, [group, ...year]))).toEqual(rows);
+    const withKey = await groupKey('{flexibility.read}');
+    expect(await refusal(() => withKey(shares, [group, ...year]))).toBe('participant_not_found');
+    // Refused by name.
+    expect(await refusal(() => db.query(shares, [group, year[1], year[0]]))).toBe('period_invalid');
+    expect(await refusal(() => db.query(`select * from flexibility.offers_monthly_shares($1, $2, $3, 'day_matching')`, [group, ...year])))
+      .toBe('baseline_method_unknown');
+    expect(await refusal(() => db.query(shares, [gen(), ...year]))).toBe('participant_not_found');
+    expect(await refusal(() => asUser(db, USER_B, () => db.query(shares, [group, ...year])))).toBe('participant_not_found');
+  });
+
   it('splits one order on the offer over the devices that take part, pro rata to what each can give', async () => {
     // A second offer of the group, 15 kW downwards: the supplier lets House 1
     // give 2 kW of its battery, House 2 the 3 kW its battery declares. The

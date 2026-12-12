@@ -314,7 +314,7 @@ own README.
 | `activation_period_invalid` | `flexibility.activate()`, `flexibility.activate_offer()` | from … to … |
 | `activation_power_invalid` | `flexibility.activate()`, `flexibility.activate_offer()`, `flexibility.activations_offer()`, `flexibility.activations_power()` | … kW asked … of … from … to …, … kW already asked of the … kW it can give<br>… kW asked, the devices of offer … that take part can give … kW …<br>… kW asked, the offer … allows … kW of …<br>… kW asked, … kW … at most |
 | `activation_step_invalid` | `flexibility.activate()`, `flexibility.activate_offer()` | … kW is not a multiple of … kW<br>… kW of the … kW asked of offer … fall between the steps of its devices |
-| `baseline_method_unknown` | `flexibility.monthly()`, `flexibility.offer_delivery()`, `flexibility.offer_delivery_intervals()`, `flexibility.offer_shares()`, `flexibility.offers_monthly()`, `flexibility.settle()` | … |
+| `baseline_method_unknown` | `flexibility.monthly()`, `flexibility.offer_delivery()`, `flexibility.offer_delivery_intervals()`, `flexibility.offer_shares()`, `flexibility.offers_monthly()`, `flexibility.offers_monthly_shares()`, `flexibility.settle()` | … |
 | `baseline_values_required` | `flexibility.settle()` | no value of … from … to … |
 | `delivery_series_required` | `flexibility.settle()` | … is a … … series of a …, not a measured power or energy of the device or of a meter of its participant |
 | `delivery_values_required` | `flexibility.settle()` | … of … intervals of … have a value from … to … |
@@ -333,12 +333,12 @@ own README.
 | `offer_product_country` | `flexibility.offer_devices_check()`, `flexibility.offers_check()` | … is a product of …, the device … is in …<br>… is a product of …, the participant is in … |
 | `offer_volume_exceeded` | `flexibility.activate_offer()`, `flexibility.activations_offer()` | … kW asked of offer … from … to …, … kW already asked of the … kW it offers |
 | `offer_volume_invalid` | `flexibility.offers_check()` | … kW offered, … asks … kW at least |
-| `participant_not_found` | `flexibility.offers_monthly()` | … |
-| `period_invalid` | `flexibility.monthly()`, `flexibility.offers_monthly()` | from … to … |
+| `participant_not_found` | `flexibility.offers_monthly()`, `flexibility.offers_monthly_shares()` | … |
+| `period_invalid` | `flexibility.monthly()`, `flexibility.offers_monthly()`, `flexibility.offers_monthly_shares()` | from … to … |
 | `production_series_required` | `flexibility.power_down_available()` | … is a … series<br>… is … of a … |
 | `series_not_found` | `flexibility.power_down_available()`, `flexibility.settle()` | … |
 | `step_unsupported` | `flexibility.offer_forecast()`, `flexibility.power_down_available()`, `flexibility.settle()` | …<br>… does not divide the activation from … to …<br>… does not divide the window of offer … from … to … |
-| `time_zone_required` | `flexibility.activations_offer()`, `flexibility.monthly()`, `flexibility.offers_monthly()`, `flexibility.participation_gaps()` | the months of … are cut in the time zone of its participant<br>… has a period and no time zone |
+| `time_zone_required` | `flexibility.activations_offer()`, `flexibility.monthly()`, `flexibility.offers_monthly()`, `flexibility.offers_monthly_shares()`, `flexibility.participation_gaps()` | the months of … are cut in the time zone of its participant<br>… has a period and no time zone |
 
 ## Module `forecast`
 
