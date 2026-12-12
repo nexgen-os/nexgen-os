@@ -1245,6 +1245,112 @@
         }
       }
     },
+    "/rpc/offers_monthly_shares": {
+      "post": {
+        "operationId": "flexibility.offers_monthly_shares",
+        "summary": "flexibility.offers_monthly_shares()",
+        "description": "The share of each participant in what the offers of a participant — a household, or a group for the households it holds — delivered, month by month, read each time from the activations asked under them and their settlements of one baseline method (meter_before_meter_after by default): per month (cut in the time zone of the participant of each device, an activation counting in the month it starts), participant whose devices were asked, direction and currency of the country of the product, the offers it was asked under, the activations and their devices, the activations settled, the energy asked and adjusted (kWh), the realisation (energy adjusted over energy asked, of the settled activations) and against the ramp, and the remuneration at the price of each offer. The rows of a month sum to flexibility.offers_monthly(), and over an offer to flexibility.offer_shares(). The figures of each household, read under row level security by whoever reads the devices of the pool, never by the party the offers are made to. Nothing is stored. Refuses participant_not_found (also for a participant the person cannot read), period_invalid, baseline_method_unknown, time_zone_required.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_method": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_participant_id",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "month": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "participant_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "direction": {
+                        "type": "string"
+                      },
+                      "currency": {
+                        "type": "string"
+                      },
+                      "offers": {
+                        "type": "integer"
+                      },
+                      "activations": {
+                        "type": "integer"
+                      },
+                      "devices": {
+                        "type": "integer"
+                      },
+                      "settled": {
+                        "type": "integer"
+                      },
+                      "requested_kwh": {
+                        "type": "number"
+                      },
+                      "adjusted_kwh": {
+                        "type": "number"
+                      },
+                      "realisation": {
+                        "type": "number"
+                      },
+                      "realisation_at_ramp": {
+                        "type": "number"
+                      },
+                      "remuneration": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/participation_gaps": {
       "post": {
         "operationId": "flexibility.participation_gaps",
