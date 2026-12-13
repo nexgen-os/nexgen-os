@@ -182,6 +182,20 @@ select flexibility.offer_device_kw('<offer>', '<battery>', '2026-06-01T18:00:00Z
 select devices, capacity_kw, volume_kw from flexibility.offer_capacity('<offer>');
 ```
 
+- `flexibility.offer_capacity_by_type(offer)`: the same power, device type
+  by device type (`devices.device_type`) — per type, the number of devices
+  the offer pools and the sum of what it may ask of each now (kW), null when
+  one device of the type says none of the three. Its rows sum to
+  `offer_capacity()`, which reads them: so many charging points, so many
+  batteries, so many heat pumps, and what each kind can give, the figure the
+  party an offer is made to plans on. A figure of the pool, never a
+  household, read by whoever reads the offer, its key included
+  (`offer_read()`). Read each time, stored nowhere.
+
+```sql
+select device_type, devices, capacity_kw from flexibility.offer_capacity_by_type('<offer>');
+```
+
 - An offer is never asked more at once than the volume it offers. Its
   volume (`volume_kw`) is the limit of the market, what the party it is
   made to may ask of the pool, beside what each device declares and what
@@ -262,7 +276,7 @@ from flexibility.offer_delivery_intervals('<offer>');
   and `editor`), reads the offers of a participant and the figures of their
   pool. A key that holds it alone, issued by an owner of the organisation
   that offers and delegated to the group that offers, reads the rows of
-  `flexibility.offers` and what `offer_capacity()`, `offer_forecast()`,
+  `flexibility.offers` and what `offer_capacity()`, `offer_capacity_by_type()`, `offer_forecast()`,
   `offer_delivery()`, `offer_delivery_intervals()` and `offer_orders()` give, and what `offers_monthly()` gives of the group, — the same figures the organisation reads — and
   nothing else: no participant, device, series, activation or share. Its
   capabilities all end in `.read`, so it runs read only. The four functions
@@ -522,7 +536,7 @@ of an offer: `offer_product_country`, `offer_direction_invalid`,
 of its participant), `step_unsupported` (a step of a day or more, or one
 that does not divide the activation), `baseline_values_required`,
 `delivery_values_required` (an interval of the activation without a value),
-and what `resample()` refuses. Refusals of `offer_read()`, `offer_capacity()` and `offer_orders()`: `offer_not_found` (also for an offer the person cannot read). Refusals of `offer_forecast()`: `offer_not_found` (also for an offer the person cannot read), `step_unsupported` (a step of a day or more, or one that does not divide the window of the offer), `time_zone_required` (a participant with a period and no time zone). Refusals of `activate_offer()`: `offer_not_found` (also for an offer the person cannot read), `not_allowed` (an offer the person reads and may not order on), `offer_not_accepted`,
+and what `resample()` refuses. Refusals of `offer_read()`, `offer_capacity()`, `offer_capacity_by_type()` and `offer_orders()`: `offer_not_found` (also for an offer the person cannot read). Refusals of `offer_forecast()`: `offer_not_found` (also for an offer the person cannot read), `step_unsupported` (a step of a day or more, or one that does not divide the window of the offer), `time_zone_required` (a participant with a period and no time zone). Refusals of `activate_offer()`: `offer_not_found` (also for an offer the person cannot read), `not_allowed` (an offer the person reads and may not order on), `offer_not_accepted`,
 `activation_period_invalid`, `offer_capacity_undecided` (a device that says
 neither what it can give in the direction of the offer, nor what the offer
 allows of it, nor what its household allows), `activation_power_invalid` (more than the devices that take

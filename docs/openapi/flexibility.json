@@ -563,7 +563,7 @@
       "post": {
         "operationId": "flexibility.offer_capacity",
         "summary": "flexibility.offer_capacity()",
-        "description": "The power an offer can give in its direction now, kW: the sum over the devices it pools of what the offer may ask of each (flexibility.offer_device_kw(): the lesser of offer_devices.max_kw, what the device declares in that direction and what its household allows now); null when one device says none of the three; zero without a device. With the number of devices and the volume offered. Read each time, stored nowhere. Refuses offer_not_found (also for an offer the person cannot read).",
+        "description": "The power an offer can give in its direction now, kW: the sum over the devices it pools of what the offer may ask of each (flexibility.offer_device_kw(): the lesser of offer_devices.max_kw, what the device declares in that direction and what its household allows now); null when one device says none of the three; zero without a device. With the number of devices and the volume offered. The sum of the rows of flexibility.offer_capacity_by_type(). Read each time, stored nowhere. Refuses offer_not_found (also for an offer the person cannot read).",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -613,6 +613,67 @@
                         "type": "number"
                       },
                       "volume_kw": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/offer_capacity_by_type": {
+      "post": {
+        "operationId": "flexibility.offer_capacity_by_type",
+        "summary": "flexibility.offer_capacity_by_type()",
+        "description": "The power an offer can give in its direction now, device type by device type (devices.device_type): per type, the number of devices it pools and the sum of what the offer may ask of each (flexibility.offer_device_kw(): the lesser of offer_devices.max_kw, what the device declares in that direction and what its household allows now), kW; null when one device of the type says none of the three. No row without a device. A figure of the pool, never a household, read by whoever reads the offer (offer_read(): data.read or flexibility.read), as its owner; offer_capacity() sums its rows. Read each time, stored nowhere. Refuses offer_not_found (also for an offer the person cannot read).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_offer_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_offer_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "device_type": {
+                        "type": "string"
+                      },
+                      "devices": {
+                        "type": "integer"
+                      },
+                      "capacity_kw": {
                         "type": "number"
                       }
                     }
