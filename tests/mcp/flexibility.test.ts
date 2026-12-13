@@ -79,6 +79,9 @@ describe('the flexibility tools', () => {
   it('read the power the offer can give, and what it can still give hour by hour', async () => {
     const capacity = await call('flexibility_offer_capacity', { offer_id: offer });
     expect([capacity.devices, ...numbers(capacity, ['capacity_kw', 'volume_kw'])]).toEqual([2, 5, 5]);
+    // The same, device type by device type: two batteries, rows that sum to the pool.
+    expect(capacity.by_type.map((t: Record<string, unknown>) => [t.device_type, t.devices, Number(t.capacity_kw)]))
+      .toEqual([['battery', 2, 5]]);
     const forecast = await call('flexibility_offer_forecast', { offer_id: offer, step: '1 hour' });
     expect(forecast.map((r: Record<string, unknown>) => numbers(r, ['capacity_kw', 'asked_kw', 'available_kw', 'cumulative_kwh'])))
       .toEqual([[5, 0, 5, 5], [5, 0, 5, 10]]);
@@ -197,6 +200,15 @@ describe('the party an offer is made to, through the server with its key', () =>
     expect(offers.map((o) => [o.id, o.product_code, o.country, o.direction, Number(o.volume_kw), Number(o.price_per_mwh), o.currency]))
       .toEqual([[offer, 'zz_reserve_down', 'ZZ', 'down', 5, 120, 'ZZZ']]);
     expect(JSON.parse((await as('flexibility_offers', { status: 'draft' })).content[0]!.text)).toEqual([]);
+  });
+
+  it('reads the power of the pool device type by device type, never a device', async () => {
+    const r = await as('flexibility_offer_capacity', { offer_id: offer });
+    expect(r.isError, r.content[0]!.text).toBeFalsy();
+    const capacity = JSON.parse(r.content[0]!.text) as { devices: number; by_type: Record<string, unknown>[] };
+    expect(capacity.devices).toBe(2);
+    expect(capacity.by_type.map((t) => [t.device_type, t.devices])).toEqual([['battery', 2]]);
+    expect(Object.keys(capacity.by_type[0]!).sort()).toEqual(['capacity_kw', 'device_type', 'devices']);
   });
 
   it('reads the forecast and orders on it, and reads no household', async () => {

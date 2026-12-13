@@ -473,9 +473,17 @@ export async function listOffers(db: Db, status?: string) {
                     order by o.window_start desc, o.id`, [status ?? null]);
 }
 
+/**
+ * The power an offer can give now (`flexibility.offer_capacity()`), with the
+ * same figure device type by device type (`flexibility.offer_capacity_by_type()`),
+ * whose rows sum to it: a figure of the pool, never a household.
+ */
 export async function offerCapacity(db: Db, offerId: string) {
   await requireModule(db, 'flexibility');
-  return first(db, 'select offer_id, direction, devices, capacity_kw, volume_kw from flexibility.offer_capacity($1)', [offerId]);
+  const capacity = await first<Record<string, unknown>>(db,
+    'select offer_id, direction, devices, capacity_kw, volume_kw from flexibility.offer_capacity($1)', [offerId]);
+  const byType = await rows(db, 'select device_type, devices, capacity_kw from flexibility.offer_capacity_by_type($1)', [offerId]);
+  return { ...capacity, by_type: byType };
 }
 
 export async function offerForecast(db: Db, offerId: string, step = '15 minutes') {
