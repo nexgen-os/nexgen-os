@@ -308,6 +308,15 @@ export const MODULE_TOOLS: Tool[] = [
     run: ({ db }, a) => core.offerForecast(db, a.offer_id, a.step),
   }),
   tool({
+    name: 'flexibility_offer_cost',
+    title: 'Cost of the flexibility of an offer',
+    module: 'flexibility',
+    description: 'Over the window of a flexibility offer, on the grid of flexibility_offer_forecast (15 minutes by default, dated at its start, UTC), what giving the flexibility costs the households (flexibility.offer_cost()): the devices that take part and the lowest and highest cost among them, per MWh, in the currency of the country of the product — below the lowest no device is worth asking, above the highest all of them are. Read at the price the indicators read for each household: zero at a price that does not change in the day, the spread to its cheapest other hour at a price that changes. Null where a device has no price: say so, never fill it. A peak shaved, a production consumed, comfort and losses are not modelled. Read by the organisation that offers; a key holding flexibility.read alone is refused not_allowed. Stored nowhere.',
+    input: z.object({ offer_id: uuid, step: z.string().optional().describe('A PostgreSQL interval under a day that divides the window, 15 minutes by default') }),
+    writes: false,
+    run: ({ db }, a) => core.offerCost(db, a.offer_id, a.step),
+  }),
+  tool({
     name: 'flexibility_offer_delivery',
     title: 'What an offer delivered',
     module: 'flexibility',

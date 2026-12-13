@@ -484,6 +484,19 @@ export async function offerForecast(db: Db, offerId: string, step = '15 minutes'
     from flexibility.offer_forecast($1, $2::interval)`, [offerId, step]);
 }
 
+/**
+ * The cost of flexibility of an offer over its window (`flexibility.offer_cost()`):
+ * per bucket, the devices that take part and the lowest and highest cost
+ * among them, per MWh, in the currency of the country of its product — what
+ * the households give up when their devices are asked, at the price the
+ * indicators read. Read by the organisation that offers.
+ */
+export async function offerCost(db: Db, offerId: string, step = '15 minutes') {
+  await requireModule(db, 'flexibility');
+  return rows(db, `select bucket, devices, min_cost_per_mwh, max_cost_per_mwh, currency
+    from flexibility.offer_cost($1, $2::interval)`, [offerId, step]);
+}
+
 export async function offerDelivery(db: Db, offerId: string, method = 'meter_before_meter_after') {
   await requireModule(db, 'flexibility');
   return first(db, 'select * from flexibility.offer_delivery($1, $2)', [offerId, method]);

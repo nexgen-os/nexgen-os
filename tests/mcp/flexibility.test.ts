@@ -33,7 +33,7 @@ const numbers = (row: Record<string, unknown>, keys: string[]) =>
   keys.map((k) => (row[k] === null ? null : Number(row[k])));
 
 beforeAll(async () => {
-  db = await freshDatabase(['actions', 'flexibility']);
+  db = await freshDatabase(['actions', 'flexibility', 'kpis']);
   org = await organisation(db, 'A supplier', USER_A);
   // A country is data: Testland, its currency, its grid operator and a product it buys downwards.
   await db.query(`insert into currencies (code, name) values ('ZZZ', 'Testland currency') on conflict do nothing`);
@@ -73,7 +73,7 @@ describe('the flexibility tools', () => {
     expect(names).toEqual(expect.arrayContaining(['flexibility_offer_capacity', 'flexibility_offer_forecast',
       'flexibility_offer_delivery', 'flexibility_offer_shares', 'flexibility_activate_offer', 'flexibility_offers',
       'flexibility_offer_orders', 'flexibility_offer_delivery_intervals', 'flexibility_offers_monthly',
-      'flexibility_offers_monthly_shares']));
+      'flexibility_offers_monthly_shares', 'flexibility_offer_cost']));
   });
 
   it('read the power the offer can give, and what it can still give hour by hour', async () => {
@@ -147,6 +147,22 @@ describe('the flexibility tools', () => {
       .toEqual([['2026-06-01', house, 'down', 'ZZZ', months[0].activations, months[0].settled]]);
     expect(numbers(shares[0], ['adjusted_kwh', 'remuneration'])).toEqual(numbers(months[0], ['adjusted_kwh', 'remuneration']));
     expect(await refused('flexibility_offers_monthly_shares', { participant_id: house, from: year.to, to: year.from })).toMatch(/period_invalid/);
+  });
+});
+
+describe('the cost of the flexibility of an offer', () => {
+  it('reads what giving it costs the house, zero at a price that does not change in the day, undecided without one', async () => {
+    // No price: undecided, never filled.
+    const none = await call('flexibility_offer_cost', { offer_id: offer, step: '1 hour' });
+    expect(none.map((r: Record<string, unknown>) => [r.devices, r.min_cost_per_mwh, r.max_cost_per_mwh, r.currency]))
+      .toEqual([[2, null, null, 'ZZZ'], [2, null, null, 'ZZZ']]);
+    // The energy price of its segment, the same at every hour: nothing to lose.
+    await db.query(`insert into attributes (object_kind, object_id, attribute_type, value, valid_from, source)
+                    values ('participant', $1, 'energy_price_household', '250', '2026-01-01T00:00:00Z', 'its contract')`, [house]);
+    const flat = await call('flexibility_offer_cost', { offer_id: offer });
+    expect(flat).toHaveLength(8);
+    expect(flat.map((r: Record<string, unknown>) => [r.min_cost_per_mwh, r.max_cost_per_mwh])[0]).toEqual([0, 0]);
+    expect(await refused('flexibility_offer_cost', { offer_id: offer, step: '7 minutes' })).toMatch(/step_unsupported/);
   });
 });
 
