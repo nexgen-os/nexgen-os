@@ -320,11 +320,11 @@ own README.
 | `delivery_series_required` | `flexibility.settle()` | … is a … … series of a …, not a measured power or energy of the device or of a meter of its participant |
 | `delivery_values_required` | `flexibility.settle()` | … of … intervals of … have a value from … to … |
 | `device_not_flexible` | `flexibility.activate()`, `flexibility.monthly()` | … has no row in flexibility.devices |
-| `device_not_found` | `flexibility.devices_organisation()` | … |
-| `direction_invalid` | `flexibility.activate()` | … |
+| `device_not_found` | `flexibility.device_cost()`, `flexibility.devices_organisation()` | … |
+| `direction_invalid` | `flexibility.activate()`, `flexibility.device_cost()` | … |
 | `household_limit_exceeded` | `flexibility.activations_household()`, `flexibility.activations_power()` | … kW asked … of … from … to …, its household allows … kW<br>… kW asked … of … from … to …, … kW already asked of the … kW its household allows |
-| `module_required` | `flexibility.activate()` | an activation is a command of the actions module, which is not installed |
-| `not_allowed` | `flexibility.activate_offer()` | an order on offer … is asked with data.write or flexibility.order |
+| `module_required` | `flexibility.activate()`, `flexibility.device_cost()` | an activation is a command of the actions module, which is not installed<br>the cost of flexibility reads the price of the household as the kpis module does, which is not installed |
+| `not_allowed` | `flexibility.activate_offer()`, `flexibility.offer_cost()` | an order on offer … is asked with data.write or flexibility.order<br>the cost of offer … reads the prices of its households, with data.read |
 | `offer_capacity_undecided` | `flexibility.activate_offer()` | a device of offer … says neither what it can give … nor what the offer allows of it<br>a device of offer … says neither what it can give …, nor what the offer allows of it, nor what its household allows |
 | `offer_device_foreign` | `flexibility.offer_devices_check()` | … is not a device of the participant of offer …<br>… is not a device of the participant of offer … nor of a participant it groups |
 | `offer_direction_invalid` | `flexibility.offers_check()` | … buys …, the offer is … |
@@ -335,11 +335,11 @@ own README.
 | `offer_volume_exceeded` | `flexibility.activate_offer()`, `flexibility.activations_offer()` | … kW asked of offer … from … to …, … kW already asked of the … kW it offers |
 | `offer_volume_invalid` | `flexibility.offers_check()` | … kW offered, … asks … kW at least |
 | `participant_not_found` | `flexibility.offers_monthly()`, `flexibility.offers_monthly_shares()` | … |
-| `period_invalid` | `flexibility.monthly()`, `flexibility.offers_monthly()`, `flexibility.offers_monthly_shares()` | from … to … |
+| `period_invalid` | `flexibility.device_cost()`, `flexibility.monthly()`, `flexibility.offers_monthly()`, `flexibility.offers_monthly_shares()` | from … to … |
 | `production_series_required` | `flexibility.power_down_available()` | … is a … series<br>… is … of a … |
 | `series_not_found` | `flexibility.power_down_available()`, `flexibility.settle()` | … |
-| `step_unsupported` | `flexibility.offer_forecast()`, `flexibility.power_down_available()`, `flexibility.settle()` | …<br>… does not divide the activation from … to …<br>… does not divide the window of offer … from … to … |
-| `time_zone_required` | `flexibility.activations_offer()`, `flexibility.monthly()`, `flexibility.offers_monthly()`, `flexibility.offers_monthly_shares()`, `flexibility.participation_gaps()` | the months of … are cut in the time zone of its participant<br>… has a period and no time zone |
+| `step_unsupported` | `flexibility.device_cost()`, `flexibility.offer_cost()`, `flexibility.offer_forecast()`, `flexibility.power_down_available()`, `flexibility.settle()` | …<br>… does not divide the activation from … to …<br>… does not divide the period from … to …<br>… does not divide the window of offer … from … to … |
+| `time_zone_required` | `flexibility.activations_offer()`, `flexibility.device_cost()`, `flexibility.monthly()`, `flexibility.offers_monthly()`, `flexibility.offers_monthly_shares()`, `flexibility.participation_gaps()` | the day the cost of device … is read over is cut in the time zone of its participant<br>the months of … are cut in the time zone of its participant<br>… has a period and no time zone |
 
 ## Module `forecast`
 

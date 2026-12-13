@@ -355,6 +355,36 @@ returning id;
 insert into flexibility.offer_devices (offer_id, device_id) values ('<offer>', '<device>');
 ```
 
+- `flexibility.device_cost(device, direction, from, to, step)`: the cost of
+  flexibility of a device, what its household gives up when the device is
+  asked, bucket by bucket of `step` (15 minutes by default, dated at its
+  start, UTC), per MWh in the currency of its place — `down`, one MWh more
+  taken now (or less injected), the price of the bucket less the cheapest
+  price of the other intervals of its price that day in its time zone;
+  `up`, one MWh less taken now, that cheapest price less the price of the
+  bucket; never below zero. A price holds over its own interval: an hourly
+  price over each quarter hour of the hour. The price is the one the
+  [`kpis`](../kpis) module reads for the same household, which this module
+  requires: its nearest `energy_price` series, of the device, its parents
+  or its organisation (`kpis.price_series_of()`); without one, the energy
+  price of its segment the savings indicator `self_consumption_savings`
+  reads, the same at every hour, hence a cost of zero; with neither, or a
+  bucket without a price, undecided (null). Read under row level security,
+  stored nowhere. It does not model a peak shaved, a production consumed,
+  the comfort of a heat pump or the losses of a battery.
+- `flexibility.offer_cost(offer, step)`: the same on the grid of
+  `offer_forecast()`, the figure of a pool, never a household — per bucket
+  the devices that take part and the lowest and highest cost among them
+  (`min_cost_per_mwh`, `max_cost_per_mwh`), in the currency of the country
+  of the product: below the lowest no device is worth asking, above the
+  highest all of them are. A device whose cost is undecided leaves the
+  bucket undecided. It reads the prices of the households, read by whoever
+  reads them (`data.read`): a key holding `flexibility.read` alone reads no
+  series and is refused `not_allowed`.
+```sql
+select bucket, devices, min_cost_per_mwh, max_cost_per_mwh, currency
+from flexibility.offer_cost('<offer>');
+```
 - `flexibility.activate(device, direction, start, end, kW, requested_by,
   requested_role, external_ref, source, offer)`: an activation, checked against
   what the device declares — the power in its direction, its minimum step,

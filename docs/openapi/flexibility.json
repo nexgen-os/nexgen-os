@@ -259,6 +259,83 @@
         }
       }
     },
+    "/rpc/device_cost": {
+      "post": {
+        "operationId": "flexibility.device_cost",
+        "summary": "flexibility.device_cost()",
+        "description": "The cost of flexibility of a device, bucket by bucket of the step (15 minutes by default, dated at its start, UTC) over a period: what its household loses, per MWh in the currency of its place, by moving one MWh of its energy into the bucket (down: more offtake or less injection now; the price of the bucket less the cheapest price of the other intervals of its price the same day in its time zone; a price holds over its own interval, an hourly price over each quarter hour of the hour) or out of it (up: that cheapest price less the price of the bucket), never below zero. The price is the one the indicators read: the nearest energy_price series of the device, its parents or its organisation (kpis.price_series_of()); without one, the energy price of its segment the savings indicator self_consumption_savings reads (kpis.parameter_by_segment(), parameter_of()), the same at every hour, hence zero; with neither, or a bucket without a price, or a day with a single price, null. It does not model a peak shaved, a production consumed, comfort or losses. Read each time under the caller's row level security, stored nowhere. Refuses module_required (kpis not installed), direction_invalid, period_invalid, step_unsupported (a step of a day or more, or one that does not divide the period), device_not_found, time_zone_required.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_device_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_direction": {
+                    "type": "string"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_step": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  }
+                },
+                "required": [
+                  "p_device_id",
+                  "p_direction",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "bucket": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "cost_per_mwh": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/household_kw": {
       "post": {
         "operationId": "flexibility.household_kw",
@@ -537,6 +614,78 @@
                       },
                       "volume_kw": {
                         "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/offer_cost": {
+      "post": {
+        "operationId": "flexibility.offer_cost",
+        "summary": "flexibility.offer_cost()",
+        "description": "The cost of flexibility of an offer over its window, on the grid of flexibility.offer_forecast() (15 minutes by default, dated at its start, UTC): the devices of the offer that take part in the bucket (flexibility.participation_gaps()), and the lowest and the highest cost among them (flexibility.device_cost() in the direction of the offer, per MWh, in the currency of the country of its product) — below the lowest no device is worth asking, above the highest all of them are. Null where a device that takes part has an undecided cost; null costs without a device. A figure of the pool, never a household, read by whoever reads the offer and the prices of its households (data.read), as its owner. Read each time, stored nowhere. Refuses offer_not_found (also for an offer the person cannot read), not_allowed (a key that holds flexibility.read alone, which reads no series), step_unsupported, and what flexibility.device_cost() refuses.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_offer_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_step": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  }
+                },
+                "required": [
+                  "p_offer_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "bucket": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "devices": {
+                        "type": "integer"
+                      },
+                      "min_cost_per_mwh": {
+                        "type": "number"
+                      },
+                      "max_cost_per_mwh": {
+                        "type": "number"
+                      },
+                      "currency": {
+                        "type": "string"
                       }
                     }
                   }
