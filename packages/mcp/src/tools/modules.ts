@@ -317,6 +317,18 @@ export const MODULE_TOOLS: Tool[] = [
     run: ({ db }, a) => core.offerCost(db, a.offer_id, a.step),
   }),
   tool({
+    name: 'flexibility_device_cost',
+    title: 'Cost of the flexibility of a device',
+    module: 'flexibility',
+    description: 'What asking one device costs its household, bucket by bucket over a period (15 minutes by default, dated at its start, UTC), per MWh in the currency of its place (flexibility.device_cost()): down, one MWh more taken now, the price of the bucket less the cheapest other price of its day; up, one MWh less taken now, that cheapest price less the price of the bucket; never below zero. Read at the price the indicators read for its household: zero at a price that does not change in the day. Null where there is no price: say so, never fill it. A peak shaved, a production consumed, comfort and losses are not modelled. The figure flexibility_offer_cost takes the lowest and highest of; read by whoever reads the device. Stored nowhere.',
+    input: z.object({
+      device_id: uuid, direction: z.enum(['up', 'down']), from: instant, to: instant,
+      step: z.string().optional().describe('A PostgreSQL interval under a day that divides the period, 15 minutes by default'),
+    }),
+    writes: false,
+    run: ({ db }, a) => core.deviceCost(db, a.device_id, a.direction, a.from, a.to, a.step),
+  }),
+  tool({
     name: 'flexibility_offer_delivery',
     title: 'What an offer delivered',
     module: 'flexibility',

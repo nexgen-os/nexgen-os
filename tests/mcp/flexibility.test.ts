@@ -73,7 +73,7 @@ describe('the flexibility tools', () => {
     expect(names).toEqual(expect.arrayContaining(['flexibility_offer_capacity', 'flexibility_offer_forecast',
       'flexibility_offer_delivery', 'flexibility_offer_shares', 'flexibility_activate_offer', 'flexibility_offers',
       'flexibility_offer_orders', 'flexibility_offer_delivery_intervals', 'flexibility_offers_monthly',
-      'flexibility_offers_monthly_shares', 'flexibility_offer_cost', 'flexibility_offer_activations', 'flexibility_settle']));
+      'flexibility_offers_monthly_shares', 'flexibility_offer_cost', 'flexibility_offer_activations', 'flexibility_settle', 'flexibility_device_cost']));
   });
 
   it('read the power the offer can give, and what it can still give hour by hour', async () => {
@@ -185,6 +185,21 @@ describe('the cost of the flexibility of an offer', () => {
     expect(flat.map((r: Record<string, unknown>) => [r.min_cost_per_mwh, r.max_cost_per_mwh])[0]).toEqual([0, 0]);
     expect(await refused('flexibility_offer_cost', { offer_id: offer, step: '7 minutes' })).toMatch(/step_unsupported/);
   });
+
+  it('reads what asking one device costs its household, the figure the cost of the offer bounds', async () => {
+    const period = { device_id: batteries[0], direction: 'down', from: '2026-06-01T06:00:00Z', to: '2026-06-01T08:00:00Z', step: '1 hour' };
+    expect((await call('flexibility_device_cost', period)).map((r: Record<string, unknown>) => r.cost_per_mwh)).toEqual([0, 0]);
+    // A price that changes hour by hour, a series of the house: 180 at 06:00, 30 at 07:00, 100 otherwise.
+    await store(db, { object_kind: 'participant', object_id: house, quantity_code: 'energy_price', step: '1 hour' },
+      Array.from({ length: 24 }, (_, h) => ({ at: new Date(Date.parse('2026-06-01T00:00:00Z') + h * 3_600_000).toISOString(), value: h === 6 ? 180 : h === 7 ? 30 : 100 })));
+    const down = await call('flexibility_device_cost', period);
+    expect(down.map((r: Record<string, unknown>) => [new Date(r.bucket as string).toISOString().slice(11, 16), r.cost_per_mwh]))
+      .toEqual([['06:00', 150], ['07:00', 0]]);
+    const offerCost = await call('flexibility_offer_cost', { offer_id: offer, step: '1 hour' });
+    expect(offerCost.map((r: Record<string, unknown>) => r.max_cost_per_mwh)).toEqual(down.map((r: Record<string, unknown>) => r.cost_per_mwh));
+    expect(await refused('flexibility_device_cost', { ...period, step: '7 minutes' })).toMatch(/step_unsupported/);
+    expect(await refused('flexibility_device_cost', { ...period, from: period.to, to: period.from })).toMatch(/period_invalid/);
+  });
 });
 
 describe('the party an offer is made to, through the server with its key', () => {
@@ -259,6 +274,10 @@ describe('the party an offer is made to, through the server with its key', () =>
     const activations = await as('flexibility_offer_activations', { offer_id: offer });
     expect(activations.isError).toBeTruthy();
     expect(activations.content[0]!.text).toMatch(/not_allowed/);
+    // Nor what asking a device costs its household.
+    const cost = await as('flexibility_device_cost', { device_id: batteries[0], direction: 'down', from: '2026-06-01T06:00:00Z', to: '2026-06-01T08:00:00Z' });
+    expect(cost.isError).toBeTruthy();
+    expect(cost.content[0]!.text).toMatch(/device_not_found/);
     // The share of each household in the month it does not read.
     const monthly = await as('flexibility_offers_monthly_shares', { participant_id: house, from: '2026-01-01T00:00:00Z', to: '2027-01-01T00:00:00Z' });
     expect(monthly.isError).toBeTruthy();
