@@ -73,7 +73,7 @@ describe('the flexibility tools', () => {
     expect(names).toEqual(expect.arrayContaining(['flexibility_offer_capacity', 'flexibility_offer_forecast',
       'flexibility_offer_delivery', 'flexibility_offer_shares', 'flexibility_activate_offer', 'flexibility_offers',
       'flexibility_offer_orders', 'flexibility_offer_delivery_intervals', 'flexibility_offers_monthly',
-      'flexibility_offers_monthly_shares', 'flexibility_offer_cost', 'flexibility_offer_activations', 'flexibility_settle', 'flexibility_device_cost']));
+      'flexibility_offers_monthly_shares', 'flexibility_offer_cost', 'flexibility_offer_activations', 'flexibility_settle', 'flexibility_device_cost', 'flexibility_offer_intervals']));
   });
 
   it('read the power the offer can give, and what it can still give hour by hour', async () => {
@@ -82,6 +82,11 @@ describe('the flexibility tools', () => {
     // The same, device type by device type: two batteries, rows that sum to the pool.
     expect(capacity.by_type.map((t: Record<string, unknown>) => [t.device_type, t.devices, Number(t.capacity_kw)]))
       .toEqual([['battery', 2, 5]]);
+    // How long each kind of device was there: two batteries, eight quarter hours each, members and available.
+    const intervals = await call('flexibility_offer_intervals', { offer_id: offer });
+    expect(intervals.map((t: Record<string, unknown>) => [t.device_type, t.devices, t.intervals, t.member_intervals, t.available_intervals]))
+      .toEqual([['battery', 2, 8, 16, 16]]);
+    expect(await refused('flexibility_offer_intervals', { offer_id: offer, step: '7 minutes' })).toMatch(/step_unsupported/);
     const forecast = await call('flexibility_offer_forecast', { offer_id: offer, step: '1 hour' });
     expect(forecast.map((r: Record<string, unknown>) => numbers(r, ['capacity_kw', 'asked_kw', 'available_kw', 'cumulative_kwh'])))
       .toEqual([[5, 0, 5, 5], [5, 0, 5, 10]]);
@@ -242,6 +247,15 @@ describe('the party an offer is made to, through the server with its key', () =>
     expect(capacity.devices).toBe(2);
     expect(capacity.by_type.map((t) => [t.device_type, t.devices])).toEqual([['battery', 2]]);
     expect(Object.keys(capacity.by_type[0]!).sort()).toEqual(['capacity_kw', 'device_type', 'devices']);
+  });
+
+  it('reads the quarter hours each device type was a member and available, never a device', async () => {
+    const r = await as('flexibility_offer_intervals', { offer_id: offer, step: '1 hour' });
+    expect(r.isError, r.content[0]!.text).toBeFalsy();
+    const rows = JSON.parse(r.content[0]!.text) as Record<string, unknown>[];
+    expect(rows.map((t) => [t.device_type, t.devices, t.intervals, t.member_intervals, t.available_intervals]))
+      .toEqual([['battery', 2, 2, 4, 4]]);
+    expect(Object.keys(rows[0]!).sort()).toEqual(['available_intervals', 'device_type', 'devices', 'intervals', 'member_intervals']);
   });
 
   it('reads the forecast and orders on it, and reads no household', async () => {

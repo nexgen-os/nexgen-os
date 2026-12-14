@@ -308,6 +308,15 @@ export const MODULE_TOOLS: Tool[] = [
     run: ({ db }, a) => core.offerForecast(db, a.offer_id, a.step),
   }),
   tool({
+    name: 'flexibility_offer_intervals',
+    title: 'Quarter hours an offer had its devices',
+    module: 'flexibility',
+    description: 'Over the window of a flexibility offer cut in buckets of the step (15 minutes by default), how long each kind of device was there to be asked (flexibility.offer_intervals_by_type()): per device type, the devices the offer pools, the buckets of the window, the device-buckets in which a device of the type was a member of the pool (its participant, and each group up to the one that offers, takes part and is still held by it) and those in which the offer could ask it something (the lesser of what the offer allows, what the device declares and what its household allows, above zero) — the quarter hours member and available the settlement data of a pool name. available_intervals is null when a device of the type says none of the three: say so, never fill it. A figure of the pool, never a household, which a key holding flexibility.read reads too; stored nowhere.',
+    input: z.object({ offer_id: uuid, step: z.string().optional().describe('A PostgreSQL interval under a day that divides the window, 15 minutes by default') }),
+    writes: false,
+    run: ({ db }, a) => core.offerIntervals(db, a.offer_id, a.step),
+  }),
+  tool({
     name: 'flexibility_offer_cost',
     title: 'Cost of the flexibility of an offer',
     module: 'flexibility',

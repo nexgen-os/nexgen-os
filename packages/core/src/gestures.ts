@@ -486,6 +486,19 @@ export async function offerCapacity(db: Db, offerId: string) {
   return { ...capacity, by_type: byType };
 }
 
+/**
+ * The quarter hours each device type of an offer was a member and available
+ * over its window (`flexibility.offer_intervals_by_type()`): per type, the
+ * devices the offer pools, the buckets of the window, the device-buckets in
+ * which a device takes part and those in which the offer may ask it
+ * something. A figure of the pool, never a household.
+ */
+export async function offerIntervals(db: Db, offerId: string, step = '15 minutes') {
+  await requireModule(db, 'flexibility');
+  return rows(db, `select device_type, devices, intervals, member_intervals, available_intervals
+    from flexibility.offer_intervals_by_type($1, $2::interval)`, [offerId, step]);
+}
+
 export async function offerForecast(db: Db, offerId: string, step = '15 minutes') {
   await requireModule(db, 'flexibility');
   return rows(db, `select bucket, devices, capacity_kw, asked_kw, available_kw, available_kwh, cumulative_kwh
