@@ -73,7 +73,7 @@ describe('the flexibility tools', () => {
     expect(names).toEqual(expect.arrayContaining(['flexibility_offer_capacity', 'flexibility_offer_forecast',
       'flexibility_offer_delivery', 'flexibility_offer_shares', 'flexibility_activate_offer', 'flexibility_offers',
       'flexibility_offer_orders', 'flexibility_offer_delivery_intervals', 'flexibility_offers_monthly',
-      'flexibility_offers_monthly_shares', 'flexibility_offer_cost']));
+      'flexibility_offers_monthly_shares', 'flexibility_offer_cost', 'flexibility_offer_activations', 'flexibility_settle']));
   });
 
   it('read the power the offer can give, and what it can still give hour by hour', async () => {
@@ -117,13 +117,31 @@ describe('the flexibility tools', () => {
 
   it('read what the offer delivered interval by interval, once an activation is settled', async () => {
     expect(await call('flexibility_offer_delivery_intervals', { offer_id: offer })).toEqual([]);
+    // What is left to settle: the two activations of ORDER-1, one per battery, none settled.
+    const asked = await call('flexibility_offer_activations', { offer_id: offer });
+    expect(asked.map((r: Record<string, unknown>) => [r.device_id, r.direction, Number(r.requested_kw), r.external_ref, r.settlement_id]))
+      .toEqual([[batteries[0], 'down', 2.4, 'ORDER-1', null], [batteries[1], 'down', 1.6, 'ORDER-1', null]]
+        .sort((x, y) => String(x[0]).localeCompare(String(y[0]))));
     // Each battery injected 3 kW, then 1.8 and 2.2 kW while ORDER-1 asked 2.4 and 1.6 kW less from 06:00 to 06:30.
     for (const [battery, during] of [[batteries[0]!, 0.6], [batteries[1]!, 1.4]] as const) {
       const { seriesId } = await store(db, { object_kind: 'device', object_id: battery, quantity_code: 'production_power', step: '15 minutes' },
         [3, during, during, 3].map((value, i) => ({ at: new Date(Date.parse('2026-06-01T05:45:00Z') + i * 900_000).toISOString(), value })));
-      const asked = await one<{ id: string }>(db, `select id from flexibility.activations where external_ref = 'ORDER-1' and device_id = $1`, [battery]);
-      await db.query('select flexibility.settle($1, $2)', [asked.id, seriesId]);
+      const activation = asked.find((r: Record<string, unknown>) => r.device_id === battery);
+      if (battery === batteries[1]) {
+        // A series without the bucket before the activation has no baseline: refused by name, never filled.
+        const { seriesId: late } = await store(db, { object_kind: 'device', object_id: battery, quantity_code: 'production_power', step: '15 minutes', name: 'Late' },
+          [during, during].map((value, i) => ({ at: new Date(Date.parse('2026-06-01T06:00:00Z') + i * 900_000).toISOString(), value })));
+        expect(await refused('flexibility_settle', { activation_id: activation.activation_id, series_id: late })).toMatch(/baseline_values_required/);
+      }
+      const settlement = await call('flexibility_settle', { activation_id: activation.activation_id, series_id: seriesId });
+      // Computed by the module, kept with its provenance: 3 kW before, the power asked delivered.
+      expect([settlement.activation_id, settlement.device_id, settlement.method]).toEqual([activation.activation_id, battery, 'meter_before_meter_after']);
+      expect(settlement.provenance).toMatch(/flexibility/);
+      expect(Number(settlement.results.adjusted_kwh)).toBeCloseTo(Number(activation.requested_kw) / 2);
     }
+    const settled = await call('flexibility_offer_activations', { offer_id: offer });
+    expect(settled.every((r: Record<string, unknown>) => typeof r.settlement_id === 'string')).toBe(true);
+    expect(await refused('flexibility_settle', { activation_id: asked[0].activation_id, series_id: asked[0].activation_id })).toMatch(/series_not_found/);
     const intervals = await call('flexibility_offer_delivery_intervals', { offer_id: offer });
     expect(intervals.map((r: Record<string, unknown>) => [new Date(r.interval_start as string).toISOString(), r.activations, ...numbers(r, ['requested_kw', 'delivered_kw', 'deviation_kw'])]))
       .toEqual([['2026-06-01T06:00:00.000Z', 2, 4, 4, 0], ['2026-06-01T06:15:00.000Z', 2, 4, 4, 0]]);
@@ -237,6 +255,10 @@ describe('the party an offer is made to, through the server with its key', () =>
     }
     const shares = await as('flexibility_offer_shares', { offer_id: offer });
     expect(JSON.parse(shares.content[0]!.text)).toEqual([]);
+    // Nor the activations of the households, one per device.
+    const activations = await as('flexibility_offer_activations', { offer_id: offer });
+    expect(activations.isError).toBeTruthy();
+    expect(activations.content[0]!.text).toMatch(/not_allowed/);
     // The share of each household in the month it does not read.
     const monthly = await as('flexibility_offers_monthly_shares', { participant_id: house, from: '2026-01-01T00:00:00Z', to: '2027-01-01T00:00:00Z' });
     expect(monthly.isError).toBeTruthy();

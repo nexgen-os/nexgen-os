@@ -383,6 +383,27 @@ export const MODULE_TOOLS: Tool[] = [
     writes: true,
     run: ({ db }, a) => core.activateOffer(db, a),
   }),
+  tool({
+    name: 'flexibility_offer_activations',
+    title: 'Activations of an offer',
+    module: 'flexibility',
+    description: 'The activations asked under a flexibility offer, one per device and order (flexibility.activations): the device, direction, start and end (UTC), power asked (kW), role and reference of whoever asked, the command that carries it out, and the settlement kept for a baseline method (meter_before_meter_after by default), null while it is not settled. Read it to find what is left to settle with flexibility_settle. It names the devices of the households: read by the organisation that offers; a key holding flexibility.read alone is refused not_allowed.',
+    input: z.object({ offer_id: uuid, method: z.string().optional() }),
+    writes: false,
+    run: ({ db }, a) => core.offerActivations(db, a.offer_id, a.method),
+  }),
+  tool({
+    name: 'flexibility_settle',
+    title: 'Settle an activation',
+    module: 'flexibility',
+    description: 'Computes what an activation delivered (flexibility.settle()) and keeps it in flexibility.settlements with its provenance: read from a measured power or energy series of its device or of a meter of its participant (find it with list_series), bucket by bucket of the step (15 minutes by default), against the baseline of the method (meter_before_meter_after, NAESB: the mean power of the bucket just before the activation); gives the power delivered, the energy asked and adjusted (kWh), the deviation, the realisation and the remuneration at the price of its offer. A new computation of the same method replaces it. Missing values are refused by name (baseline_values_required, delivery_values_required): say so, never fill them. What the offer delivered then reads it (flexibility_offer_delivery).',
+    input: z.object({
+      activation_id: uuid, series_id: uuid, method: z.string().optional(),
+      step: z.string().optional().describe('A PostgreSQL interval, 15 minutes by default'),
+    }),
+    writes: true,
+    run: ({ db }, a) => core.settleActivation(db, a.activation_id, a.series_id, a.method, a.step),
+  }),
   // ---------------------------------------------------------------- actions
   tool({
     name: 'actions_of_project',

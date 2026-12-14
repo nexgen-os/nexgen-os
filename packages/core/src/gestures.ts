@@ -577,6 +577,46 @@ export async function activateOffer(db: Db, o: OfferOrder) {
     [o.offer_id, o.start_at, o.end_at, o.requested_kw, o.requested_role ?? null, o.external_ref ?? null]);
 }
 
+/**
+ * The activations asked under an offer, one per device and order, with the
+ * settlement of a baseline method when one is kept (`settlement_id`, null
+ * until `settleActivation()`): what is left to settle. Devices are those of
+ * the households, read by whoever reads the offer and their data
+ * (`data.read`); a key holding `flexibility.read` alone is refused
+ * `not_allowed`, as for the cost of the offer.
+ */
+export async function offerActivations(db: Db, offerId: string, method = 'meter_before_meter_after') {
+  await requireModule(db, 'flexibility');
+  const access = await first<{ allowed: boolean }>(db,
+    `select caller_bypasses_rls() or row_has_capability(o.organisation_id, null, o.participant_id, 'data.read') allowed
+       from flexibility.offer_read($1) o`, [offerId]);
+  if (!access.allowed) {
+    throw new Error(`not_allowed: the activations of offer ${offerId} name the devices of its households, with data.read`);
+  }
+  return rows(db, `select a.id activation_id, a.device_id, a.direction, a.start_at, a.end_at, a.requested_kw,
+                          a.requested_role, a.external_ref, a.command_id, s.id settlement_id
+                     from flexibility.activations a
+                     left join flexibility.settlements s on s.activation_id = a.id and s.method = $2
+                    where a.offer_id = $1
+                    order by a.start_at, a.device_id`, [offerId, method]);
+}
+
+/**
+ * What an activation delivered, computed by the module (`flexibility.settle()`)
+ * from a measured series of its device or of a meter of its participant,
+ * against the baseline of the method, and kept in `flexibility.settlements`
+ * with its provenance; a new computation of the same method replaces it.
+ * Returns the settlement as it is kept.
+ */
+export async function settleActivation(db: Db, activationId: string, seriesId: string,
+  method = 'meter_before_meter_after', step = '15 minutes') {
+  await requireModule(db, 'flexibility');
+  const { id } = await first<{ id: string }>(db,
+    'select flexibility.settle($1, $2, $3, $4::interval) id', [activationId, seriesId, method, step]);
+  return first(db, `select id, activation_id, device_id, method, provenance, inputs, results
+                      from flexibility.settlements where id = $1`, [id]);
+}
+
 /** An action moved along its lifecycle (`actions.move()`): validated by the person, launched, done. */
 export async function moveAction(db: Db, actionId: string, toStatus: string, on?: string): Promise<{ id: string; status: string }> {
   await requireModule(db, 'actions');
