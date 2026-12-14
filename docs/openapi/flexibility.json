@@ -1526,6 +1526,91 @@
         }
       }
     },
+    "/rpc/offers_monthly_intervals": {
+      "post": {
+        "operationId": "flexibility.offers_monthly_intervals",
+        "summary": "flexibility.offers_monthly_intervals()",
+        "description": "The quarter hours each device type was a member and available over the offers of a participant — a household, or a group for the households it holds — month by month, for the buckets of the step (15 minutes by default) of their windows that start in the period: per month (cut in the time zone of the participant of each device) and device type (devices.device_type), the offers and the devices with a bucket they are members, the device-buckets members (flexibility.participation_gaps()) and those in which the offer may ask the device something (flexibility.offer_device_kw() above zero); available null when a device of the type says none of the three in a bucket it is a member. The months of offer_intervals_by_type(), read from the same buckets (flexibility.offer_device_buckets()). A figure of the pool, never a household, read by whoever reads the offers of the participant (data.read or flexibility.read). Nothing is stored. Refuses participant_not_found (also for a participant the person cannot read), period_invalid, step_unsupported (a step that does not divide the window of one of the offers), time_zone_required.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_participant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_step": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  }
+                },
+                "required": [
+                  "p_participant_id",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "month": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "device_type": {
+                        "type": "string"
+                      },
+                      "offers": {
+                        "type": "integer"
+                      },
+                      "devices": {
+                        "type": "integer"
+                      },
+                      "member_intervals": {
+                        "type": "integer"
+                      },
+                      "available_intervals": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/offers_monthly_shares": {
       "post": {
         "operationId": "flexibility.offers_monthly_shares",

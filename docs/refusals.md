@@ -329,17 +329,17 @@ own README.
 | `offer_device_foreign` | `flexibility.offer_devices_check()` | … is not a device of the participant of offer …<br>… is not a device of the participant of offer … nor of a participant it groups |
 | `offer_direction_invalid` | `flexibility.offers_check()` | … buys …, the offer is … |
 | `offer_not_accepted` | `flexibility.activate_offer()`, `flexibility.activations_offer()` | … is … |
-| `offer_not_found` | `flexibility.activate_offer()`, `flexibility.offer_capacity()`, `flexibility.offer_delivery()`, `flexibility.offer_forecast()`, `flexibility.offer_read()`, `flexibility.offer_shares()` | … |
+| `offer_not_found` | `flexibility.activate_offer()`, `flexibility.offer_capacity()`, `flexibility.offer_delivery()`, `flexibility.offer_device_buckets()`, `flexibility.offer_forecast()`, `flexibility.offer_read()`, `flexibility.offer_shares()` | … |
 | `offer_not_prequalified` | `flexibility.activations_prequalified()`, `flexibility.offers_check()` | … kW asked of offer … from … to …, … kW already asked, the participant is prequalified for … kW<br>… kW offered … on … from … to …, the participant is prequalified for … kW |
 | `offer_product_country` | `flexibility.offer_devices_check()`, `flexibility.offers_check()` | … is a product of …, the device … is in …<br>… is a product of …, the participant is in … |
 | `offer_volume_exceeded` | `flexibility.activate_offer()`, `flexibility.activations_offer()` | … kW asked of offer … from … to …, … kW already asked of the … kW it offers |
 | `offer_volume_invalid` | `flexibility.offers_check()` | … kW offered, … asks … kW at least |
-| `participant_not_found` | `flexibility.offers_monthly()`, `flexibility.offers_monthly_shares()` | … |
-| `period_invalid` | `flexibility.device_cost()`, `flexibility.monthly()`, `flexibility.offers_monthly()`, `flexibility.offers_monthly_shares()` | from … to … |
+| `participant_not_found` | `flexibility.offers_monthly()`, `flexibility.offers_monthly_intervals()`, `flexibility.offers_monthly_shares()` | … |
+| `period_invalid` | `flexibility.device_cost()`, `flexibility.monthly()`, `flexibility.offers_monthly()`, `flexibility.offers_monthly_intervals()`, `flexibility.offers_monthly_shares()` | from … to … |
 | `production_series_required` | `flexibility.power_down_available()` | … is a … series<br>… is … of a … |
 | `series_not_found` | `flexibility.power_down_available()`, `flexibility.settle()` | … |
-| `step_unsupported` | `flexibility.device_cost()`, `flexibility.offer_cost()`, `flexibility.offer_forecast()`, `flexibility.offer_intervals_by_type()`, `flexibility.power_down_available()`, `flexibility.settle()` | …<br>… does not divide the activation from … to …<br>… does not divide the period from … to …<br>… does not divide the window of offer … from … to … |
-| `time_zone_required` | `flexibility.activations_offer()`, `flexibility.device_cost()`, `flexibility.monthly()`, `flexibility.offers_monthly()`, `flexibility.offers_monthly_shares()`, `flexibility.participation_gaps()` | the day the cost of device … is read over is cut in the time zone of its participant<br>the months of … are cut in the time zone of its participant<br>… has a period and no time zone |
+| `step_unsupported` | `flexibility.device_cost()`, `flexibility.offer_cost()`, `flexibility.offer_device_buckets()`, `flexibility.offer_forecast()`, `flexibility.offer_intervals_by_type()`, `flexibility.power_down_available()`, `flexibility.settle()` | …<br>… does not divide the activation from … to …<br>… does not divide the period from … to …<br>… does not divide the window of offer … from … to … |
+| `time_zone_required` | `flexibility.activations_offer()`, `flexibility.device_cost()`, `flexibility.monthly()`, `flexibility.offers_monthly()`, `flexibility.offers_monthly_intervals()`, `flexibility.offers_monthly_shares()`, `flexibility.participation_gaps()` | the day the cost of device … is read over is cut in the time zone of its participant<br>the months of … are cut in the time zone of its participant<br>… has a period and no time zone |
 
 ## Module `forecast`
 

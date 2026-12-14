@@ -746,6 +746,40 @@ describe('an offer of a group', () => {
       .toBe('offer_not_found');
   });
 
+  it('gives the same quarter hours month by month over the offers of the group, for the buckets in the period', async () => {
+    const monthly = async (from: string, to: string, step = '15 minutes') => (await db.query<{
+      month: Date; device_type: string; offers: number; devices: number; member_intervals: number; available_intervals: number | null;
+    }>(`select * from flexibility.offers_monthly_intervals($1, $2, $3, $4::interval)`, [group, from, to, step])).rows
+      .map((r) => [r.month.toISOString().slice(0, 7), r.device_type, r.offers, r.devices, r.member_intervals, r.available_intervals]);
+    const byOffer = (await db.query<{ member_intervals: number; available_intervals: number }>(
+      `select member_intervals, available_intervals from flexibility.offer_intervals_by_type($1)`, [pooled])).rows[0]!;
+    // The month of June holds the whole window of the offer: the same figures as the offer reads.
+    expect(await monthly('2026-06-01T00:00:00Z', '2026-07-01T00:00:00Z'))
+      .toEqual([['2026-06', 'battery', 1, 2, byOffer.member_intervals, byOffer.available_intervals]]);
+    // A period that starts at 07:00 counts the buckets that start in it: four quarter hours of each battery.
+    expect(await monthly(at(60), '2026-07-01T00:00:00Z')).toEqual([['2026-06', 'battery', 1, 2, 8, 8]]);
+    // House 2 withdrew its consent: a member, never available.
+    await db.query(`update flexibility.offer_devices set max_kw = 0 where offer_id = $1 and device_id = $2`, [pooled, batteries[1]]);
+    expect(await monthly('2026-06-01T00:00:00Z', '2026-07-01T00:00:00Z')).toEqual([['2026-06', 'battery', 1, 2, 16, 8]]);
+    await db.query(`update flexibility.offer_devices set max_kw = null where offer_id = $1 and device_id = $2`, [pooled, batteries[1]]);
+    // No offer in May.
+    expect(await monthly('2026-05-01T00:00:00Z', '2026-06-01T00:00:00Z')).toEqual([]);
+    // The party the offers are made to reads the same figures with its key, the group's and no other.
+    const sql = 'select * from flexibility.offers_monthly_intervals($1, $2, $3)';
+    const june = [group, '2026-06-01T00:00:00Z', '2026-07-01T00:00:00Z'];
+    const withKey = await groupKey('{flexibility.read}');
+    expect(await withKey(sql, june)).toEqual(await asOwner(sql, june));
+    const apart = (await one<{ id: string }>(db, `select participant_of('device', $1) id`, [outsider])).id;
+    expect(await refusal(() => withKey(sql, [apart, june[1], june[2]]))).toBe('participant_not_found');
+    // The module cuts the buckets for itself: the API roles never call it.
+    expect(await refusal(() => asUser(db, USER_A, () => db.query('select * from flexibility.offer_device_buckets($1)', [pooled]))))
+      .not.toBe('accepted');
+    expect(await refusal(() => monthly('2026-07-01T00:00:00Z', '2026-06-01T00:00:00Z'))).toBe('period_invalid');
+    expect(await refusal(() => monthly('2026-06-01T00:00:00Z', '2026-07-01T00:00:00Z', '7 minutes'))).toBe('step_unsupported');
+    expect(await refusal(() => asUser(db, USER_B, () => monthly('2026-06-01T00:00:00Z', '2026-07-01T00:00:00Z'))))
+      .toBe('participant_not_found');
+  });
+
   it('gives what it delivered over the activations asked under it, never a household', async () => {
     const delivery = async () => {
       const r = await one<Record<string, unknown>>(db,

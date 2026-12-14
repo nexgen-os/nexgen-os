@@ -214,6 +214,23 @@ select device_type, devices, member_intervals, available_intervals
   from flexibility.offer_intervals_by_type('<offer>');
 ```
 
+- `flexibility.offers_monthly_intervals(participant, from, to, step)`: the
+  same quarter hours month by month over the offers of a participant — a
+  household, or a group for the households it holds — for the buckets of
+  their windows that start in the period, the month cut in the time zone of
+  the participant of each device as `offers_monthly()` cuts it: per month
+  and device type, the offers and the devices with a member bucket, the
+  device-buckets members and those available. Both read the buckets of
+  `offer_device_buckets()`, the one place the window of an offer is cut for
+  its members, which the module reads for itself and the API roles never
+  call. Read by whoever reads the offers of the participant, the key of the
+  party they are made to included, never a household.
+
+```sql
+select month, device_type, member_intervals, available_intervals
+  from flexibility.offers_monthly_intervals('<group>', '2026-06-01', '2026-07-01');
+```
+
 - An offer is never asked more at once than the volume it offers. Its
   volume (`volume_kw`) is the limit of the market, what the party it is
   made to may ask of the pool, beside what each device declares and what
