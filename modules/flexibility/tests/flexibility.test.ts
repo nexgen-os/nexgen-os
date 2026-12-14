@@ -708,6 +708,44 @@ describe('an offer of a group', () => {
       .toBe('offer_not_found');
   });
 
+  it('gives the quarter hours each device type was a member and available over its window', async () => {
+    const intervals = async (step = '15 minutes') => (await db.query<{
+      device_type: string; devices: number; intervals: number; member_intervals: number; available_intervals: number | null;
+    }>(`select * from flexibility.offer_intervals_by_type($1, $2::interval)`, [pooled, step])).rows
+      .map((r) => [r.device_type, r.devices, r.intervals, r.member_intervals, r.available_intervals]);
+    // Two batteries over a window of two hours: eight quarter hours each, all of them members and available.
+    expect(await intervals()).toEqual([['battery', 2, 8, 16, 16]]);
+    expect(await intervals('1 hour')).toEqual([['battery', 2, 2, 4, 4]]);
+    // House 1 left its supplier on 31 May: its battery is no member of the window.
+    await db.query(`update participants set leave_date = '2026-05-31' where id = $1`, [houses[0]]);
+    expect(await intervals()).toEqual([['battery', 2, 8, 8, 8]]);
+    await db.query(`update participants set leave_date = null where id = $1`, [houses[0]]);
+    // The supplier withdrew the consent of House 2: a member, never available.
+    await db.query(`update flexibility.offer_devices set max_kw = 0 where offer_id = $1 and device_id = $2`, [pooled, batteries[1]]);
+    expect(await intervals()).toEqual([['battery', 2, 8, 16, 8]]);
+    await db.query(`update flexibility.offer_devices set max_kw = null where offer_id = $1 and device_id = $2`, [pooled, batteries[1]]);
+    // House 1 allows nothing from 07:00: its last four quarter hours are no longer available.
+    const { id: zero } = await one<{ id: string }>(db,
+      `insert into attributes (object_kind, object_id, attribute_type, value, valid_from, source)
+       values ('device', $1, 'flexibility_household_down_kw', '0', $2, 'the household, in its app') returning id`, [batteries[0], at(60)]);
+    expect(await intervals()).toEqual([['battery', 2, 8, 16, 12]]);
+    await db.query('delete from attributes where id = $1', [zero]);
+    // A heat pump that says nothing it can give: a member, its availability undecided; the batteries stay decided.
+    const heatPump = (await one<{ id: string }>(db,
+      `select install_device($1, 'heat_pump', 'Heat pump 1', null, 4, '2025-01-01') id`, [houses[0]])).id;
+    await db.query(`insert into flexibility.devices (id) values ($1)`, [heatPump]);
+    await db.query(`insert into flexibility.offer_devices (offer_id, device_id) values ($1, $2)`, [pooled, heatPump]);
+    expect(await intervals()).toEqual([['battery', 2, 8, 16, 16], ['heat_pump', 1, 8, 8, null]]);
+    await db.query(`delete from flexibility.offer_devices where offer_id = $1 and device_id = $2`, [pooled, heatPump]);
+    await db.query(`delete from flexibility.devices where id = $1`, [heatPump]);
+    expect(await intervals()).toEqual([['battery', 2, 8, 16, 16]]);
+    expect(await refusal(() => intervals('7 minutes'))).toBe('step_unsupported');
+    expect(await refusal(() => intervals('1 day'))).toBe('step_unsupported');
+    expect(await refusal(() => db.query(`select * from flexibility.offer_intervals_by_type($1)`, [gen()]))).toBe('offer_not_found');
+    expect(await refusal(() => asUser(db, USER_B, () => db.query(`select * from flexibility.offer_intervals_by_type($1)`, [pooled]))))
+      .toBe('offer_not_found');
+  });
+
   it('gives what it delivered over the activations asked under it, never a household', async () => {
     const delivery = async () => {
       const r = await one<Record<string, unknown>>(db,
@@ -1017,6 +1055,7 @@ describe('an offer of a group', () => {
     for (const sql of [
       'select * from flexibility.offer_capacity($1)',
       'select * from flexibility.offer_capacity_by_type($1)',
+      'select * from flexibility.offer_intervals_by_type($1)',
       'select * from flexibility.offer_forecast($1)',
       'select * from flexibility.offer_delivery($1)',
     ]) {
@@ -1046,6 +1085,7 @@ describe('an offer of a group', () => {
        returning id`, [pv, at(0), at(120)])).id;
     expect(await refusal(() => withKey('select * from flexibility.offer_capacity($1)', [apart]))).toBe('offer_not_found');
     expect(await refusal(() => withKey('select * from flexibility.offer_capacity_by_type($1)', [apart]))).toBe('offer_not_found');
+    expect(await refusal(() => withKey('select * from flexibility.offer_intervals_by_type($1)', [apart]))).toBe('offer_not_found');
     expect(await refusal(() => withKey('select * from flexibility.offer_forecast($1)', [apart]))).toBe('offer_not_found');
     expect(await refusal(() => withKey('select * from flexibility.offer_delivery($1)', [apart]))).toBe('offer_not_found');
     await db.query('delete from flexibility.offers where id = $1', [apart]);

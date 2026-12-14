@@ -196,6 +196,24 @@ select devices, capacity_kw, volume_kw from flexibility.offer_capacity('<offer>'
 select device_type, devices, capacity_kw from flexibility.offer_capacity_by_type('<offer>');
 ```
 
+- `flexibility.offer_intervals_by_type(offer, step)`: how long each kind of
+  device was there to be asked, over the window of the offer cut in buckets
+  of the step (15 minutes by default) — per device type, the devices the
+  offer pools, the buckets of the window, the device-buckets in which a
+  device of the type is a member of the pool (its participant, and each
+  group up to the one that offers, takes part and is still held by it, the
+  rule of `offer_forecast()`), and those of them in which it is available,
+  the offer may ask it something (`offer_device_kw()` over the bucket above
+  zero); available is null when one device of the type says nothing it can
+  give in a bucket it is a member. The quarter hours member and available
+  the settlement data of a pool name, read by whoever reads the offer, its
+  key included, never a household. Read each time, stored nowhere.
+
+```sql
+select device_type, devices, member_intervals, available_intervals
+  from flexibility.offer_intervals_by_type('<offer>');
+```
+
 - An offer is never asked more at once than the volume it offers. Its
   volume (`volume_kw`) is the limit of the market, what the party it is
   made to may ask of the pool, beside what each device declares and what
@@ -276,7 +294,7 @@ from flexibility.offer_delivery_intervals('<offer>');
   and `editor`), reads the offers of a participant and the figures of their
   pool. A key that holds it alone, issued by an owner of the organisation
   that offers and delegated to the group that offers, reads the rows of
-  `flexibility.offers` and what `offer_capacity()`, `offer_capacity_by_type()`, `offer_forecast()`,
+  `flexibility.offers` and what `offer_capacity()`, `offer_capacity_by_type()`, `offer_intervals_by_type()`, `offer_forecast()`,
   `offer_delivery()`, `offer_delivery_intervals()` and `offer_orders()` give, and what `offers_monthly()` gives of the group, — the same figures the organisation reads — and
   nothing else: no participant, device, series, activation or share. Its
   capabilities all end in `.read`, so it runs read only. The four functions
@@ -536,7 +554,7 @@ of an offer: `offer_product_country`, `offer_direction_invalid`,
 of its participant), `step_unsupported` (a step of a day or more, or one
 that does not divide the activation), `baseline_values_required`,
 `delivery_values_required` (an interval of the activation without a value),
-and what `resample()` refuses. Refusals of `offer_read()`, `offer_capacity()`, `offer_capacity_by_type()` and `offer_orders()`: `offer_not_found` (also for an offer the person cannot read). Refusals of `offer_forecast()`: `offer_not_found` (also for an offer the person cannot read), `step_unsupported` (a step of a day or more, or one that does not divide the window of the offer), `time_zone_required` (a participant with a period and no time zone). Refusals of `activate_offer()`: `offer_not_found` (also for an offer the person cannot read), `not_allowed` (an offer the person reads and may not order on), `offer_not_accepted`,
+and what `resample()` refuses. Refusals of `offer_read()`, `offer_capacity()`, `offer_capacity_by_type()` and `offer_orders()`: `offer_not_found` (also for an offer the person cannot read). Refusals of `offer_forecast()` and `offer_intervals_by_type()`: `offer_not_found` (also for an offer the person cannot read), `step_unsupported` (a step of a day or more, or one that does not divide the window of the offer), `time_zone_required` (a participant with a period and no time zone). Refusals of `activate_offer()`: `offer_not_found` (also for an offer the person cannot read), `not_allowed` (an offer the person reads and may not order on), `offer_not_accepted`,
 `activation_period_invalid`, `offer_capacity_undecided` (a device that says
 neither what it can give in the direction of the offer, nor what the offer
 allows of it, nor what its household allows), `activation_power_invalid` (more than the devices that take

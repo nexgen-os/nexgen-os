@@ -1126,6 +1126,77 @@
         }
       }
     },
+    "/rpc/offer_intervals_by_type": {
+      "post": {
+        "operationId": "flexibility.offer_intervals_by_type",
+        "summary": "flexibility.offer_intervals_by_type()",
+        "description": "The quarter hours each device type of an offer was a member and available, over the window of the offer cut in buckets of the step (15 minutes by default): per device type (devices.device_type), the number of devices the offer pools, the buckets of the window, the device-buckets in which a device of the type takes part (its participant and each group up to the one that offers, flexibility.participation_gaps(), the rule offer_forecast() reads) and those of them in which the offer may ask it something (flexibility.offer_device_kw() over the bucket above zero: the lesser of offer_devices.max_kw, what the device declares and what its household allows); available null when one device of the type says none of the three in a bucket it is a member. No row without a device. A figure of the pool, never a household, read by whoever reads the offer (offer_read(): data.read or flexibility.read), as its owner. Read each time, stored nowhere. Refuses offer_not_found (also for an offer the person cannot read), step_unsupported (a step of a day or more, or one that does not divide the window), time_zone_required (a period without a time zone).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_offer_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_step": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  }
+                },
+                "required": [
+                  "p_offer_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "device_type": {
+                        "type": "string"
+                      },
+                      "devices": {
+                        "type": "integer"
+                      },
+                      "intervals": {
+                        "type": "integer"
+                      },
+                      "member_intervals": {
+                        "type": "integer"
+                      },
+                      "available_intervals": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/offer_orders": {
       "post": {
         "operationId": "flexibility.offer_orders",

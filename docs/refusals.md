@@ -338,7 +338,7 @@ own README.
 | `period_invalid` | `flexibility.device_cost()`, `flexibility.monthly()`, `flexibility.offers_monthly()`, `flexibility.offers_monthly_shares()` | from … to … |
 | `production_series_required` | `flexibility.power_down_available()` | … is a … series<br>… is … of a … |
 | `series_not_found` | `flexibility.power_down_available()`, `flexibility.settle()` | … |
-| `step_unsupported` | `flexibility.device_cost()`, `flexibility.offer_cost()`, `flexibility.offer_forecast()`, `flexibility.power_down_available()`, `flexibility.settle()` | …<br>… does not divide the activation from … to …<br>… does not divide the period from … to …<br>… does not divide the window of offer … from … to … |
+| `step_unsupported` | `flexibility.device_cost()`, `flexibility.offer_cost()`, `flexibility.offer_forecast()`, `flexibility.offer_intervals_by_type()`, `flexibility.power_down_available()`, `flexibility.settle()` | …<br>… does not divide the activation from … to …<br>… does not divide the period from … to …<br>… does not divide the window of offer … from … to … |
 | `time_zone_required` | `flexibility.activations_offer()`, `flexibility.device_cost()`, `flexibility.monthly()`, `flexibility.offers_monthly()`, `flexibility.offers_monthly_shares()`, `flexibility.participation_gaps()` | the day the cost of device … is read over is cut in the time zone of its participant<br>the months of … are cut in the time zone of its participant<br>… has a period and no time zone |
 
 ## Module `forecast`
