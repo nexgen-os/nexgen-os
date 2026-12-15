@@ -572,6 +572,20 @@ export async function offersMonthlyIntervals(db: Db, participantId: string, from
     from flexibility.offers_monthly_intervals($1, $2, $3, $4::interval)`, [participantId, from, to, step]);
 }
 
+/**
+ * The capacity a participant is prequalified for, for a product and a
+ * direction, over a period (`flexibility.prequalified_kw()`), kW: the
+ * capacity that holds at every instant of it, two prequalifications that
+ * follow each other joined; null when an instant has none, or when the
+ * person reads no prequalification of the participant.
+ */
+export async function prequalifiedKw(db: Db, participantId: string, productCode: string, direction: string, from: string, to: string) {
+  await requireModule(db, 'flexibility');
+  const r = await rows<{ capacity_kw: string | number | null }>(db, `select flexibility.prequalified_kw($1, $2, $3, $4, $5) capacity_kw`,
+    [participantId, productCode, direction, from, to]);
+  return { participant_id: participantId, product_code: productCode, direction, from, to, capacity_kw: r[0]?.capacity_kw ?? null };
+}
+
 /** The orders asked on an offer and where their commands stand (`flexibility.offer_orders()`): a figure of the pool, never a household. */
 export async function offerOrders(db: Db, offerId: string) {
   await requireModule(db, 'flexibility');

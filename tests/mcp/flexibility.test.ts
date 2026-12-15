@@ -74,7 +74,7 @@ describe('the flexibility tools', () => {
       'flexibility_offer_delivery', 'flexibility_offer_shares', 'flexibility_activate_offer', 'flexibility_offers',
       'flexibility_offer_orders', 'flexibility_offer_delivery_intervals', 'flexibility_offers_monthly',
       'flexibility_offers_monthly_shares', 'flexibility_offer_cost', 'flexibility_offer_activations', 'flexibility_settle', 'flexibility_device_cost', 'flexibility_offer_intervals',
-      'flexibility_offers_monthly_intervals']));
+      'flexibility_offers_monthly_intervals', 'flexibility_prequalified']));
   });
 
   it('read the power the offer can give, and what it can still give hour by hour', async () => {
@@ -181,6 +181,23 @@ describe('the flexibility tools', () => {
     expect(await call('flexibility_offers_monthly_intervals', { participant_id: house, from: '2026-05-01T00:00:00Z', to: '2026-06-01T00:00:00Z' })).toEqual([]);
     expect(await refused('flexibility_offers_monthly_intervals', { participant_id: house, from: year.to, to: year.from })).toMatch(/period_invalid/);
     expect(await refused('flexibility_offers_monthly_intervals', { participant_id: house, ...year, step: '7 minutes' })).toMatch(/step_unsupported/);
+  });
+
+  it('read the capacity the house is prequalified for, two prequalifications that follow each other joined', async () => {
+    // The operator granted 6 kW, then lowered it to 4 kW at 07:00: the earlier closed, the later open.
+    await db.query(`insert into flexibility.prequalifications (participant_id, product_code, direction, capacity_kw, valid_from, valid_to, reference)
+                    values ($1, 'zz_reserve_down', 'down', 6, '2026-05-01T00:00:00Z', '2026-06-01T07:00:00Z', 'PQ-1'),
+                           ($1, 'zz_reserve_down', 'down', 4, '2026-06-01T07:00:00Z', null, 'PQ-2')`, [house]);
+    const window = { participant_id: house, product_code: 'zz_reserve_down', direction: 'down' };
+    const before = await call('flexibility_prequalified', { ...window, from: '2026-06-01T06:00:00Z', to: '2026-06-01T07:00:00Z' });
+    expect(Number(before.capacity_kw)).toBe(6);
+    // Over the window of the offer, the capacity that holds at every instant: the lower of the two.
+    const offered = await call('flexibility_prequalified', { ...window, from: '2026-06-01T06:00:00Z', to: '2026-06-01T08:00:00Z' });
+    expect(Number(offered.capacity_kw)).toBe(4);
+    // An instant without a prequalification: null, never filled.
+    expect((await call('flexibility_prequalified', { ...window, from: '2026-04-30T00:00:00Z', to: '2026-05-02T00:00:00Z' })).capacity_kw).toBeNull();
+    expect((await call('flexibility_prequalified', { ...window, direction: 'up', from: '2026-06-01T06:00:00Z', to: '2026-06-01T08:00:00Z' })).capacity_kw).toBeNull();
+    expect(await refused('flexibility_prequalified', { ...window, direction: 'sideways', from: '2026-06-01T06:00:00Z', to: '2026-06-01T08:00:00Z' })).toMatch(/direction/);
   });
 
   it('read the share of the house in the month, which sums to the month of its offers', async () => {

@@ -374,6 +374,15 @@ export const MODULE_TOOLS: Tool[] = [
     run: ({ db }, a) => core.offersMonthlyIntervals(db, a.participant_id, a.from, a.to, a.step),
   }),
   tool({
+    name: 'flexibility_prequalified',
+    title: 'Capacity a participant is prequalified for',
+    module: 'flexibility',
+    description: 'The capacity a participant — a household, or a group for the households it holds — is prequalified for by the system operator, for a product of its pack and a direction, over a period (flexibility.prequalified_kw()), kW: the capacity that holds at every instant of the period, two prequalifications that follow each other joined. An offer submitted or accepted on a product whose market prequalifies the pool never offers more over its window (offer_not_prequalified): read it before proposing the volume of an offer. capacity_kw is null when an instant of the period has no prequalification, or when the person reads none of the participant: say so, never fill it. Read from the prequalifications the person reads; stored nowhere.',
+    input: z.object({ participant_id: uuid, product_code: z.string(), direction: z.enum(['up', 'down']), from: instant, to: instant }),
+    writes: false,
+    run: ({ db }, a) => core.prequalifiedKw(db, a.participant_id, a.product_code, a.direction, a.from, a.to),
+  }),
+  tool({
     name: 'flexibility_offer_orders',
     title: 'Orders on an offer',
     module: 'flexibility',
