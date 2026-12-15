@@ -559,6 +559,19 @@ export async function offersMonthly(db: Db, participantId: string, from: string,
   return rows(db, 'select * from flexibility.offers_monthly($1, $2, $3, $4)', [participantId, from, to, method]);
 }
 
+/**
+ * The quarter hours each device type was a member and available, month by
+ * month over the offers of a participant (`flexibility.offers_monthly_intervals()`):
+ * per month and device type, the offers and the devices with a member
+ * bucket, the device-buckets members and those available — the period a
+ * pool is settled on. A figure of the pool, never a household.
+ */
+export async function offersMonthlyIntervals(db: Db, participantId: string, from: string, to: string, step = '15 minutes') {
+  await requireModule(db, 'flexibility');
+  return rows(db, `select month, device_type, offers, devices, member_intervals, available_intervals
+    from flexibility.offers_monthly_intervals($1, $2, $3, $4::interval)`, [participantId, from, to, step]);
+}
+
 /** The orders asked on an offer and where their commands stand (`flexibility.offer_orders()`): a figure of the pool, never a household. */
 export async function offerOrders(db: Db, offerId: string) {
   await requireModule(db, 'flexibility');

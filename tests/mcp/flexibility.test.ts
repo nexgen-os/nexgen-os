@@ -73,7 +73,8 @@ describe('the flexibility tools', () => {
     expect(names).toEqual(expect.arrayContaining(['flexibility_offer_capacity', 'flexibility_offer_forecast',
       'flexibility_offer_delivery', 'flexibility_offer_shares', 'flexibility_activate_offer', 'flexibility_offers',
       'flexibility_offer_orders', 'flexibility_offer_delivery_intervals', 'flexibility_offers_monthly',
-      'flexibility_offers_monthly_shares', 'flexibility_offer_cost', 'flexibility_offer_activations', 'flexibility_settle', 'flexibility_device_cost', 'flexibility_offer_intervals']));
+      'flexibility_offers_monthly_shares', 'flexibility_offer_cost', 'flexibility_offer_activations', 'flexibility_settle', 'flexibility_device_cost', 'flexibility_offer_intervals',
+      'flexibility_offers_monthly_intervals']));
   });
 
   it('read the power the offer can give, and what it can still give hour by hour', async () => {
@@ -163,6 +164,23 @@ describe('the flexibility tools', () => {
     expect(numbers(months[0], ['adjusted_kwh', 'remuneration'])).toEqual(numbers(delivery, ['adjusted_kwh', 'remuneration']));
     expect(Object.keys(months[0])).not.toContain('device_id');
     expect(await refused('flexibility_offers_monthly', { participant_id: house, from: year.to, to: year.from })).toMatch(/period_invalid/);
+  });
+
+  it('read the quarter hours each device type was a member and available, month by month, as the offer reads them', async () => {
+    const year = { from: '2026-01-01T00:00:00Z', to: '2027-01-01T00:00:00Z' };
+    const months = await call('flexibility_offers_monthly_intervals', { participant_id: house, ...year });
+    const byOffer = await call('flexibility_offer_intervals', { offer_id: offer });
+    // June holds the whole window of the offer: two batteries, eight quarter hours each, the figures the offer reads.
+    expect(months.map((r: Record<string, unknown>) => [String(r.month).slice(0, 10), r.device_type, r.offers, r.devices, r.member_intervals, r.available_intervals]))
+      .toEqual([['2026-06-01', 'battery', 1, 2, byOffer[0].member_intervals, byOffer[0].available_intervals]]);
+    expect(byOffer[0].member_intervals).toBe(16);
+    expect(Object.keys(months[0]).sort()).toEqual(['available_intervals', 'device_type', 'devices', 'member_intervals', 'month', 'offers']);
+    // An hourly step: two hours of each battery.
+    const hourly = await call('flexibility_offers_monthly_intervals', { participant_id: house, ...year, step: '1 hour' });
+    expect(hourly.map((r: Record<string, unknown>) => [r.member_intervals, r.available_intervals])).toEqual([[4, 4]]);
+    expect(await call('flexibility_offers_monthly_intervals', { participant_id: house, from: '2026-05-01T00:00:00Z', to: '2026-06-01T00:00:00Z' })).toEqual([]);
+    expect(await refused('flexibility_offers_monthly_intervals', { participant_id: house, from: year.to, to: year.from })).toMatch(/period_invalid/);
+    expect(await refused('flexibility_offers_monthly_intervals', { participant_id: house, ...year, step: '7 minutes' })).toMatch(/step_unsupported/);
   });
 
   it('read the share of the house in the month, which sums to the month of its offers', async () => {
@@ -256,6 +274,15 @@ describe('the party an offer is made to, through the server with its key', () =>
     expect(rows.map((t) => [t.device_type, t.devices, t.intervals, t.member_intervals, t.available_intervals]))
       .toEqual([['battery', 2, 2, 4, 4]]);
     expect(Object.keys(rows[0]!).sort()).toEqual(['available_intervals', 'device_type', 'devices', 'intervals', 'member_intervals']);
+  });
+
+  it('reads the same quarter hours month by month over the offers of the house, never a device', async () => {
+    const r = await as('flexibility_offers_monthly_intervals', { participant_id: house, from: '2026-01-01T00:00:00Z', to: '2027-01-01T00:00:00Z', step: '1 hour' });
+    expect(r.isError, r.content[0]!.text).toBeFalsy();
+    const rows = JSON.parse(r.content[0]!.text) as Record<string, unknown>[];
+    expect(rows.map((t) => [String(t.month).slice(0, 10), t.device_type, t.offers, t.devices, t.member_intervals, t.available_intervals]))
+      .toEqual([['2026-06-01', 'battery', 1, 2, 4, 4]]);
+    expect(Object.keys(rows[0]!)).not.toContain('device_id');
   });
 
   it('reads the forecast and orders on it, and reads no household', async () => {

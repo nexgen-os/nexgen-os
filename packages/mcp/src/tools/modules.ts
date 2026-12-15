@@ -365,6 +365,15 @@ export const MODULE_TOOLS: Tool[] = [
     run: ({ db }, a) => core.offersMonthly(db, a.participant_id, a.from, a.to, a.method),
   }),
   tool({
+    name: 'flexibility_offers_monthly_intervals',
+    title: 'Quarter hours the offers of a participant had their devices, month by month',
+    module: 'flexibility',
+    description: 'How long each kind of device was there to be asked, month by month over the flexibility offers of a participant — a household, or a group for the households it holds (flexibility.offers_monthly_intervals()): per month and device type, for the buckets of the step (15 minutes by default) that start in the period, the offers and the devices with a member bucket, the device-buckets in which a device of the type was a member of the pool (its participant, and each group up to the one that offers, takes part and is still held by it) and those in which an offer could ask it something. The month is cut in the time zone of the participant of each device, as flexibility_offers_monthly cuts it; over the whole window of an offer the figures are those flexibility_offer_intervals reads. available_intervals is null when a device of the type says nothing of what it can give: say so, never fill it. The period a pool is settled on; a figure of the pool, never a household, which a key holding flexibility.read reads too; stored nowhere.',
+    input: z.object({ participant_id: uuid, from: instant, to: instant, step: z.string().optional().describe('A PostgreSQL interval under a day, 15 minutes by default') }),
+    writes: false,
+    run: ({ db }, a) => core.offersMonthlyIntervals(db, a.participant_id, a.from, a.to, a.step),
+  }),
+  tool({
     name: 'flexibility_offer_orders',
     title: 'Orders on an offer',
     module: 'flexibility',
