@@ -75,7 +75,7 @@ describe('the flexibility tools', () => {
       'flexibility_offer_orders', 'flexibility_offer_delivery_intervals', 'flexibility_offers_monthly',
       'flexibility_offers_monthly_shares', 'flexibility_offer_cost', 'flexibility_offer_activations', 'flexibility_settle', 'flexibility_device_cost', 'flexibility_offer_intervals',
       'flexibility_offers_monthly_intervals', 'flexibility_prequalified',
-      'flexibility_device_monthly']));
+      'flexibility_device_monthly', 'flexibility_power_down_available']));
   });
 
   it('read the power the offer can give, and what it can still give hour by hour', async () => {
@@ -218,6 +218,24 @@ describe('the flexibility tools', () => {
     expect(await call('flexibility_device_monthly', { device_id: batteries[0], from: '2026-01-01T00:00:00Z', to: '2026-06-01T00:00:00Z' })).toEqual([]);
     expect(await refused('flexibility_device_monthly', { device_id: batteries[0], from: year.to, to: year.from })).toMatch(/period_invalid/);
     expect(await refused('flexibility_device_monthly', { device_id: batteries[0], ...year, method: 'day_matching' })).toMatch(/baseline_method_unknown/);
+  });
+
+  it('read the power a device can give up from its production series, capped by what it declares', async () => {
+    // Battery 1 declares 3 kW downwards; its production a day of July: 5, 1 and 0 kW, a quarter hour each.
+    const { seriesId } = await store(db, { object_kind: 'device', object_id: batteries[0]!, quantity_code: 'production_power', step: '15 minutes', name: 'July' },
+      [5, 1, 0].map((value, i) => ({ at: new Date(Date.parse('2026-07-01T10:00:00Z') + i * 900_000).toISOString(), value })));
+    const period = { series_id: seriesId, from: '2026-07-01T10:00:00Z', to: '2026-07-01T11:00:00Z' };
+    const rows = await call('flexibility_power_down_available', period);
+    // The fourth quarter hour has no value: left out, never filled.
+    expect(rows.map((r: Record<string, unknown>) => [new Date(r.bucket as string).toISOString(), ...numbers(r, ['operating_kw', 'available_kw'])]))
+      .toEqual([['2026-07-01T10:00:00.000Z', 5, 3], ['2026-07-01T10:15:00.000Z', 1, 1], ['2026-07-01T10:30:00.000Z', 0, 0]]);
+    // A half hour: the mean of its quarter hours, capped.
+    const halves = await call('flexibility_power_down_available', { ...period, step: '30 minutes' });
+    expect(halves.map((r: Record<string, unknown>) => numbers(r, ['operating_kw', 'available_kw']))).toEqual([[3, 3], [0, 0]]);
+    // A series that is not a production is refused by name.
+    const { seriesId: offtake } = await store(db, { object_kind: 'device', object_id: batteries[0]!, quantity_code: 'consumption_power', step: '15 minutes', name: 'Taken' },
+      [{ at: '2026-07-01T10:00:00Z', value: 1 }]);
+    expect(await refused('flexibility_power_down_available', { ...period, series_id: offtake })).toMatch(/production_series_required/);
   });
 
   it('read the share of the house in the month, which sums to the month of its offers', async () => {

@@ -598,6 +598,19 @@ export async function deviceMonthly(db: Db, deviceId: string, from: string, to: 
   return rows(db, 'select * from flexibility.monthly($1, $2, $3, $4)', [deviceId, from, to, method]);
 }
 
+/**
+ * The power a generator can give up, bucket by bucket
+ * (`flexibility.power_down_available()`): its operating point read from a
+ * production series of the device, capped by the power it declares, never
+ * below zero (kW, the mean of the bucket, dated at its start). Read by
+ * whoever reads the series.
+ */
+export async function powerDownAvailable(db: Db, seriesId: string, from: string, to: string, step = '15 minutes') {
+  await requireModule(db, 'flexibility');
+  return rows(db, `select bucket, operating_kw, available_kw, quality
+    from flexibility.power_down_available($1, $2, $3, $4::interval)`, [seriesId, from, to, step]);
+}
+
 /** The orders asked on an offer and where their commands stand (`flexibility.offer_orders()`): a figure of the pool, never a household. */
 export async function offerOrders(db: Db, offerId: string) {
   await requireModule(db, 'flexibility');

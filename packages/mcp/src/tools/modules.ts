@@ -392,6 +392,15 @@ export const MODULE_TOOLS: Tool[] = [
     run: ({ db }, a) => core.deviceMonthly(db, a.device_id, a.from, a.to, a.method),
   }),
   tool({
+    name: 'flexibility_power_down_available',
+    title: 'Power a generator can give up',
+    module: 'flexibility',
+    description: 'The power a generator — a PV system, or any device with a production series — can give up, bucket by bucket of the step (15 minutes by default) over a period (flexibility.power_down_available()): its operating point read from a production series of the device (production_power as it is, production_energy turned into its mean power), and the power available, capped by the power the device declares downwards, never below zero (kW, the mean of the bucket, dated at its start, with the worst quality read). A bucket without a value is left out: say so, never fill it. Read by whoever reads the series; stored nowhere.',
+    input: z.object({ series_id: uuid, from: instant, to: instant, step: z.string().optional().describe('A PostgreSQL interval, 15 minutes by default') }),
+    writes: false,
+    run: ({ db }, a) => core.powerDownAvailable(db, a.series_id, a.from, a.to, a.step),
+  }),
+  tool({
     name: 'flexibility_offer_orders',
     title: 'Orders on an offer',
     module: 'flexibility',
