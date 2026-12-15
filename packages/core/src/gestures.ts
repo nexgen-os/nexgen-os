@@ -586,6 +586,18 @@ export async function prequalifiedKw(db: Db, participantId: string, productCode:
   return { participant_id: participantId, product_code: productCode, direction, from, to, capacity_kw: r[0]?.capacity_kw ?? null };
 }
 
+/**
+ * What the activations of one flexible device gave, month by month
+ * (`flexibility.monthly()`): per month, direction and currency, the
+ * activations asked and settled, the energy asked and adjusted, the
+ * realisation, the remuneration, the power the device can be asked and the
+ * remuneration per MW of it. Read by whoever reads the device.
+ */
+export async function deviceMonthly(db: Db, deviceId: string, from: string, to: string, method = 'meter_before_meter_after') {
+  await requireModule(db, 'flexibility');
+  return rows(db, 'select * from flexibility.monthly($1, $2, $3, $4)', [deviceId, from, to, method]);
+}
+
 /** The orders asked on an offer and where their commands stand (`flexibility.offer_orders()`): a figure of the pool, never a household. */
 export async function offerOrders(db: Db, offerId: string) {
   await requireModule(db, 'flexibility');

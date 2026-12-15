@@ -383,6 +383,15 @@ export const MODULE_TOOLS: Tool[] = [
     run: ({ db }, a) => core.prequalifiedKw(db, a.participant_id, a.product_code, a.direction, a.from, a.to),
   }),
   tool({
+    name: 'flexibility_device_monthly',
+    title: 'What a flexible device gave, month by month',
+    module: 'flexibility',
+    description: 'What the activations of one flexible device gave, month by month (flexibility.monthly()): per month, direction and currency of the country of the product of its offers, the activations asked and those settled against a baseline method (meter_before_meter_after by default), the energy asked and adjusted (kWh), the realisation against the power asked and against the ramp, the remuneration, the power the device can be asked in that direction (kW) and the remuneration per MW of it — what a household gave and earned with its device. An activation counts in the month it starts, cut in the time zone of the participant of the device. Read by whoever reads the device, never by a key holding flexibility.read alone; stored nowhere.',
+    input: z.object({ device_id: uuid, from: instant, to: instant, method: z.string().optional() }),
+    writes: false,
+    run: ({ db }, a) => core.deviceMonthly(db, a.device_id, a.from, a.to, a.method),
+  }),
+  tool({
     name: 'flexibility_offer_orders',
     title: 'Orders on an offer',
     module: 'flexibility',

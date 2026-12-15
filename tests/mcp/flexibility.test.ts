@@ -74,7 +74,8 @@ describe('the flexibility tools', () => {
       'flexibility_offer_delivery', 'flexibility_offer_shares', 'flexibility_activate_offer', 'flexibility_offers',
       'flexibility_offer_orders', 'flexibility_offer_delivery_intervals', 'flexibility_offers_monthly',
       'flexibility_offers_monthly_shares', 'flexibility_offer_cost', 'flexibility_offer_activations', 'flexibility_settle', 'flexibility_device_cost', 'flexibility_offer_intervals',
-      'flexibility_offers_monthly_intervals', 'flexibility_prequalified']));
+      'flexibility_offers_monthly_intervals', 'flexibility_prequalified',
+      'flexibility_device_monthly']));
   });
 
   it('read the power the offer can give, and what it can still give hour by hour', async () => {
@@ -198,6 +199,25 @@ describe('the flexibility tools', () => {
     expect((await call('flexibility_prequalified', { ...window, from: '2026-04-30T00:00:00Z', to: '2026-05-02T00:00:00Z' })).capacity_kw).toBeNull();
     expect((await call('flexibility_prequalified', { ...window, direction: 'up', from: '2026-06-01T06:00:00Z', to: '2026-06-01T08:00:00Z' })).capacity_kw).toBeNull();
     expect(await refused('flexibility_prequalified', { ...window, direction: 'sideways', from: '2026-06-01T06:00:00Z', to: '2026-06-01T08:00:00Z' })).toMatch(/direction/);
+  });
+
+  it('read what each battery gave month by month, the two summing to the month of the offers of the house', async () => {
+    const year = { from: '2026-01-01T00:00:00Z', to: '2027-01-01T00:00:00Z' };
+    const months = await call('flexibility_offers_monthly', { participant_id: house, ...year });
+    const each = await Promise.all(batteries.map((battery) => call('flexibility_device_monthly', { device_id: battery, ...year })));
+    // One month, June, downwards, in the currency of the country of the product; each battery settled once.
+    for (const rows of each) {
+      expect(rows.map((r: Record<string, unknown>) => [String(r.month).slice(0, 10), r.direction, r.currency, r.activations, r.settled]))
+        .toEqual([['2026-06-01', 'down', 'ZZZ', 1, 1]]);
+    }
+    // The power each can be asked: 3 kW and 2 kW, as declared.
+    expect(each.map((rows) => Number(rows[0].capacity_kw))).toEqual([3, 2]);
+    const sum = (k: string) => each.reduce((t, rows) => t + Number(rows[0][k]), 0);
+    expect(sum('adjusted_kwh')).toBeCloseTo(Number(months[0].adjusted_kwh));
+    expect(sum('remuneration')).toBeCloseTo(Number(months[0].remuneration));
+    expect(await call('flexibility_device_monthly', { device_id: batteries[0], from: '2026-01-01T00:00:00Z', to: '2026-06-01T00:00:00Z' })).toEqual([]);
+    expect(await refused('flexibility_device_monthly', { device_id: batteries[0], from: year.to, to: year.from })).toMatch(/period_invalid/);
+    expect(await refused('flexibility_device_monthly', { device_id: batteries[0], ...year, method: 'day_matching' })).toMatch(/baseline_method_unknown/);
   });
 
   it('read the share of the house in the month, which sums to the month of its offers', async () => {
@@ -336,6 +356,10 @@ describe('the party an offer is made to, through the server with its key', () =>
     const cost = await as('flexibility_device_cost', { device_id: batteries[0], direction: 'down', from: '2026-06-01T06:00:00Z', to: '2026-06-01T08:00:00Z' });
     expect(cost.isError).toBeTruthy();
     expect(cost.content[0]!.text).toMatch(/device_not_found/);
+    // Nor what one device gave month by month.
+    const device = await as('flexibility_device_monthly', { device_id: batteries[0], from: '2026-01-01T00:00:00Z', to: '2027-01-01T00:00:00Z' });
+    expect(device.isError).toBeTruthy();
+    expect(device.content[0]!.text).toMatch(/device_not_flexible/);
     // The share of each household in the month it does not read.
     const monthly = await as('flexibility_offers_monthly_shares', { participant_id: house, from: '2026-01-01T00:00:00Z', to: '2027-01-01T00:00:00Z' });
     expect(monthly.isError).toBeTruthy();
