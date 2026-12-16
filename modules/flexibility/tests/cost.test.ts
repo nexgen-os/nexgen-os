@@ -179,3 +179,70 @@ describe('the cost of flexibility of an offer', () => {
     expect(await refusal(() => costOf('00000000-0000-4000-8000-000000000000'))).toBe('offer_not_found');
   });
 });
+
+describe('an order split by merit order', () => {
+  const order = async (from: string, to: string, kw: number, split?: string) =>
+    (await db.query<{ device_id: string; requested_kw: string }>(
+      split === undefined
+        ? `select device_id, requested_kw from flexibility.activate_offer($1, $2, $3, $4, null, 'balance_responsible', null)`
+        : `select device_id, requested_kw from flexibility.activate_offer($1, $2, $3, $4, null, 'balance_responsible', null, 'person', $5)`,
+      split === undefined ? [offer, from, to, kw] : [offer, from, to, kw, split])).rows
+      .map((r) => [batteries.indexOf(r.device_id), Number(r.requested_kw)])
+      .sort((a, b) => a[0]! - b[0]!);
+  const at = (minutes: number) => new Date(DAY + 6 * 3_600_000 + minutes * 60_000).toISOString();
+
+  beforeAll(async () => {
+    await db.query(`update flexibility.offers set status = 'accepted' where id = $1`, [offer]);
+  });
+
+  it('asks first the device whose household gives up least, as much as it can give', async () => {
+    // At 06:00 asking House 1 down costs 150 per MWh, House 2 nothing: House 2
+    // gives all it can, 3 kW, House 1 the rest.
+    expect(await order(at(0), at(15), 4, 'merit_order')).toEqual([[0, 1], [1, 3]]);
+  });
+
+  it('splits pro rata by default, as before', async () => {
+    expect(await order(at(60), at(90), 4)).toEqual([[0, 2], [1, 2]]);
+    expect(await order(at(90), at(105), 4, 'pro_rata')).toEqual([[0, 2], [1, 2]]);
+  });
+
+  it('asks last a device whose cost is undecided', async () => {
+    // House 2 without a price: its cost is undecided, House 1 is asked first even at 150.
+    await db.query(`update attributes set attribute_type = 'electricity_excise' where object_id = $1 and attribute_type = 'energy_price_household'`, [houses[1]]);
+    expect(await order(at(30), at(45), 4, 'merit_order')).toEqual([[0, 3], [1, 1]]);
+    await db.query(`update attributes set attribute_type = 'energy_price_household' where object_id = $1 and attribute_type = 'electricity_excise'`, [houses[1]]);
+  });
+
+  it('keeps every limit: what is already asked, the volume, a way it does not know', async () => {
+    // 06:00 to 06:15 is fully asked: the volume of 4 kW holds by merit order too.
+    expect(await refusal(() => order(at(0), at(15), 1, 'merit_order'))).toBe('offer_volume_exceeded');
+    expect(await refusal(() => order(at(45), at(60), 1, 'cheapest'))).toBe('split_method_unknown');
+    expect(await refusal(() => order(at(45), at(60), 1, null as unknown as string))).toBe('split_method_unknown');
+  });
+
+  it('is asked by whoever reads the prices of the households, never by a key that reads none', async () => {
+    // The supplier, under row level security: House 2 first, as above.
+    const shares = await asUser(db, USER_A, () => order(at(15), at(30), 4, 'merit_order'));
+    expect(shares).toEqual([[0, 1], [1, 3]]);
+    const key = await asUser(db, USER_A, async () => {
+      const k = await one<{ api_key_id: string; secret: string }>(db,
+        `select * from create_api_key($1, 'Balance responsible party', '{flexibility.read,flexibility.order}')`, [org]);
+      await db.query('select * from delegate_api_key($1, $2)', [k.api_key_id, group]);
+      return k;
+    });
+    await db.exec('begin');
+    try {
+      await db.query('select use_api_key($1)', [key.secret]);
+      await db.exec('set local role authenticated');
+      // The party the offer is made to reads no price: merit order is refused, pro rata holds.
+      expect(await refusal(() => order(at(45), at(60), 2, 'merit_order'))).toBe('not_allowed');
+      await db.exec('rollback');
+      await db.exec('begin');
+      await db.query('select use_api_key($1)', [key.secret]);
+      await db.exec('set local role authenticated');
+      expect(await order(at(105), at(120), 2)).toEqual([[0, 1], [1, 1]]);
+    } finally {
+      await db.exec('rollback');
+    }
+  });
+});

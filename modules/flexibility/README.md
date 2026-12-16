@@ -465,7 +465,16 @@ select flexibility.activate('<device>', 'down', '2026-06-01T06:00:00Z', '2026-06
   declares and what its household allows (`offer_device_kw()`), less what
   is already asked of it at once (`device_asked_kw()`); each share rounded down to the watt and to
   the minimum step of its device, the devices with a step first so that the
-  ones without absorb what the rounding left. One activation per device
+  ones without absorb what the rounding left. By merit order
+  (`split` `merit_order`, the name the literature gives the dispatch of the
+  cheapest units first), the devices are taken in the order of the mean of
+  their cost of flexibility over the period (`device_cost()`, at the price
+  the indicators read), the household that gives up least first, each asked
+  as much as it can still give of what is left, rounded the same way; a
+  device whose cost is undecided comes last. Every limit holds the same way
+  in both. By merit order the split reads the prices of the households,
+  with `data.read`, as `offer_cost()` does: a key that holds
+  `flexibility.order` alone is refused `not_allowed` and splits pro rata. One activation per device
   through `activate()`, each carried out as a command, all or none; the
   order is its activations, with the same reference, and nothing else is
   kept. It is asked by whoever writes the devices of the offer (`data.write`)
@@ -479,6 +488,10 @@ select flexibility.activate('<device>', 'down', '2026-06-01T06:00:00Z', '2026-06
 select device_id, requested_kw
 from flexibility.activate_offer('<offer>', '2026-06-01T18:00:00Z', '2026-06-01T18:30:00Z', 4,
                                 null, 'balance_responsible', '<reference of the requester>');
+
+select device_id, requested_kw
+from flexibility.activate_offer('<offer>', '2026-06-01T18:00:00Z', '2026-06-01T18:30:00Z', 4,
+                                null, 'balance_responsible', '<reference of the requester>', 'person', 'merit_order');
 ```
 
 - `flexibility.settle(activation, series, method, step)`: what an
@@ -571,13 +584,13 @@ of an offer: `offer_product_country`, `offer_direction_invalid`,
 of its participant), `step_unsupported` (a step of a day or more, or one
 that does not divide the activation), `baseline_values_required`,
 `delivery_values_required` (an interval of the activation without a value),
-and what `resample()` refuses. Refusals of `offer_read()`, `offer_capacity()`, `offer_capacity_by_type()` and `offer_orders()`: `offer_not_found` (also for an offer the person cannot read). Refusals of `offer_forecast()` and `offer_intervals_by_type()`: `offer_not_found` (also for an offer the person cannot read), `step_unsupported` (a step of a day or more, or one that does not divide the window of the offer), `time_zone_required` (a participant with a period and no time zone). Refusals of `activate_offer()`: `offer_not_found` (also for an offer the person cannot read), `not_allowed` (an offer the person reads and may not order on), `offer_not_accepted`,
+and what `resample()` refuses. Refusals of `offer_read()`, `offer_capacity()`, `offer_capacity_by_type()` and `offer_orders()`: `offer_not_found` (also for an offer the person cannot read). Refusals of `offer_forecast()` and `offer_intervals_by_type()`: `offer_not_found` (also for an offer the person cannot read), `step_unsupported` (a step of a day or more, or one that does not divide the window of the offer), `time_zone_required` (a participant with a period and no time zone). Refusals of `activate_offer()`: `split_method_unknown` (a split other than `pro_rata` or `merit_order`), `offer_not_found` (also for an offer the person cannot read), `not_allowed` (an offer the person reads and may not order on), `offer_not_accepted`,
 `activation_period_invalid`, `offer_capacity_undecided` (a device that says
 neither what it can give in the direction of the offer, nor what the offer
 allows of it, nor what its household allows), `activation_power_invalid` (more than the devices that take
 part can give), `offer_volume_exceeded` (more, with the orders already
 asked at the same instant, than the volume offered), `activation_step_invalid` (a rest the steps of the devices
-cannot hold), and what `activate()` refuses. Refusals of `offers_monthly()` and `offers_monthly_shares()`: `participant_not_found` (also for a participant the person cannot read), `period_invalid`, `baseline_method_unknown`, `time_zone_required` (a device whose participant has no time zone). Refusals of `monthly()`: `device_not_flexible`
+cannot hold), `not_allowed` also for an order by merit order without `data.read`, and what `activate()` refuses. Refusals of `offers_monthly()` and `offers_monthly_shares()`: `participant_not_found` (also for a participant the person cannot read), `period_invalid`, `baseline_method_unknown`, `time_zone_required` (a device whose participant has no time zone). Refusals of `monthly()`: `device_not_flexible`
 (also for a device the person cannot read), `period_invalid`,
 `baseline_method_unknown`, `time_zone_required` (a participant without a
 time zone).
@@ -591,8 +604,8 @@ to the operating point after an activation, which is held and not yet
 applied; the volume of an offer against the power its devices
 can give, which is the person's to say; the operating point of each device in the forecast of an offer, which reads what it declares and not a forecast series of its production or its consumption, and the power an activation in one direction frees in the other; the period a participant takes part
 in a pool kept as a history when it moves from one group to another; the comfort a household sets in its own terms (a temperature, a charge by an hour), which it says in kW; a prequalification withdrawn or lowered after an offer was accepted, which leaves the offer as it is and holds only the orders from then on; another split of an order than pro rata to what
-each device can give (by the cost of each, or by what each has already
-given); the penalty of an activation that fell
+each device can give or by the cost of each (by what each has already
+given, or a cost that counts the comfort or the wear of a device); the penalty of an activation that fell
 short, which reads the rules of its product and comes with them; no pack publishes a product yet.
 
 ## Conventions

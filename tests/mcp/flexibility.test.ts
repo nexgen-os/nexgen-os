@@ -112,6 +112,9 @@ describe('the flexibility tools', () => {
     expect(await refused('flexibility_activate_offer', {
       offer_id: offer, start_at: '2026-06-01T06:00:00Z', end_at: '2026-06-01T06:30:00Z', requested_kw: 6,
     })).toMatch(/activation_power_invalid/);
+    expect(await refused('flexibility_activate_offer', {
+      offer_id: offer, start_at: '2026-06-01T06:30:00Z', end_at: '2026-06-01T07:00:00Z', requested_kw: 1, split: 'cheapest',
+    })).toMatch(/merit_order/);
   });
 
   it('read what the offer delivered, and the share of the house in it', async () => {
@@ -352,6 +355,13 @@ describe('the party an offer is made to, through the server with its key', () =>
     const commands = await db.query<{ status: string }>(`select c.status from flexibility.activations a join actions.actions c on c.id = a.command_id
                                                           where a.external_ref = 'BRP-1'`);
     expect(commands.rows.map((c) => c.status)).toEqual(['proposed', 'proposed']);
+    // By merit order the split reads the prices of the households, which the key does not read.
+    const merit = await as('flexibility_activate_offer', {
+      offer_id: offer, start_at: '2026-06-01T07:15:00Z', end_at: '2026-06-01T07:30:00Z', requested_kw: 1,
+      requested_role: 'balance_responsible', external_ref: 'BRP-2', split: 'merit_order',
+    });
+    expect(merit.isError).toBeTruthy();
+    expect(merit.content[0]!.text).toMatch(/not_allowed/);
     // Where its order stands: two commands proposed, no device named.
     const orders = await as('flexibility_offer_orders', { offer_id: offer });
     expect(orders.isError, orders.content[0]!.text).toBeFalsy();

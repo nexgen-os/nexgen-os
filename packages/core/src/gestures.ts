@@ -642,17 +642,20 @@ export interface OfferOrder {
   requested_kw: number;
   requested_role?: string | undefined;
   external_ref?: string | undefined;
+  /** `pro_rata` (by default) or `merit_order`, the devices whose households give up least first. */
+  split?: 'pro_rata' | 'merit_order' | undefined;
 }
 
 /**
- * One order on an offer, split over the devices it pools (`flexibility.activate_offer()`):
+ * One order on an offer, split over the devices it pools (`flexibility.activate_offer()`),
+ * pro rata to what each can still give or by merit order:
  * one activation per device, each a command proposed by the agent, which the person validates.
  */
 export async function activateOffer(db: Db, o: OfferOrder) {
   await requireModule(db, 'flexibility');
   return rows(db, `select activation_id, device_id, requested_kw
-    from flexibility.activate_offer($1, $2, $3, $4, null, $5, $6, 'agent')`,
-    [o.offer_id, o.start_at, o.end_at, o.requested_kw, o.requested_role ?? null, o.external_ref ?? null]);
+    from flexibility.activate_offer($1, $2, $3, $4, null, $5, $6, 'agent', $7)`,
+    [o.offer_id, o.start_at, o.end_at, o.requested_kw, o.requested_role ?? null, o.external_ref ?? null, o.split ?? 'pro_rata']);
 }
 
 /**
