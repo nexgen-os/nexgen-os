@@ -85,6 +85,11 @@ describe('the energy already asked of a device', () => {
     expect(await asked()).toEqual([2.5, 0, 1]);
     expect(Number((await one<{ kwh: string }>(db, `select flexibility.device_asked_kwh($1, 'up') kwh`, [batteries[1]])).kwh)).toBe(3);
   });
+
+  it('refuses by name what is not a flexible device or a direction, never read as nothing asked', async () => {
+    expect(await refusal(() => db.query(`select flexibility.device_asked_kwh($1, 'sideways')`, [batteries[0]]))).toBe('direction_invalid');
+    expect(await refusal(() => db.query(`select flexibility.device_asked_kwh($1, 'down')`, [group]))).toBe('device_not_flexible');
+  });
 });
 
 describe('an order split least asked first', () => {

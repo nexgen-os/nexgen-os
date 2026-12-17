@@ -319,9 +319,9 @@ own README.
 | `baseline_values_required` | `flexibility.settle()` | no value of … from … to … |
 | `delivery_series_required` | `flexibility.settle()` | … is a … … series of a …, not a measured power or energy of the device or of a meter of its participant |
 | `delivery_values_required` | `flexibility.settle()` | … of … intervals of … have a value from … to … |
-| `device_not_flexible` | `flexibility.activate()`, `flexibility.monthly()` | … has no row in flexibility.devices |
+| `device_not_flexible` | `flexibility.activate()`, `flexibility.device_asked_kwh()`, `flexibility.monthly()` | … has no row in flexibility.devices |
 | `device_not_found` | `flexibility.device_cost()`, `flexibility.devices_organisation()` | … |
-| `direction_invalid` | `flexibility.activate()`, `flexibility.device_cost()` | … |
+| `direction_invalid` | `flexibility.activate()`, `flexibility.device_asked_kwh()`, `flexibility.device_cost()` | … |
 | `household_limit_exceeded` | `flexibility.activations_household()`, `flexibility.activations_power()` | … kW asked … of … from … to …, its household allows … kW<br>… kW asked … of … from … to …, … kW already asked of the … kW its household allows |
 | `module_required` | `flexibility.activate()`, `flexibility.device_cost()` | an activation is a command of the actions module, which is not installed<br>the cost of flexibility reads the price of the household as the kpis module does, which is not installed |
 | `not_allowed` | `flexibility.activate_offer()`, `flexibility.offer_cost()` | an order on offer … is asked with data.write or flexibility.order<br>an order on offer … split by merit order reads the prices of its households, with data.read<br>the cost of offer … reads the prices of its households, with data.read |

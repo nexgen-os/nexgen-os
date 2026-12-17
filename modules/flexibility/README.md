@@ -510,7 +510,9 @@ from flexibility.activate_offer('<offer>', '2026-06-01T18:00:00Z', '2026-06-01T1
   asked of a device in a direction, kWh — the power of each of its
   activations whose command still holds (neither dismissed nor failed),
   under any offer or none, times its length, whatever their period. Read
-  each time, stored nowhere; zero when nothing was asked.
+  each time, stored nowhere; zero when nothing was asked. Refuses
+  `direction_invalid` and `device_not_flexible` (also for a device the
+  person cannot read).
 
 - `flexibility.settle(activation, series, method, step)`: what an
   activation delivered, kept in `flexibility.settlements`. It reads a
@@ -611,7 +613,8 @@ asked at the same instant, than the volume offered), `activation_step_invalid` (
 cannot hold), `not_allowed` also for an order by merit order without `data.read`, and what `activate()` refuses. Refusals of `offers_monthly()` and `offers_monthly_shares()`: `participant_not_found` (also for a participant the person cannot read), `period_invalid`, `baseline_method_unknown`, `time_zone_required` (a device whose participant has no time zone). Refusals of `monthly()`: `device_not_flexible`
 (also for a device the person cannot read), `period_invalid`,
 `baseline_method_unknown`, `time_zone_required` (a participant without a
-time zone).
+time zone). Refusals of `device_asked_kwh()`: `direction_invalid`,
+`device_not_flexible` (also for a device the person cannot read).
 
 ## What it does not model
 

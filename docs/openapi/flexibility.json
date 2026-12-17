@@ -266,7 +266,7 @@
       "post": {
         "operationId": "flexibility.device_asked_kwh",
         "summary": "flexibility.device_asked_kwh()",
-        "description": "The energy already asked of a device in a direction (up or down), kWh: the power of each of its activations whose command still holds (neither dismissed nor failed), under any offer or none, times its length, summed whatever their period. Read each time from the activations the person reads, stored nowhere; zero when nothing was asked. The order in which an order on an offer split least_asked takes its devices.",
+        "description": "The energy already asked of a device in a direction (up or down), kWh: the power of each of its activations whose command still holds (neither dismissed nor failed), under any offer or none, times its length, summed whatever their period. Read each time from the activations the person reads, stored nowhere; zero when nothing was asked. The order in which an order on an offer split least_asked takes its devices. Refuses direction_invalid, device_not_flexible (also for a device the person cannot read).",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

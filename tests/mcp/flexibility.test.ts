@@ -75,7 +75,7 @@ describe('the flexibility tools', () => {
       'flexibility_offer_orders', 'flexibility_offer_delivery_intervals', 'flexibility_offers_monthly',
       'flexibility_offers_monthly_shares', 'flexibility_offer_cost', 'flexibility_offer_activations', 'flexibility_settle', 'flexibility_device_cost', 'flexibility_offer_intervals',
       'flexibility_offers_monthly_intervals', 'flexibility_prequalified',
-      'flexibility_device_monthly', 'flexibility_power_down_available']));
+      'flexibility_device_monthly', 'flexibility_power_down_available', 'flexibility_device_asked']));
   });
 
   it('read the power the offer can give, and what it can still give hour by hour', async () => {
@@ -280,6 +280,23 @@ describe('the cost of the flexibility of an offer', () => {
     expect(offerCost.map((r: Record<string, unknown>) => r.max_cost_per_mwh)).toEqual(down.map((r: Record<string, unknown>) => r.cost_per_mwh));
     expect(await refused('flexibility_device_cost', { ...period, step: '7 minutes' })).toMatch(/step_unsupported/);
     expect(await refused('flexibility_device_cost', { ...period, from: period.to, to: period.from })).toMatch(/period_invalid/);
+  });
+
+  it('reads the energy already asked of a device, which a dismissed command no longer counts', async () => {
+    const asked = async (direction = 'down') =>
+      Number((await call('flexibility_device_asked', { device_id: batteries[1], direction }))[0].asked_kwh);
+    const before = await asked();
+    // Battery 2 asked 2 kW downwards for half an hour, outside any offer: 1 kWh more.
+    const { id } = await one<{ id: string }>(db,
+      `select flexibility.activate($1, 'down', '2027-03-01T10:00:00Z', '2027-03-01T10:30:00Z', 2, null, 'aggregator', 'ASKED') id`, [batteries[1]]);
+    expect(await asked()).toBeCloseTo(before + 1, 6);
+    expect(await asked('up')).toBe(0);
+    // Its command dismissed, the activation was never carried out: it no longer counts.
+    await db.query(`update actions.actions set status = 'dismissed'
+                     where id = (select command_id from flexibility.activations where id = $1)`, [id]);
+    expect(await asked()).toBeCloseTo(before, 6);
+    // A participant is not a flexible device: refused by name, never read as nothing asked.
+    expect(await refused('flexibility_device_asked', { device_id: house, direction: 'down' })).toMatch(/device_not_flexible/);
   });
 });
 

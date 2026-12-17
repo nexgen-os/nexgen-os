@@ -338,6 +338,15 @@ export const MODULE_TOOLS: Tool[] = [
     run: ({ db }, a) => core.deviceCost(db, a.device_id, a.direction, a.from, a.to, a.step),
   }),
   tool({
+    name: 'flexibility_device_asked',
+    title: 'Energy already asked of a device',
+    module: 'flexibility',
+    description: 'The energy already asked of one flexible device in a direction, kWh (flexibility.device_asked_kwh()): the power of each of its activations whose command still holds (neither dismissed nor failed), under any offer or none, times its length, whatever their period; zero when nothing was asked. The order in which flexibility_activate_offer with split least_asked takes the devices, the least asked first. Asked, not delivered: what a device delivered is read from its meter (flexibility_device_monthly). Read by whoever reads the device; a device the person cannot read is refused device_not_flexible. Stored nowhere.',
+    input: z.object({ device_id: uuid, direction: z.enum(['up', 'down']) }),
+    writes: false,
+    run: ({ db }, a) => core.deviceAsked(db, a.device_id, a.direction),
+  }),
+  tool({
     name: 'flexibility_offer_delivery',
     title: 'What an offer delivered',
     module: 'flexibility',

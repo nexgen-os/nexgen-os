@@ -531,6 +531,18 @@ export async function deviceCost(db: Db, deviceId: string, direction: string, fr
     from flexibility.device_cost($1, $2, $3::timestamptz, $4::timestamptz, $5::interval)`, [deviceId, direction, from, to, step]);
 }
 
+/**
+ * The energy already asked of one device in a direction, kWh
+ * (`flexibility.device_asked_kwh()`): the power of each of its activations
+ * whose command still holds times its length, under any offer or none — the
+ * order an order split `least_asked` takes the devices in. Read by whoever
+ * reads the device, under row level security.
+ */
+export async function deviceAsked(db: Db, deviceId: string, direction: string) {
+  await requireModule(db, 'flexibility');
+  return rows(db, 'select flexibility.device_asked_kwh($1, $2) asked_kwh', [deviceId, direction]);
+}
+
 export async function offerDelivery(db: Db, offerId: string, method = 'meter_before_meter_after') {
   await requireModule(db, 'flexibility');
   return first(db, 'select * from flexibility.offer_delivery($1, $2)', [offerId, method]);
