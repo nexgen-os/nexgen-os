@@ -642,13 +642,16 @@ export interface OfferOrder {
   requested_kw: number;
   requested_role?: string | undefined;
   external_ref?: string | undefined;
-  /** `pro_rata` (by default) or `merit_order`, the devices whose households give up least first. */
-  split?: 'pro_rata' | 'merit_order' | undefined;
+  /**
+   * `pro_rata` (by default), `merit_order`, the devices whose households give up least first,
+   * or `least_asked`, the devices asked the least energy so far first.
+   */
+  split?: 'pro_rata' | 'merit_order' | 'least_asked' | undefined;
 }
 
 /**
  * One order on an offer, split over the devices it pools (`flexibility.activate_offer()`),
- * pro rata to what each can still give or by merit order:
+ * pro rata to what each can still give, by merit order or the least asked so far first:
  * one activation per device, each a command proposed by the agent, which the person validates.
  */
 export async function activateOffer(db: Db, o: OfferOrder) {

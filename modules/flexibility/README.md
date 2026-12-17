@@ -456,7 +456,7 @@ select flexibility.activate('<device>', 'down', '2026-06-01T06:00:00Z', '2026-06
 ```
 
 - `flexibility.activate_offer(offer, start, end, kW, requested_by,
-  requested_role, external_ref, source)`: one order on an offer, the power
+  requested_role, external_ref, source, split)`: one order on an offer, the power
   the party it is made to asks of the pool in the direction of the offer,
   split over its devices — never a household it names. The power is shared
   pro rata to what each device that takes part on those days, and whose
@@ -471,10 +471,18 @@ select flexibility.activate('<device>', 'down', '2026-06-01T06:00:00Z', '2026-06
   their cost of flexibility over the period (`device_cost()`, at the price
   the indicators read), the household that gives up least first, each asked
   as much as it can still give of what is left, rounded the same way; a
-  device whose cost is undecided comes last. Every limit holds the same way
-  in both. By merit order the split reads the prices of the households,
-  with `data.read`, as `offer_cost()` does: a key that holds
-  `flexibility.order` alone is refused `not_allowed` and splits pro rata. One activation per device
+  device whose cost is undecided comes last. Least asked (`split`
+  `least_asked`), the devices are taken in the order of the energy already
+  asked of them in the direction of the offer (`device_asked_kwh()`: the
+  power of each of their activations whose command still holds times its
+  length, under any offer or none), the device asked least first, each asked
+  as much as it can still give of what is left, rounded the same way: the
+  order rotates over the devices as they are asked. Every limit holds the
+  same way in all three. By merit order the split reads the prices of the
+  households, with `data.read`, as `offer_cost()` does: a key that holds
+  `flexibility.order` alone is refused `not_allowed` and splits pro rata or
+  least asked, which read the activations of the module and no series of a
+  household. Another way is refused `split_method_unknown`. One activation per device
   through `activate()`, each carried out as a command, all or none; the
   order is its activations, with the same reference, and nothing else is
   kept. It is asked by whoever writes the devices of the offer (`data.write`)
@@ -492,7 +500,17 @@ from flexibility.activate_offer('<offer>', '2026-06-01T18:00:00Z', '2026-06-01T1
 select device_id, requested_kw
 from flexibility.activate_offer('<offer>', '2026-06-01T18:00:00Z', '2026-06-01T18:30:00Z', 4,
                                 null, 'balance_responsible', '<reference of the requester>', 'person', 'merit_order');
+
+select device_id, requested_kw
+from flexibility.activate_offer('<offer>', '2026-06-01T18:00:00Z', '2026-06-01T18:30:00Z', 4,
+                                null, 'balance_responsible', '<reference of the requester>', 'person', 'least_asked');
 ```
+
+- `flexibility.device_asked_kwh(device, direction)`: the energy already
+  asked of a device in a direction, kWh — the power of each of its
+  activations whose command still holds (neither dismissed nor failed),
+  under any offer or none, times its length, whatever their period. Read
+  each time, stored nowhere; zero when nothing was asked.
 
 - `flexibility.settle(activation, series, method, step)`: what an
   activation delivered, kept in `flexibility.settlements`. It reads a
@@ -604,8 +622,9 @@ to the operating point after an activation, which is held and not yet
 applied; the volume of an offer against the power its devices
 can give, which is the person's to say; the operating point of each device in the forecast of an offer, which reads what it declares and not a forecast series of its production or its consumption, and the power an activation in one direction frees in the other; the period a participant takes part
 in a pool kept as a history when it moves from one group to another; the comfort a household sets in its own terms (a temperature, a charge by an hour), which it says in kW; a prequalification withdrawn or lowered after an offer was accepted, which leaves the offer as it is and holds only the orders from then on; another split of an order than pro rata to what
-each device can give or by the cost of each (by what each has already
-given, or a cost that counts the comfort or the wear of a device); the penalty of an activation that fell
+each device can give, by the cost of each or by the energy already asked of
+each (by the energy each delivered, read from its meter, or a cost that
+counts the comfort or the wear of a device); the penalty of an activation that fell
 short, which reads the rules of its product and comes with them; no pack publishes a product yet.
 
 ## Conventions
