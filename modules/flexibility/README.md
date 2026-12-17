@@ -622,7 +622,12 @@ The power upwards of a generator (its headroom below its rated power, which
 a PV system curtailed only has when it already is); the power a load can
 shift; a minimum operating point below which a device cannot run; the ramp back
 to the operating point after an activation, which is held and not yet
-applied; the volume of an offer against the power its devices
+applied; the setpoint of a device under two activations that overlap: each
+is carried out as its own command, at its start, with its own power, so the
+later one replaces the earlier on the setpoint series rather than adding to
+it (2 kW from 10:00 and 1 kW from 10:30 give a setpoint of 1 kW at 10:30,
+where 3 kW are asked) — the checks, the forecast and the split read the sum,
+the commands do not; the volume of an offer against the power its devices
 can give, which is the person's to say; the operating point of each device in the forecast of an offer, which reads what it declares and not a forecast series of its production or its consumption, and the power an activation in one direction frees in the other; the period a participant takes part
 in a pool kept as a history when it moves from one group to another; the comfort a household sets in its own terms (a temperature, a charge by an hour), which it says in kW; a prequalification withdrawn or lowered after an offer was accepted, which leaves the offer as it is and holds only the orders from then on; another split of an order than pro rata to what
 each device can give, by the cost of each or by the energy already asked of
