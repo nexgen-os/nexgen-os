@@ -78,4 +78,18 @@ describe('who a project still has to ask', () => {
     expect(await missing('2026-06-01T00:00:00Z', '2026-07-01T00:00:00Z')).toEqual(['School']);
     expect(await missing('2026-07-01T00:00:00Z', '2026-08-01T00:00:00Z')).toEqual([]);
   });
+
+  it('counts the days a participant takes part where it is, the leave day included, whatever the time zone of the session', async () => {
+    // Midnight of its place is 07:00 UTC in summer.
+    await db.query(`select join_project($1, 'Overseas', '{"country": "NL"}', p_join_date => '2026-09-10', p_time_zone => 'America/Los_Angeles')`, [project]);
+    await db.query(`update participants set leave_date = '2026-09-20' where name = 'Overseas'`);
+    for (const session of ['UTC', 'Asia/Tokyo']) {
+      await db.exec(`set time zone '${session}'`);
+      expect(await missing('2026-09-09T07:00:00Z', '2026-09-10T07:00:00Z'), session).toEqual([]);
+      expect(await missing('2026-09-09T07:00:00Z', '2026-09-10T08:00:00Z'), session).toEqual(['Overseas']);
+      expect(await missing('2026-09-21T06:00:00Z', '2026-09-22T07:00:00Z'), session).toEqual(['Overseas']);
+      expect(await missing('2026-09-21T07:00:00Z', '2026-09-22T07:00:00Z'), session).toEqual([]);
+    }
+    await db.exec(`set time zone 'UTC'`);
+  });
 });

@@ -92,7 +92,10 @@ overlap (`consent_already_given`).
 - `community.revoke_consent(consent, at, reason, revoked_by)` — refuses
   `consent_not_found`, `consent_already_closed`, `consent_revoked_before_given`;
 - `community.consents_missing(project, purpose, from, to)` — the participants
-  taking part over a period without a consent covering it.
+  taking part over a period without a consent covering it. A participant
+  takes part from its `join_date` to its `leave_date` included, days in its
+  time zone (UTC when it has none), and the settlement reads its participants
+  the same way.
 
 `settleSharing()` refuses `consent_missing`, naming them, the participants
 without a consent to `sharing` over the period where `sharing_consent_required`

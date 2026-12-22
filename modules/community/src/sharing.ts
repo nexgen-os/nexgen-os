@@ -91,6 +91,8 @@ interface ParticipantRow {
   name: string;
   category: SharingParticipant['category'];
   attributes: Record<string, unknown>;
+  /** The first day of the period, where the participant is. */
+  first_day: string;
 }
 
 const iso = (at: string | Date) => new Date(at).toISOString().replace('.000Z', 'Z');
@@ -149,20 +151,23 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
   }
 
   // The participants taking part over the period, groups left out: a group carries no meter of its own.
+  // Their days are those of their place, the leave day included.
   const participants = (
     await db.query<ParticipantRow>(
-      `select p.id, p.name, p.category, attributes_of(p.id, $2::timestamptz) attributes
+      `select p.id, p.name, p.category, attributes_of(p.id, $2::timestamptz) attributes,
+              to_char($2::timestamptz at time zone coalesce(p.time_zone, 'UTC'), 'YYYY-MM-DD') first_day
          from participants p
         where p.project_id = $1 and p.country is not null
-          and (p.join_date is null or p.join_date < $3::timestamptz) and (p.leave_date is null or p.leave_date >= $2::timestamptz)
+          and (p.join_date is null or p.join_date::timestamp at time zone coalesce(p.time_zone, 'UTC') < $3::timestamptz)
+          and (p.leave_date is null or (p.leave_date + 1)::timestamp at time zone coalesce(p.time_zone, 'UTC') > $2::timestamptz)
         order by p.name, p.id`,
       [request.projectId, from, to],
     )
   ).rows;
   if (participants.length === 0) throw new Error(`participants_missing: the project has no participant taking part from ${from} to ${to}`);
 
-  // The perimeter and the power of the operation on the first day of the period.
-  const day = from.slice(0, 10);
+  // The perimeter and the power of the operation on the first day of the period, a day of its place.
+  const day = participants.map((p) => p.first_day).sort().at(-1)!;
   const warnings: string[] = [];
   const perimeter = await perimeterOf(db, request.projectId, day);
   const producing = new Set(participants.filter((p) => p.category === 'producer' || p.category === 'prosumer').map((p) => p.id));

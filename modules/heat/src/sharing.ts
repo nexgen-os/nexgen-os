@@ -126,13 +126,15 @@ export async function settleHeat(db: Db, request: HeatSettlementRequest): Promis
   }
 
   // The participants the network joins, taking part in the project over the period.
+  // Their days are those of their place, the leave day included.
   const participants = (
     await db.query<{ id: string; name: string; category: SharingParticipant['category']; attributes: Record<string, unknown> }>(
       `select p.id, p.name, p.category, attributes_of(p.id, $2::timestamptz) attributes
          from heat.network_participants np
          join participants p on p.id = np.participant_id
         where np.network_id = $1
-          and (p.join_date is null or p.join_date < $3::timestamptz) and (p.leave_date is null or p.leave_date >= $2::timestamptz)
+          and (p.join_date is null or p.join_date::timestamp at time zone coalesce(p.time_zone, 'UTC') < $3::timestamptz)
+          and (p.leave_date is null or (p.leave_date + 1)::timestamp at time zone coalesce(p.time_zone, 'UTC') > $2::timestamptz)
         order by p.name, p.id`,
       [network.id, from, to],
     )

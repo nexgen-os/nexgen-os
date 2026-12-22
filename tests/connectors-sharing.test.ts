@@ -225,6 +225,26 @@ describe('a settlement where the rules require a consent to sharing', () => {
     await db.query(`select community.give_consent($1, 'sharing', '2026-04-15T00:00:00Z', 'the member')`, [VAN_DIJK]);
     await expect(settleSharing(db, { projectId: PROJECT, ...day, engine: fake })).rejects.not.toThrow(/consent_missing/);
   });
+
+  it('reads who takes part by the days of their place, the leave day included', async () => {
+    const greedy: EngineSpec = { name: 'fake', command: [process.execPath, join(repoRoot, 'tests', 'fixtures', 'connectors', 'fake.mjs'), 'greedy'] };
+    const { organisation_id } = await one<{ organisation_id: string }>(db, 'select organisation_id from projects where id = $1', [PROJECT]);
+    const project = (await one<{ id: string }>(db, `insert into projects (organisation_id, name, kind, country) values ($1, 'Overseas', 'energy_community', 'NL') returning id`, [organisation_id])).id;
+    await db.query(`insert into attributes (object_kind, object_id, attribute_type, value, source) values ('project', $1, 'allocation_key', '{"method": "proportional", "parameters": {}}', 'statutes')`, [project]);
+    const member = (await one<{ id: string }>(db,
+      `select join_project($1, 'Member', '{"country": "NL"}', 'producer', p_join_date => '2026-06-10', p_time_zone => 'America/Los_Angeles') id`, [project])).id;
+    await db.query(`update participants set leave_date = '2026-06-20' where id = $1`, [member]);
+    // Midnight of its place is 07:00 UTC: the day before it joins and the day after it leaves have nobody.
+    const settle = (from: string, to: string) => settleSharing(db, { projectId: project, from, to, step: '1 hour', engine: greedy });
+    await expect(settle('2026-06-09T07:00:00Z', '2026-06-10T07:00:00Z')).rejects.toThrow(/^participants_missing/);
+    await expect(settle('2026-06-21T07:00:00Z', '2026-06-22T07:00:00Z')).rejects.toThrow(/^participants_missing/);
+    // On its first day and in the last hours of its last one it takes part, and the perimeter is read on that day of its place.
+    for (const [from, to, on] of [['2026-06-10T07:00:00Z', '2026-06-11T07:00:00Z', '2026-06-10'], ['2026-06-21T05:00:00Z', '2026-06-21T07:00:00Z', '2026-06-20']] as const) {
+      const r = await settle(from, to);
+      expect(Object.keys(r.series)).toEqual([member]);
+      expect((await one<{ d: string }>(db, `select inputs->'perimeter'->>'on' d from community.settlements where id = $1`, [r.settlementId])).d).toBe(on);
+    }
+  });
 });
 
 describe('a settlement of participants without meters, read from their curves', () => {

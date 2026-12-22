@@ -111,6 +111,23 @@ describe('heat shared on a network, before an engine starts', () => {
     await heat(flatsSubstation, [40]);
     expect(await refusal(settle)).toBe('series_incomplete');
   });
+
+  it('reads who takes part by the days of their place, the leave day included', async () => {
+    const overseas = await insert(db, 'projects', { organisation_id: org, name: 'Overseas', country: 'ZZ' });
+    await db.query(`insert into attributes (object_kind, object_id, attribute_type, value, quality)
+                    values ('project', $1, 'heat_allocation_key', '{"method": "proportional", "parameters": {}}', 'published')`, [overseas]);
+    const member = await insert(db, 'participants', { organisation_id: org, project_id: overseas, name: 'Member', category: 'consumer', country: 'ZZ',
+      time_zone: 'America/Los_Angeles', join_date: '2026-01-10', leave_date: '2026-01-20' });
+    const loop = await insert(db, 'heat.networks', { organisation_id: org, project_id: overseas, name: 'Loop', carrier: 'water' });
+    await db.query('insert into heat.network_participants (network_id, participant_id) values ($1, $2)', [loop, member]);
+    // Midnight of its place is 08:00 UTC in winter.
+    const over = (from: string, to: string) => refusal(() => settleHeat(db, { networkId: loop, from, to, step: '1 hour', engine: greedy }));
+    expect(await over('2026-01-09T08:00:00Z', '2026-01-10T08:00:00Z')).toBe('participants_missing');
+    expect(await over('2026-01-21T08:00:00Z', '2026-01-22T08:00:00Z')).toBe('participants_missing');
+    expect(await over('2026-01-10T08:00:00Z', '2026-01-11T08:00:00Z')).not.toBe('participants_missing');
+    expect(await over('2026-01-21T06:00:00Z', '2026-01-21T08:00:00Z')).not.toBe('participants_missing');
+    await db.query('delete from projects where id = $1', [overseas]);
+  });
 });
 
 describe.skipIf(!installed)(`a settlement of heat shared${skipped}`, () => {
