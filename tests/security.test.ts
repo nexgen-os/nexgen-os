@@ -134,6 +134,15 @@ describe('organisations', () => {
     await asUser(db, USER_A, () => db.query(`select set_member_role($1, $2, 'viewer')`, [orgA, VIEWER]));
   });
 
+  it('change and remove the role of a member only, and only by an owner', async () => {
+    await expect(asUser(db, USER_A, () => db.query(`select set_member_role($1, $2, 'editor')`, [orgA, USER_B]))).rejects.toThrow(/^member_not_found/);
+    await expect(asUser(db, USER_A, () => db.query('select remove_member($1, $2)', [orgA, USER_B]))).rejects.toThrow(/^member_not_found/);
+    // A viewer sees the members and changes none, itself included; another organisation finds none.
+    await expect(asUser(db, VIEWER, () => db.query(`select set_member_role($1, $2, 'owner')`, [orgA, VIEWER]))).rejects.toThrow(/^member_not_found/);
+    await expect(asUser(db, USER_B, () => db.query('select remove_member($1, $2)', [orgA, VIEWER]))).rejects.toThrow(/^member_not_found/);
+    expect(await one(db, 'select role from organisation_members where organisation_id = $1 and user_id = $2', [orgA, VIEWER])).toEqual({ role: 'viewer' });
+  });
+
   it('are objects: an attribute attaches to one, readable by its members only', async () => {
     await expect(db.query(`insert into attributes (object_kind, object_id, attribute_type, value, source) values ('organisation', $1, 'subscribed_power', '120', 'a guess')`, [orgA]))
       .rejects.toThrow(/attribute_type_not_applicable/);

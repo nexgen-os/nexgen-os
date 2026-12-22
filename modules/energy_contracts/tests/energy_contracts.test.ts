@@ -88,6 +88,9 @@ describe('a contract', () => {
     await expect(contract({ participant_id: consumer, kind: 'ppa_physical', flow: 'offtake', counterparty_participant_id: far })).rejects.toThrow(/counterparty_of_other_project/);
     const theirs = await insert(db, 'contacts', { organisation_id: other, name: 'Their supplier', kind: 'company' });
     await expect(contract({ participant_id: consumer, kind: 'supply', flow: 'offtake', counterparty_contact_id: theirs })).rejects.toThrow(/contact_of_other_organisation/);
+    const theirPlace = await insert(db, 'projects', { organisation_id: other, name: 'Theirs', country: 'BE' });
+    const theirDocument = await insert(db, 'documents', { organisation_id: other, object_kind: 'project', object_id: theirPlace, name: 'Their contract', uri: 's3://theirs/contract.pdf' });
+    await expect(contract({ participant_id: consumer, kind: 'supply', flow: 'offtake', document_id: theirDocument })).rejects.toThrow(/^document_of_other_organisation/);
     await expect(contract({ participant_id: consumer, kind: 'supply', flow: 'offtake', counterparty_contact_id: supplier, counterparty_participant_id: producer })).rejects.toThrow(/contracts_one_counterparty/);
     await expect(contract({ participant_id: consumer, kind: 'community_tariff', flow: 'offtake', volume_mode: 'allocated_power' })).rejects.toThrow(/allocated_power_required/);
     await expect(contract({ participant_id: consumer, kind: 'supply', flow: 'offtake', allocated_power_kw: 3 })).rejects.toThrow(/allocated_power_not_counted/);

@@ -121,6 +121,23 @@ describe('actions', () => {
     const theirs = await insert(db, 'actions.actions', { organisation_id: other.id, object_kind: 'participant', object_id: theirField, phase: 'design', name: 'Their study' });
     await expect(action({ object_kind: 'participant', object_id: FARM, phase: 'design', name: 'Waits for theirs', depends_on: theirs }))
       .rejects.toThrow(/^dependency_in_other_organisation/);
+    const source = (await one<{ code: string }>(db, 'select code from sources order by code limit 1')).code;
+    const theirConnector = await insert(db, 'connectors', { organisation_id: other.id, source_code: source, name: 'Their inverter cloud' });
+    await expect(action({ object_kind: 'participant', object_id: FARM, phase: 'design', name: 'Carried out by theirs', connector_id: theirConnector }))
+      .rejects.toThrow(/^connector_in_other_organisation/);
+  });
+
+  it('are decided by the people of their organisation: a recommendation, validated or dismissed', async () => {
+    const step = (await one<{ id: string }>(db, `select actions.propose('participant', $1, 'study', 'Heat pump study') id`, [FARM])).id;
+    const id = (await one<{ id: string }>(db,
+      `select actions.propose('participant', $1, 'study', 'Install a battery', 'agent', 'battery', 'solar.estimates', gen_random_uuid(), 900, 10) id`, [FARM])).id;
+    const decide = (user: string, actionId: string, status: string) => asUser(db, user, () => db.query('select actions.decide($1, $2)', [actionId, status]));
+    await expect(decide(USER_B, id, 'validated')).rejects.toThrow(/^action_not_found/);
+    await expect(decide(USER_A, id, 'done')).rejects.toThrow(/^action_not_decided: a recommendation is validated or dismissed, not done/);
+    await expect(decide(USER_A, step, 'validated')).rejects.toThrow(/^action_not_decided: .* \(step\)$/);
+    await decide(USER_A, id, 'validated');
+    expect(await one(db, 'select status from actions.actions where id = $1', [id])).toEqual({ status: 'validated' });
+    await db.query('delete from actions.actions where id = any ($1)', [[id, step]]);
   });
 });
 

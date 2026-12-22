@@ -79,11 +79,6 @@ describe('billing without Ekwo OS', () => {
     expect((await one<{ d: string[] }>(db, 'select billing.declare_to_ekwo_archive() d')).d).toEqual([]);
   });
 
-  it("declares nothing to an Ekwo company archive, and runs again without error", async () => {
-    expect((await one<{ d: string[] }>(db, 'select billing.declare_to_ekwo_archive() d')).d).toEqual([]);
-    expect((await one<{ d: string[] }>(db, 'select billing.declare_to_ekwo_archive() d')).d).toEqual([]);
-  });
-
   it('records a bill between two participants with any Ekwo id, and lists it', async () => {
     const id = await uuid();
     await asUser(db, USER_A, () => record([buyer, id, 'purchase', '2026-05-01', '2026-05-31', seller, settlement]));
@@ -200,9 +195,6 @@ describe('billing beside another application\'s tables in public', () => {
       // Its own archive registry is not Ekwo's: nothing is declared in it.
       expect((await one<{ d: string[] }>(platform, 'select billing.declare_to_ekwo_archive() d')).d).toEqual([]);
       expect((await platform.query('select * from public.company_archive_registry')).rows).toEqual([]);
-      // Its own archive registry is not Ekwo's: nothing is declared in it.
-      expect((await one<{ d: string[] }>(platform, 'select billing.declare_to_ekwo_archive() d')).d).toEqual([]);
-      expect((await platform.query('select * from public.company_archive_registry')).rows).toEqual([]);
       expect((await doctor(sqlClient(platform))).problems.filter((p) => ['billing_key_unlinked', 'billing_keys_missing'].includes(p.code))).toEqual([]);
     } finally {
       await platform.close();
@@ -241,5 +233,12 @@ describe('one source for each fact, without Ekwo OS: Nexgen OS holds its own', (
   it('takes the rate of the pack, for a simulation, with the code of the Ekwo tax it mirrors', async () => {
     expect(await one(alone, `select tax_code, rate::float8 rate, ekwo_tax_id, held_by from billing.tax_of($1, '2026-06-30')`, [household]))
       .toEqual({ tax_code: 'FR-S-20', rate: 0.2, ekwo_tax_id: null, held_by: 'nexgen' });
+  });
+
+  it('refuses by name a tax no pack decides on that day, or for nobody: never a rate of zero', async () => {
+    // The pack names its code from 1 August 2025 on.
+    await expect(alone.query(`select * from billing.tax_of($1, '2025-07-31')`, [household])).rejects.toThrow(/^parameter_missing: vat_code_electricity/);
+    expect((await one<{ rate: number }>(alone, `select rate::float8 rate from billing.tax_of($1, '2025-08-02')`, [household])).rate).toBe(0.2);
+    await expect(alone.query(`select * from billing.tax_of(gen_random_uuid(), '2026-06-30')`)).rejects.toThrow(/^participant_not_found/);
   });
 });

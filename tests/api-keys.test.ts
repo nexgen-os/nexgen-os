@@ -65,6 +65,17 @@ describe('api keys', () => {
     expect(await as(USER_B, 'select id from list_api_keys($1)', [org])).toEqual([]);
   });
 
+  it('is never wider than its issuer, and never issued already expired', async () => {
+    // A capability a module adds, which no preset holds until it is given to one.
+    await db.query(`insert into capabilities (code, area, description) values ('test.dispatch', 'test', 'A capability of a module')`);
+    const wide = `select * from create_api_key($1, 'Wider', array['data.read', 'test.dispatch'])`;
+    await expect(as(USER_A, wide, [org])).rejects.toThrow(/^capability_not_held: the issuer does not hold test\.dispatch$/);
+    await db.query(`insert into role_capabilities (role, capability) values ('owner', 'test.dispatch')`);
+    expect(await as(USER_A, wide, [org])).toMatchObject([{ capabilities: ['data.read', 'test.dispatch'] }]);
+    await db.query(`delete from capabilities where code = 'test.dispatch'`);
+    await expect(issue(['data.read'], new Date(Date.now() - 60_000).toISOString())).rejects.toThrow(/^api_key_expiry_past:/);
+  });
+
   it('acts as its issuer, within its organisation only, read only without write', async () => {
     const key = await issue(['data.read']);
     expect(await withKey(key.secret, 'select name from projects order by name')).toEqual([{ name: 'Rooftops' }]);

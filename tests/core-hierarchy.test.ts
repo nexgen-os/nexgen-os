@@ -72,6 +72,19 @@ describe('the hierarchy of the core', () => {
     await expect(insert(db, 'devices', { organisation_id: theirs, participant_id: unit, name: 'Battery', device_type: 'battery' }))
       .rejects.toThrow(/parent_in_other_organisation/);
   });
+
+  it('refuses a contact of another organisation, and a group of another project', async () => {
+    const theirs = await organisation(db, 'A third cooperative');
+    const contact = await insert(db, 'contacts', { organisation_id: theirs, name: 'Their tenant' });
+    await expect(db.query('update participants set contact_id = $2 where id = $1', [unit, contact])).rejects.toThrow(/^participant_contact_in_other_organisation/);
+    await expect(db.query(`select join_project($1, 'Unit 9', $2, p_contact_id => $3)`, [project, place('Kade 9'), contact]))
+      .rejects.toThrow(/^participant_contact_in_other_organisation/);
+    const elsewhere = await insert(db, 'projects', { organisation_id: org, name: 'Another project', country: 'NL' });
+    const group = (await one<{ id: string }>(db, `select join_project($1, 'Owners elsewhere') id`, [elsewhere])).id;
+    await expect(db.query('update participants set parent_id = $2 where id = $1', [unit, group])).rejects.toThrow(/^participant_parent_in_other_project/);
+    // A group has no place to move.
+    await expect(db.query('select locate_participant($1, $2)', [group, place('Kade 9')])).rejects.toThrow(/^participant_is_group/);
+  });
 });
 
 describe('two flats of one building', () => {

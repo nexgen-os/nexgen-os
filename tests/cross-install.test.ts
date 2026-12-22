@@ -537,6 +537,7 @@ describe.each(CASES)('Nexgen OS and Ekwo OS on one database, Ekwo OS in %s, %s',
         await db.query(`update ${E}.contacts set email = 'orders@example.org' where id = $1`, [theirs]);
         expect((await one<{ email: string }>(db, 'select email from billing.reach_of($1)', [desk])).email).toBe('orders@example.org');
         await expect(db.query(`update billing.contacts set email = 'desk@example.org' where id = $1`, [desk])).rejects.toThrow(/^contact_reach_held_by_ekwo/);
+        await expect(db.query('select billing.link_contact($1, gen_random_uuid())', [desk])).rejects.toThrow(/^ekwo_contact_not_found/);
         // A reach Ekwo does not hold is written there first.
         const counter = (await one<{ id: string }>(db, `insert into nexgen.contacts (organisation_id, name) values ($1, 'Counter') returning id`, [organisationId])).id;
         await db.query(`insert into billing.contacts (id, email) values ($1, 'counter@example.org')`, [counter]);
@@ -590,6 +591,10 @@ describe.each(CASES)('Nexgen OS and Ekwo OS on one database, Ekwo OS in %s, %s',
           await db.query(`update ${E}.taxes set valid_to = '2026-04-30' where id = $1`, [reduced]);
           await expect(db.query(`select * from billing.tax_of($1, '2026-05-31')`, [place])).rejects.toThrow(/^ekwo_tax_not_in_force: tax BE-S-06/);
           await db.query(`update ${E}.taxes set valid_to = null where id = $1`, [reduced]);
+          // Nor one Ekwo does not hold under that code.
+          await db.query(`update ${E}.taxes set code = 'BE-S-06-OLD' where id = $1`, [reduced]);
+          await expect(db.query(`select * from billing.tax_of($1, '2026-05-31')`, [place])).rejects.toThrow(/^ekwo_tax_not_found: Ekwo company .* holds no tax BE-S-06$/);
+          await db.query(`update ${E}.taxes set code = 'BE-S-06' where id = $1`, [reduced]);
         });
 
         it("records the invoice of a settlement taxed by Ekwo's tax of that code, at Ekwo's rate, and refuses another", async () => {
