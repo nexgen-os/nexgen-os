@@ -44,6 +44,10 @@ release may break, and says how. How a release is cut:
 
 - `getJson()` and `trimSlash()` of `@nexgen-os/connector`: the GET of a JSON source and the base address of a service, written once. The geocoders (`ban`, `geopunt`, `icar`, `mapbox`, `nominatim`, `photon`, `urbis`) and `pvgis` read through `getJson()` instead of a copy each, and sixteen connectors trim their base address with `trimSlash()`. Nothing a user sees changes: the same headers, the same refusals by the same names (`geocoder_unavailable`, `source_unavailable`), the Mapbox token still out of the message. The connectors that use them need `@nexgen-os/connector` of the same release. No migration.
 
+### Security
+
+- An invitation written in the table `invitations` holds what its gestures hold. `invite_member()` lets only whoever holds `members.manage` offer ownership, and `invite_participant()` takes the organisation of the participant it names; the row level security of the table asked for `shares.manage` alone. An invitation to ownership is now written or changed only by whoever holds `members.manage` — whoever shares still withdraws one — and an invitation to the account of a participant names a participant of its own organisation, refused by name otherwise: `participant_in_other_organisation`. An invitation still open to a participant of another organisation is revoked by the migration. No gesture changes. `supabase/migrations/20261222230000_core_invitation_rights.sql`.
+
 ## [0.7.0] — 2026-12-08
 
 The `heat` module, from a heat device to heat shared on a network and the cost of a MWh delivered; the offers of the `flexibility` module, pooled over a group, ordered, delivered and shared; API keys rotated, bound to networks and delegated to a participant; import jobs and signed webhooks; inviting a person, signing in and reaching a hosted MCP server from the command line; and `@nexgen-os/core` under MIT.

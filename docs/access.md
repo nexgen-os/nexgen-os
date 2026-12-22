@@ -96,6 +96,10 @@ The person it was sent to takes it when they sign in
 withdraws it. A participant that already has an account refuses a second
 one (`participant_has_account`).
 
+The same holds for a row written in `invitations` directly: `owner` asks for
+`members.manage`, and the participant is one of the organisation that
+invites (`participant_in_other_organisation`).
+
 From the command line and the MCP server, the same gestures: `nexgen-os
 member invite`, `participant invite`, `invitation list`, `invitation revoke`
 and the tools `invite_member`, `invite_participant`, `list_invitations`,

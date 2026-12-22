@@ -12,13 +12,13 @@ command line, the MCP server and the Python client it is the start of the
 line or of the `error` they report. A named refusal is fixed, never retried
 as it is.
 
-This page lists the 334 names the schema of the core and of the modules raise, from
+This page lists the 335 names the schema of the core and of the modules raise, from
 their migrations. "What it says" is the text after the name, `…` standing
 for the value the database puts in at the time. The refusals of a format
 library, a connector, an engine and the command line are named in their
 own README.
 
-- [Core](#core) — 125
+- [Core](#core) — 126
 - [Module `actions`](#module-actions) — 15
 - [Module `battery`](#module-battery) — 5
 - [Module `billing`](#module-billing) — 18
@@ -113,6 +113,7 @@ own README.
 | `participant_contact_in_other_organisation` | `nexgen.participants_check()` | — |
 | `participant_group_carries` | `nexgen.devices_check()`, `nexgen.meters_check()`, `nexgen.participants_check()` | a group carries no meter and no device |
 | `participant_has_account` | `nexgen.invitation_take()` | the participant … already has an account |
+| `participant_in_other_organisation` | `nexgen.invitations_check()` | … |
 | `participant_is_group` | `nexgen.locate_participant()` | a group has no place |
 | `participant_not_found` | `nexgen.declare_meter()`, `nexgen.install_device()`, `nexgen.invite_participant()`, `nexgen.locate_participant()` | … |
 | `participant_not_in_project` | `nexgen.leave_project()` | … |

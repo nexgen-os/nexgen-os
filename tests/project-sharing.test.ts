@@ -101,4 +101,38 @@ describe('an invitation by email', () => {
     await expect(asUser(db, USER_C, () => db.query(`select invite_member($1, 'x@example.org', 'owner')`, [org]))).rejects.toThrow(/^owner_required/);
     await expect(asUser(db, USER_A, () => db.query(`select invite_member($1, 'x@example.org', 'owner', $2)`, [org, shared]))).rejects.toThrow(/invitations_role/);
   });
+
+  it('holds the same rules written in the table: ownership by an owner, the account of a participant by its organisation', async () => {
+    const row = (user: string, organisationId: string, fields: { role: string; email: string; participant?: string; token: string }) =>
+      as<{ id: string }>(user, `insert into invitations (organisation_id, participant_id, email, role, token_hash, expires_at)
+                                values ($1, $2, $3, $4, invitation_token_hash($5), now() + interval '1 day') returning id`,
+        [organisationId, fields.participant ?? null, fields.email, fields.role, fields.token]);
+    // USER_C is an editor of the organisation: it shares, it does not name an owner, by a new row or by changing one.
+    await expect(row(USER_C, org, { role: 'owner', email: 'e@example.org', token: 'e1' })).rejects.toThrow(/row-level security/);
+    const [viewer] = await row(USER_C, org, { role: 'viewer', email: 'e@example.org', token: 'e2' });
+    await expect(as(USER_C, `update invitations set role = 'owner' where id = $1`, [viewer!.id])).rejects.toThrow(/row-level security/);
+    const offered = await asUser(db, USER_A, () => one<{ invitation_id: string }>(db, `select * from invite_member($1, 'f@example.org', 'owner')`, [org]));
+    await expect(as(USER_C, `update invitations set email = 'e@example.org' where id = $1`, [offered.invitation_id])).rejects.toThrow(/row-level security/);
+    // It withdraws one, and does not bring it back.
+    expect(await as(USER_C, 'select (revoke_invitation($1)).revoked_at is not null revoked', [offered.invitation_id])).toEqual([{ revoked: true }]);
+    await expect(as(USER_C, 'update invitations set revoked_at = null where id = $1', [offered.invitation_id])).rejects.toThrow(/row-level security/);
+
+    // The owner of another organisation does not open the account of a participant of this one, whoever writes the row.
+    const elsewhere = await organisation(db, 'Another cooperative', USER_B);
+    const account = { role: 'participant', email: 'b@example.org', participant: member };
+    await expect(row(USER_B, elsewhere, { ...account, token: 'p1' })).rejects.toThrow(/^participant_in_other_organisation/);
+    await expect(db.query(`insert into invitations (organisation_id, participant_id, email, role, token_hash, expires_at)
+                           values ($1, $2, 'b@example.org', 'participant', invitation_token_hash('p2'), now() + interval '1 day')`, [elsewhere, member]))
+      .rejects.toThrow(/^participant_in_other_organisation/);
+    const [own] = await row(USER_C, org, { ...account, token: 'p3' });
+    await expect(db.query('update invitations set organisation_id = $2 where id = $1', [own!.id, elsewhere])).rejects.toThrow(/^participant_in_other_organisation/);
+    await expect(row(USER_B, elsewhere, { role: 'viewer', email: 'g@example.org', token: 'g1' })).resolves.toHaveLength(1);
+    await expect(db.query('update invitations set project_id = $2 where organisation_id = $1', [elsewhere, shared])).rejects.toThrow(/^project_in_other_organisation/);
+  });
+
+  it('makes an owner of the person an owner offers it to', async () => {
+    const sent = await asUser(db, USER_A, () => one<{ token: string }>(db, `select * from invite_member($1, 'b@example.org', 'owner')`, [org]));
+    await asUser(db, USER_B, () => db.query('select accept_invitation($1)', [sent.token]));
+    expect(await one(db, 'select role from organisation_members where organisation_id = $1 and user_id = $2', [org, USER_B])).toEqual({ role: 'owner' });
+  });
 });
