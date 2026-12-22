@@ -244,6 +244,10 @@ describe('a settlement where the rules require a consent to sharing', () => {
       expect(Object.keys(r.series)).toEqual([member]);
       expect((await one<{ d: string }>(db, `select inputs->'perimeter'->>'on' d from community.settlements where id = $1`, [r.settlementId])).d).toBe(on);
     }
+    // Midnight in Brussels is the day before in UTC: a producer that joins on 1 July is there on 1 July.
+    await db.query(`update participants set time_zone = 'Europe/Brussels', join_date = '2026-07-01', leave_date = null where id = $1`, [member]);
+    const r = await settle('2026-07-01T00:00:00+02:00', '2026-07-02T00:00:00+02:00');
+    expect((await one<{ d: string }>(db, `select inputs->'perimeter'->>'on' d from community.settlements where id = $1`, [r.settlementId])).d).toBe('2026-07-01');
   });
 });
 
