@@ -5,7 +5,7 @@
 // the project or of the organisation.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
-import { USER_A, asUser, freshDatabase, insert, one, organisation } from './helpers/db.js';
+import { USER_A, USER_B, asUser, freshDatabase, insert, one, organisation } from './helpers/db.js';
 
 const HOUSEHOLD = '00000000-0000-4000-8000-0000000000c1';
 const BUSINESS = '00000000-0000-4000-8000-0000000000c2';
@@ -33,7 +33,7 @@ const offtake = (meter: string, value: number) =>
     [JSON.stringify({ object_kind: 'meter', object_id: meter, quantity_code: 'offtake_energy', step: '1 hour' }), value]);
 
 beforeAll(async () => {
-  db = await freshDatabase(['community', 'billing', 'actions']);
+  db = await freshDatabase(['community', 'billing', 'actions', 'consumption']);
   org = await organisation(db, 'A supplier', USER_A);
   await db.query(`insert into auth.users (id, email) values ($1, 'home@example.org'), ($2, 'business@example.org'), ($3, 'new@example.org')
                   on conflict do nothing`, [HOUSEHOLD, BUSINESS, NEWCOMER]);
@@ -118,6 +118,25 @@ describe('the account of a participant', () => {
     expect(id).toBeTruthy();
     await expect(asUser(db, HOUSEHOLD, () => db.query(`select community.give_consent($1, $2, '2026-01-01T00:00:00Z')`, [neighbour, purpose])))
       .rejects.toThrow(/^participant_not_found/);
+  });
+
+  it('reads no settlement and no estimate another organisation wrote on its project or on it', async () => {
+    const elsewhere = await organisation(db, 'Another supplier', USER_B);
+    const results = JSON.stringify({ participants: [{ id: home, totals: { shared_offtake_energy: 99 } }] });
+    const settle = 'insert into community.settlements (organisation_id, project_id, provenance, inputs, results) values ($1, $2, \'elsewhere 1.0\', \'{}\', $3::jsonb) returning id';
+    const estimate = 'insert into consumption.estimates (organisation_id, participant_id, provenance, inputs, results) values ($1, $2, \'elsewhere 1.0\', \'{}\', \'{}\') returning id';
+    // Its author does not see the project or the participant; whoever bypasses row level security is refused by name too.
+    await expect(as(USER_B, settle, [elsewhere, project, results])).rejects.toThrow(/^parent_not_found/);
+    await expect(as(USER_B, estimate, [elsewhere, home])).rejects.toThrow(/^parent_not_found/);
+    await expect(db.query(settle, [elsewhere, project, results])).rejects.toThrow(/^parent_in_other_organisation: project_id/);
+    await expect(db.query(estimate, [elsewhere, home])).rejects.toThrow(/^parent_in_other_organisation: participant_id/);
+    await expect(db.query('update community.settlements set organisation_id = $2 where id = $1', [settlement, elsewhere]))
+      .rejects.toThrow(/^parent_in_other_organisation: project_id/);
+    // Its own organisation writes them, and the household reads its estimate.
+    const [own] = await as<{ id: string }>(USER_A, estimate, [org, home]);
+    expect(await as(HOUSEHOLD, 'select id from consumption.estimates')).toEqual([own]);
+    await expect(db.query('update consumption.estimates set organisation_id = $2 where id = $1', [own!.id, elsewhere]))
+      .rejects.toThrow(/^parent_in_other_organisation: participant_id/);
   });
 
   it('reads the bills and the actions of its own participant', async () => {

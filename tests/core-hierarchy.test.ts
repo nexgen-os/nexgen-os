@@ -171,12 +171,38 @@ describe('the grid module on top of a meter of the core', () => {
 });
 
 describe('every module', () => {
-  it('starts from an object of the core: no table of a module schema is detached', async () => {
+  it('starts from an object of the core, in its organisation: no table of a module schema is detached', async () => {
     const all = await freshDatabase(shippedModules);
     try {
       const schemas = (await all.query<{ schema_name: string }>('select schema_name from modules')).rows.map((r) => r.schema_name);
       expect(schemas).toHaveLength(shippedModules.length);
       expect(await detachedModuleTables(sqlClient(all), schemas)).toEqual([]);
+
+      // A row and the row it hangs from are of one organisation: a trigger of
+      // the table reads every reference from a table of an organisation to another.
+      const unread = await all.query<{ reference: string }>(
+        `with owned as (
+           select a.attrelid from pg_attribute a join pg_class c on c.oid = a.attrelid
+            where a.attname = 'organisation_id' and not a.attisdropped and c.relkind in ('r', 'p'))
+         select f.conrelid::regclass || '.' || a.attname reference
+           from pg_constraint f join pg_attribute a on a.attrelid = f.conrelid and a.attnum = f.conkey[1]
+          where f.contype = 'f' and cardinality(f.conkey) = 1
+            and f.conrelid in (select attrelid from owned) and f.confrelid in (select attrelid from owned)
+            and not exists (
+              select 1 from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+               where t.tgrelid = f.conrelid and not t.tgisinternal
+                 and (encode(t.tgargs, 'escape') like a.attname || '\\\\000%' or p.prosrc ~ ('new\\.' || a.attname || '\\M')))
+          order by 1`);
+      expect(unread.rows.map((r) => r.reference)).toEqual([
+        // Written by the gestures of a key only, which read the participant and the key.
+        'api_keys.participant_id', 'api_keys.replaces',
+        // Beside the row, never what it hangs from: read under the row level security of what they name.
+        'charging.profiles.series_id', 'community.consents.given_by_contact_id',
+        // The catalogue of products is shared.
+        'devices.product_id',
+        'flexibility.activations.requested_by', 'flexibility.offers.contact_id', 'forecast.forecasts.forecast_series_id',
+        'kpis.figures.series_id', 'solar.horizons.variant_id', 'solar.pv_arrays.inverter_product_id',
+      ]);
     } finally {
       await all.close();
     }
