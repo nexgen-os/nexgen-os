@@ -12,13 +12,13 @@ command line, the MCP server and the Python client it is the start of the
 line or of the `error` they report. A named refusal is fixed, never retried
 as it is.
 
-This page lists the 335 names the schema of the core and of the modules raise, from
+This page lists the 336 names the schema of the core and of the modules raise, from
 their migrations. "What it says" is the text after the name, `…` standing
 for the value the database puts in at the time. The refusals of a format
 library, a connector, an engine and the command line are named in their
 own README.
 
-- [Core](#core) — 126
+- [Core](#core) — 127
 - [Module `actions`](#module-actions) — 15
 - [Module `battery`](#module-battery) — 5
 - [Module `billing`](#module-billing) — 18
@@ -39,6 +39,7 @@ own README.
 
 | Name | Raised by | What it says |
 |---|---|---|
+| `account_sharing_required` | `nexgen.participants_account_check()` | the account of a participant is opened, changed or closed by whoever holds shares.manage on its organisation |
 | `already_member` | `nexgen.add_member()` | … is already a member of … |
 | `api_key_address_refused` | `nexgen.use_api_key()` | the key … is not used from …; its owner names its networks with restrict_api_key() |
 | `api_key_address_unknown` | `nexgen.use_api_key()` | the key … is used from named networks only, and this surface does not know the address of its client; use it through the MCP server over HTTP |

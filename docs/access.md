@@ -98,7 +98,10 @@ one (`participant_has_account`).
 
 The same holds for a row written in `invitations` directly: `owner` asks for
 `members.manage`, and the participant is one of the organisation that
-invites (`participant_in_other_organisation`).
+invites (`participant_in_other_organisation`). `participants.user_id` written
+directly asks for `shares.manage` on the organisation
+(`account_sharing_required`): `data.write` describes a participant, it does
+not open its account.
 
 From the command line and the MCP server, the same gestures: `nexgen-os
 member invite`, `participant invite`, `invitation list`, `invitation revoke`

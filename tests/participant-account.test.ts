@@ -171,4 +171,31 @@ describe('an invitation to a participant', () => {
     await expect(asUser(db, NEWCOMER, () => db.query('select accept_invitations()'))).rejects.toThrow(/^participant_has_account/);
     await expect(asUser(db, HOUSEHOLD, () => db.query(`select invite_participant($1, 'x@example.org')`, [home]))).rejects.toThrow(/^participant_not_found/);
   });
+
+  it('is what a direct write holds too: whoever writes the data does not open an account, whoever shares does', async () => {
+    const [key] = await as<{ secret: string }>(USER_A, `select secret from create_api_key($1, 'Nightly import', array['data.read', 'data.write'])`, [org]);
+    const withKey = async (sql: string, params: unknown[]) => {
+      await db.exec('begin');
+      try {
+        await db.query('select use_api_key($1)', [key!.secret]);
+        await db.exec('set local role authenticated');
+        const rows = (await db.query(sql, params)).rows;
+        await db.exec('commit');
+        return rows;
+      } catch (error) {
+        await db.exec('rollback');
+        throw error;
+      }
+    };
+    const open = 'update participants set user_id = $2 where id = $1 returning name';
+    await expect(withKey(open, [siteB, NEWCOMER])).rejects.toThrow(/^account_sharing_required/);
+    await expect(withKey(open, [home, null])).rejects.toThrow(/^account_sharing_required/);
+    await expect(withKey(`insert into participants (organisation_id, project_id, name, user_id) values ($1, $2, 'Opened', $3) returning name`, [org, project, NEWCOMER]))
+      .rejects.toThrow(/^account_sharing_required/);
+    // It still writes the rest of the participant, its account named as it is.
+    expect(await withKey(`update participants set name = 'Site B, renamed', user_id = user_id where id = $1 returning name`, [siteB])).toEqual([{ name: 'Site B, renamed' }]);
+    // An owner opens it and closes it.
+    expect(await as(USER_A, open, [siteB, NEWCOMER])).toEqual([{ name: 'Site B, renamed' }]);
+    expect(await as(USER_A, open, [siteB, null])).toEqual([{ name: 'Site B, renamed' }]);
+  });
 });
