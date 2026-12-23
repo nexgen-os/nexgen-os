@@ -50,6 +50,12 @@ describe('a project shared with a person', () => {
     expect(await as(USER_B, 'select name from organisations')).toEqual([]);
     // A viewer writes nothing.
     expect(await as(USER_B, `update participants set name = 'Renamed' where id = $1 returning id`, [member])).toEqual([]);
+    const series = (await one<{ id: string }>(db, 'select id from series where object_id = $1', [meter])).id;
+    const write = `select store($1, array['2026-01-01T00:00:00Z']::timestamptz[], array[9.9]::float8[])`;
+    await expect(as(USER_B, write, [series])).rejects.toThrow(/^series_read_only/);
+    // To whoever does not read it, it does not exist.
+    await expect(as(USER_C, write, [series])).rejects.toThrow(/^series_not_found/);
+    expect(await one(db, `select value from series_values where series_id = $1`, [series])).toEqual({ value: 1.5 });
   });
 
   it('lets an editor write what is under the project, never another project', async () => {

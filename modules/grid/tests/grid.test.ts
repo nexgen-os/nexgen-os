@@ -4,7 +4,7 @@
 // participant's place, the one distribution operator of its region.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
-import { freshDatabase, insert, one, organisation } from '../../../tests/helpers/db.js';
+import { USER_A, USER_B, asUser, freshDatabase, insert, one, organisation } from '../../../tests/helpers/db.js';
 
 let db: PGlite;
 let org: string;
@@ -87,6 +87,11 @@ describe('grid.substations', () => {
     expect((await same([p1, p2, p3])).same).toBe(false);
 
     await expect(db.query(`select grid.connect_to_operator($1, 'east_grid', null, $2)`, [m3, a])).rejects.toThrow(/substation_of_other_operator/);
+    await expect(db.query(`select grid.connect_to_operator($1, null, null, gen_random_uuid())`, [m3])).rejects.toThrow(/^substation_not_found/);
+    // Two meters of one participant under two substations: neither is the participant's.
+    const m4 = (await one<{ id: string }>(db, `select declare_meter($1, '871000000000000014', 'gs1_gsrn') id`, [p1])).id;
+    await db.query(`select grid.connect_to_operator($1, null, null, $2)`, [m4, b]);
+    await expect(db.query('select grid.substation_of($1)', [p1])).rejects.toThrow(/^substations_differ: .* 2 substations/);
     await expect(db.query(
       `insert into grid.substations (operator, code, name, hosting_capacity_mw, published_by) values ('west_grid', 'WG-03', 'Undated', 4, 'pack:zz')`,
     )).rejects.toThrow(/substations_capacity_dated/);
@@ -158,6 +163,19 @@ describe('grid.mandates', () => {
     const open = await insert(db, 'connectors', { organisation_id: org, source_code: 'zz_open_data', name: 'Open data' });
     expect((await one(db, `select grid.authorise_reading($1, $2, '2026-01-01', '2026-02-01') id`, [open, meter]))).toEqual({ id: null });
   });
+
+  it('is decided and revoked by the people of its organisation: to another one it does not exist', async () => {
+    await organisation(db, 'Another cooperative', USER_B);
+    const id = (await one<{ id: string }>(db, `select grid.request_mandate($1, 'PT15M', '{load_curve}', 'study', '2026-10-01') id`, [meter])).id;
+    const decide = (user: string) => asUser(db, user, () => db.query('select grid.decide_mandate($1, true)', [id]));
+    const revoke = (user: string) => asUser(db, user, () => db.query('select grid.revoke_mandate($1)', [id]));
+    await expect(decide(USER_B)).rejects.toThrow(/^mandate_not_found/);
+    expect(await one(db, 'select status from grid.mandates where id = $1', [id])).toEqual({ status: 'sent' });
+    await decide(USER_A);
+    await expect(revoke(USER_B)).rejects.toThrow(/^mandate_not_found/);
+    expect(await one(db, 'select status from grid.mandates where id = $1', [id])).toEqual({ status: 'approved' });
+    await revoke(USER_A);
+  });
 });
 
 describe('the market', () => {
@@ -217,5 +235,14 @@ describe('support schemes', () => {
       'select grid.injection_revenue($1, $2, $3, $4, $5) r', [pv, injection, on, '2027-06-01 13:00+00', withPrice ? price : null])).r;
     await expect(revenue('2027-06-01 10:00+00', false)).rejects.toThrow(/price_series_required/);
     expect(await revenue('2027-06-01 10:00+00', true)).toMatchObject({ injected_kwh: 370, paid_kwh: 220, stopped_kwh: 150, revenue: 22, currency: 'ZZD' });
+
+    // A scheme of another country is not the device's, and one that pays by certificates has no price per MWh.
+    await db.query(`insert into grid.support_schemes (code, country, name, kind, source_code, reference, published_by) values
+                      ('be_tariff', 'BE', 'A tariff of another country', 'feed_in_tariff', 'zz_support_law', 'Article 1', 'pack:zz'),
+                      ('zz_certificates', 'ZZ', 'Testland green certificates', 'green_certificates', 'zz_support_law', 'Article 9', 'pack:zz')`);
+    await expect(insert(db, 'grid.support_contracts', { device_id: big, scheme: 'be_tariff', valid_from: '2026-03-01' })).rejects.toThrow(/^support_scheme_of_other_country: be_tariff is a scheme of BE, the device is in ZZ/);
+    await insert(db, 'grid.support_contracts', { device_id: big, scheme: 'zz_certificates', valid_from: '2026-03-01' });
+    await expect(db.query(`select grid.injection_revenue($1, $2, '2027-06-01 10:00+00', '2027-06-01 13:00+00')`, [big, injection]))
+      .rejects.toThrow(/^support_formula_not_priced: zz_certificates/);
   });
 });

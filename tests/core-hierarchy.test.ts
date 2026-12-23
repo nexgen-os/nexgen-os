@@ -73,6 +73,17 @@ describe('the hierarchy of the core', () => {
       .rejects.toThrow(/parent_in_other_organisation/);
   });
 
+  it('gives an identifier to one object of an organisation, and leaves it to another organisation', async () => {
+    await db.query(`insert into identifier_schemes (code, name, published_by) values ('zz_register', 'Testland register', 'pack:zz')`);
+    const name = (object: string) => db.query(`select add_identifier('project', $1, 'zz_register', 'R-0001')`, [object]);
+    const second = await insert(db, 'projects', { organisation_id: org, name: 'Named second', country: 'NL' });
+    await name(project);
+    await expect(name(second)).rejects.toThrow(/^identifier_taken: zz_register R-0001/);
+    const theirs = await organisation(db, 'A fourth cooperative');
+    await name(await insert(db, 'projects', { organisation_id: theirs, name: 'Theirs', country: 'NL' }));
+    await db.query(`delete from identifiers where value = 'R-0001'`);
+  });
+
   it('refuses a contact of another organisation, and a group of another project', async () => {
     const theirs = await organisation(db, 'A third cooperative');
     const contact = await insert(db, 'contacts', { organisation_id: theirs, name: 'Their tenant' });

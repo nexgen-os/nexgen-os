@@ -70,6 +70,13 @@ describe('store()', () => {
     await expect(store(db, s, [{ at: '2026-05-04T09:00:00Z', value: 1, quality: 42 }])).rejects.toThrow(/quality_unknown/);
     await expect(store(db, { object_kind: 'device', object_id: meter, quantity_code: 'power', kind: 'simulated', value_kind: 'instant' }, one_)).rejects.toThrow(/series_calculation_required/);
     await expect(store(db, s, one_, { issuedAt: '2026-05-04T00:00:00Z' })).rejects.toThrow(/not_a_forecast/);
+    const raw = (at: string, value: string, quality = 'null') => db.query(`select store($1, ${at}::timestamptz[], ${value}::float8[], ${quality}::smallint[])`, [s]);
+    await expect(raw(`'{2026-05-04T09:00Z, 2026-05-04T10:00Z}'`, `'{1}'`)).rejects.toThrow(/^values_misaligned/);
+    await expect(raw(`'{2026-05-04T09:00Z}'`, `'{1}'`, `'{0, 0}'`)).rejects.toThrow(/^values_misaligned/);
+    await expect(raw(`'{null}'`, `'{1}'`)).rejects.toThrow(/^instant_required/);
+    // A value nobody gave is missing by its quality, never by silence.
+    await expect(raw(`'{2026-05-04T09:00Z}'`, `'{null}'`, `'{0}'`)).rejects.toThrow(/^value_required/);
+    await raw(`'{2026-05-04T09:00Z}'`, `'{null}'`, `'{3}'`);
   });
 
   it('keeps the quality it is given, stores a null as missing, and keeps the latest value', async () => {

@@ -79,6 +79,22 @@ describe('France: an extended collective self-consumption', () => {
     await join(aci, 'Farm', 'prosumer', { country: 'FR', region: 'FR-01', municipality: '01013' });
     await expect(check(aci)).rejects.toThrow(/parameter_missing: sharing_perimeter/);
   });
+
+  it('is decided from one rule and around a producer: refused by name otherwise', async () => {
+    const acc = (await one<{ id: string }>(db, `insert into projects (organisation_id, name, kind, country) values ($1, 'ACC 3', 'fr_acc', 'FR') returning id`, [org])).id;
+    await expect(check(acc)).rejects.toThrow(/^participants_missing/);
+    const home = await join(acc, 'Home', 'consumer', { country: 'FR', region: 'FR-01', municipality: '01013', geometry: east(5.4, 45.8, 0) });
+    await expect(check(acc)).rejects.toThrow(/^producer_missing: the project has no producer on 2026-06-01/);
+    await join(acc, 'Plant', 'producer', { country: 'FR', region: 'FR-01', municipality: '01013', geometry: east(5.4, 45.8, 1) });
+    expect((await check(acc)).Home.in_perimeter).toBe(true);
+    // A rule said for one participant alone is not the rule of the operation.
+    const say = (kind: string, id: string, rule: string[]) => db.query(`select set_attribute($1, $2, 'sharing_perimeter', $3::jsonb, null, null, 'statutes')`, [kind, id, JSON.stringify(rule)]);
+    await say('participant', home, ['same_municipality']);
+    await expect(check(acc)).rejects.toThrow(/^perimeter_rule_differs/);
+    await db.query(`delete from attributes where object_id = $1 and attribute_type = 'sharing_perimeter'`, [home]);
+    await say('project', acc, ['same_street']);
+    await expect(check(acc)).rejects.toThrow(/^perimeter_rule_unknown: \["same_street"\]/);
+  });
 });
 
 describe('Wallonia: a renewable energy community', () => {
