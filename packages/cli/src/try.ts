@@ -52,8 +52,9 @@ export function memorySqlClient(db: PGlite): SqlClient {
 
 /**
  * An empty Postgres in memory as a Supabase project is before `nexgen-os
- * init`: the `auth` schema Supabase provides and, unless told otherwise,
- * PostGIS enabled in `extensions`.
+ * init`: in UTC, whatever the time zone of the machine, with the `auth`
+ * schema Supabase provides and, unless told otherwise, PostGIS enabled in
+ * `extensions`.
  */
 export async function emptyMemoryDatabase(options: { postgis?: boolean } = {}): Promise<PGlite> {
   let modules: [typeof import('@electric-sql/pglite'), typeof import('@electric-sql/pglite-postgis')];
@@ -64,6 +65,7 @@ export async function emptyMemoryDatabase(options: { postgis?: boolean } = {}): 
   }
   const [{ PGlite }, { postgis }] = modules;
   const db = await PGlite.create({ extensions: { postgis } });
+  await db.exec(`set time zone 'UTC'`);
   await db.exec(await readFile(join(pkg, 'sql', 'supabase-shim.sql'), 'utf8'));
   if (options.postgis ?? true) {
     await db.exec(`create schema if not exists extensions; grant usage on schema extensions to ${SUPABASE_ROLES};
