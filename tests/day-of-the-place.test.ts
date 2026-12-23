@@ -1,0 +1,142 @@
+// What a country decides changes at midnight where it applies: a price, a
+// tax, a cap or a support contract asked at a moment is the one of the day it
+// is there, whatever the time zone of the session, and a day asked is that
+// day on both sides of UTC.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { PGlite } from '@electric-sql/pglite';
+import { freshDatabase, insert, one, organisation } from './helpers/db.js';
+
+let db: PGlite;
+let org: string;
+let project: string;
+let home: string;
+let island: string;
+
+const SESSIONS = ['UTC', 'Asia/Tokyo', 'America/Los_Angeles'];
+/** The same question from sessions of several time zones: one answer. */
+const everywhere = async <T>(ask: () => Promise<T>): Promise<T> => {
+  const answers: T[] = [];
+  try {
+    for (const session of SESSIONS) {
+      await db.exec(`set time zone '${session}'`);
+      answers.push(await ask());
+    }
+  } finally {
+    await db.exec(`set time zone 'UTC'`);
+  }
+  for (const a of answers) expect(a).toEqual(answers[0]);
+  return answers[0]!;
+};
+const priceAt = (kind: string, id: string, at: string) =>
+  everywhere(async () => (await one<{ v: number }>(db, `select (parameter_of($1, $2, 'energy_price_household', $3)->>'value')::float8 v`, [kind, id, at])).v);
+const place = (name: string, zone: string | null, fields: Record<string, unknown> = {}) =>
+  insert(db, 'participants', { organisation_id: org, project_id: project, name, country: 'ZZ', time_zone: zone, ...fields });
+
+beforeAll(async () => {
+  db = await freshDatabase(['billing', 'community', 'grid', 'kpis']);
+  org = await organisation(db, 'A cooperative');
+  await db.query(`insert into countries (code, name, currency, time_zones, region_level, pack_version, published_by)
+                  values ('ZZ', 'Testland', 'EUR', '{Europe/Brussels,America/Guadeloupe}', 'region', '0.1.0', 'pack:zz')`);
+  await db.query(`insert into sources (code, name, kind, published_by) values ('zz_law', 'Testland law', 'text', 'pack:zz')`);
+  const decide = (type: string, before: string, after: string) =>
+    db.query(`insert into defaults (attribute_type, country, value, valid_from, valid_to, source_code, published_by) values
+                ($1, 'ZZ', $2, '2024-01-01', '2025-01-01', 'zz_law', 'pack:zz'), ($1, 'ZZ', $3, '2025-01-01', null, 'zz_law', 'pack:zz')`, [type, before, after]);
+  await decide('energy_price_household', '150', '200');
+  await decide('grid_fees_and_taxes', '50', '100');
+  await decide('vat_rate_electricity', '0.21', '0.06');
+  await decide('vat_code_electricity', '"ZZ-21"', '"ZZ-06"');
+  await decide('sharing_max_power_kw', '500', '1000');
+  await decide('sharing_perimeter', '["same_region"]', '["same_municipality"]');
+  project = await insert(db, 'projects', { organisation_id: org, name: 'Two shores', country: 'ZZ' });
+  home = await place('Home', 'Europe/Brussels', { category: 'prosumer' });
+  island = await place('Island', 'America/Guadeloupe');
+});
+
+afterAll(async () => {
+  await db?.close();
+});
+
+describe('a value of a country', () => {
+  it('changes at midnight of the place, east and west of UTC', async () => {
+    expect(await priceAt('participant', home, '2024-12-31T22:59:59Z')).toBe(150);
+    expect(await priceAt('participant', home, '2024-12-31T23:00:00Z')).toBe(200);
+    expect(await priceAt('participant', island, '2025-01-01T03:59:59Z')).toBe(150);
+    expect(await priceAt('participant', island, '2025-01-01T04:00:00Z')).toBe(200);
+  });
+
+  it('is read for a device where its participant is, for a project in the time zone its participants share, in UTC when none is known', async () => {
+    const device = await insert(db, 'devices', { organisation_id: org, participant_id: home, name: 'Roof', device_type: 'solar' });
+    expect(await priceAt('device', device, '2024-12-31T23:00:00Z')).toBe(200);
+    // Two time zones in the project: none is its own.
+    expect(await priceAt('project', project, '2024-12-31T23:00:00Z')).toBe(150);
+    expect(await priceAt('project', project, '2025-01-01T00:00:00Z')).toBe(200);
+    const other = await insert(db, 'projects', { organisation_id: org, name: 'One shore', country: 'ZZ' });
+    await insert(db, 'participants', { organisation_id: org, project_id: other, name: 'Next door', country: 'ZZ', time_zone: 'Europe/Brussels' });
+    expect(await priceAt('project', other, '2024-12-31T23:00:00Z')).toBe(200);
+    const nowhere = await place('No time zone', null);
+    expect(await priceAt('participant', nowhere, '2024-12-31T23:00:00Z')).toBe(150);
+    await db.query('delete from participants where id = $1', [nowhere]);
+  });
+
+  it('names one day for a moment and one moment for a day', async () => {
+    const days = await everywhere(() => one(db,
+      `select day_at('participant', $1, '2025-03-30T22:30:00Z')::text home, day_at('participant', $2, '2025-03-30T22:30:00Z')::text island,
+              day_start('participant', $1, '2025-03-31') = '2025-03-30T22:00:00Z' home_start, day_start('participant', $2, '2025-03-31') = '2025-03-31T04:00:00Z' island_start`,
+      [home, island]));
+    expect(days).toEqual({ home: '2025-03-31', island: '2025-03-30', home_start: true, island_start: true });
+  });
+});
+
+describe('what is computed with it', () => {
+  it('an indicator of a year asked from its first midnight reads the prices of that year', async () => {
+    await db.query(`select store(null, array(select generate_series('2024-12-31T23:00Z'::timestamptz, '2025-01-01T22:00Z', '1 hour')), array_fill(1.0::float8, array[24]), null, null, null,
+                                 jsonb_build_object('object_kind', 'participant', 'object_id', $1::uuid, 'quantity_code', 'self_consumption_energy', 'step', '1 hour'))`, [home]);
+    const day = await everywhere(async () => (await one<{ m: { total: { value: number } } }>(db,
+      `select kpis.measure('participant', $1, 'self_consumption_savings', '2025-01-01T00:00:00+01:00', '2025-01-02T00:00:00+01:00') m`, [home])).m.total.value);
+    // 24 kWh at 200 + 100 per MWh; at the prices of the year before, 4.8.
+    expect(day).toBeCloseTo(7.2, 9);
+  });
+
+  it('the tax of a day is the one of that day, on both sides of UTC', async () => {
+    for (const participant of [home, island]) {
+      const tax = (on: string) => everywhere(() => one(db, `select tax_code, rate::float8 rate from billing.tax_of($1, $2)`, [participant, on]));
+      expect(await tax('2024-12-31')).toEqual({ tax_code: 'ZZ-21', rate: 0.21 });
+      expect(await tax('2025-01-01')).toEqual({ tax_code: 'ZZ-06', rate: 0.06 });
+    }
+  });
+
+  it('the cap and the perimeter of an operation are the ones of the day asked', async () => {
+    for (const zone of ['Europe/Brussels', 'America/Guadeloupe']) {
+      const p = await insert(db, 'projects', { organisation_id: org, name: `An operation, ${zone}`, country: 'ZZ' });
+      await insert(db, 'participants', { organisation_id: org, project_id: p, name: 'Plant', country: 'ZZ', category: 'producer', time_zone: zone });
+      const rules = (on: string) => everywhere(() => one(db,
+        `select (community.check_power($1, $2)->>'max_kw')::float8 cap, (select rule->'criteria' from community.check_perimeter($1, $2)) criteria`, [p, on]));
+      expect(await rules('2024-12-31'), zone).toEqual({ cap: 500, criteria: ['same_region'] });
+      expect(await rules('2025-01-01'), zone).toEqual({ cap: 1000, criteria: ['same_municipality'] });
+    }
+  });
+
+  it('a device removed on a day counts until that day starts where it is', async () => {
+    const old = await place('Old roof', 'Europe/Brussels');
+    await insert(db, 'devices', { organisation_id: org, participant_id: old, name: 'Old PV', device_type: 'solar', rated_power_kw: 5, removal_date: '2025-06-01', status: 'removed' });
+    const power = (at: string) => everywhere(async () => (await one<{ p: string | null }>(db, 'select installed_power($1, $2) p', [old, at])).p);
+    expect(Number(await power('2025-05-31T21:59:59Z'))).toBe(5);
+    expect(await power('2025-05-31T22:00:00Z')).toBeNull();
+  });
+
+  it('the injection of a period is paid by the contract in force on its first day', async () => {
+    await db.query(`insert into grid.support_schemes (code, country, name, kind, device_types, duration_years, source_code, reference, published_by)
+                    values ('zz_tariff', 'ZZ', 'Testland feed-in tariff', 'feed_in_tariff', '{solar}', 20, 'zz_law', 'Article 1', 'pack:zz')`);
+    const pv = await insert(db, 'devices', { organisation_id: org, participant_id: home, name: 'Field', device_type: 'solar', rated_power_kw: 10 });
+    await insert(db, 'grid.support_contracts', { device_id: pv, scheme: 'zz_tariff', valid_from: '2025-01-01', valid_to: '2025-07-01', tariff: 100 });
+    await insert(db, 'grid.support_contracts', { device_id: pv, scheme: 'zz_tariff', valid_from: '2025-07-01', tariff: 80 });
+    const injection = (await one<{ id: string }>(db, `select series_id id from store(null, '{2025-06-30T22:00Z}', '{1000}', null, null, null,
+      jsonb_build_object('object_kind', 'device', 'object_id', $1::uuid, 'quantity_code', 'injection_energy', 'step', '1 hour'))`, [pv])).id;
+    const paid = (from: string) => everywhere(async () => (await one<{ r: Record<string, unknown> }>(db,
+      `select grid.injection_revenue($1, $2, $3, '2025-06-30T23:00:00Z') r`, [pv, injection, from])).r);
+    expect(await paid('2025-07-01T00:00:00+02:00')).toMatchObject({ tariff: 80, injected_kwh: 1000, revenue: 80 });
+    expect(await paid('2025-06-30T23:00:00+02:00')).toMatchObject({ tariff: 100 });
+    expect(await paid('2025-01-01T00:00:00+01:00')).toMatchObject({ tariff: 100 });
+    await expect(paid('2024-12-31T23:00:00+01:00')).rejects.toThrow(/^support_not_found: .* on 2024-12-31$/);
+  });
+});

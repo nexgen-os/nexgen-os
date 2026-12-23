@@ -509,7 +509,11 @@ same check.
   `parameter_missing` naming the attribute type and the level reached; a place
   that decides no single value answers `parameter_not_decided` with its
   reference; two rows as specific as each other are `parameter_ambiguous`.
-  A figure records what it read.
+  A row of a pack holds from a day to a day, and the day is the one of the
+  place: `day_at(kind, id, at)`, in the time zone of the object
+  (`time_zone_of(kind, id)`: its participant's, or the one the participants
+  of a project share; UTC when none is known). `day_start(kind, id, day)`
+  is the moment to ask it for a day. A figure records what it read.
 
 All three are written by the packs (`nexgen-os pack build`) and read by
 everyone signed in.

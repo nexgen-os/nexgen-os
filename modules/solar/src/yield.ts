@@ -263,14 +263,14 @@ async function loadContext(db: Db, deviceId: string, profileCode: string, needsT
     arrays.push({
       ...a, kwp: Number(a.kwp_dc), azimuth_deg: Number(a.azimuth_deg), tilt_deg: Number(a.tilt_deg),
       gamma_pdc: a.gamma_pdc === null ? null : Number(a.gamma_pdc), albedo: a.albedo === null ? null : Number(a.albedo),
-      soiling: await soilingOf(db, a.id ?? deviceId, fromYear),
+      soiling: await soilingOf(db, deviceId, a.id ?? deviceId, fromYear),
     });
   }
   return { device, where: { lon: device.lon, lat: device.lat }, profile, arrays, kwp: arrays.reduce((s, a) => s + a.kwp, 0), systemLoss };
 }
 
-/** The start of the first year asked, or now when the years are PVGIS's whole coverage. */
-const AT = `coalesce(make_timestamptz($2, 1, 1, 0, 0, 0, 'UTC'), now())`;
+/** The start of the first year asked where the system ($1) is, or now when the years are PVGIS's whole coverage. */
+const AT = `coalesce(day_start('device', $1, make_date($2, 1, 1)), now())`;
 
 /**
  * The soiling an array (or the system, for the array of a system described
@@ -278,9 +278,9 @@ const AT = `coalesce(make_timestamptz($2, 1, 1, 0, 0, 0, 'UTC'), now())`;
  * year asked: its own, its system's, its participant's, its organisation's, its
  * pack's; null when none says it.
  */
-async function soilingOf(db: Db, objectId: string, fromYear: number | null): Promise<Resolved | null> {
+async function soilingOf(db: Db, deviceId: string, objectId: string, fromYear: number | null): Promise<Resolved | null> {
   const row = (await db.query<{ soiling: Resolved | null }>(
-    `select solar.soiling_of($1, ${AT}) soiling`, [objectId, fromYear])).rows[0];
+    `select solar.soiling_of($3, ${AT}) soiling`, [deviceId, fromYear, objectId])).rows[0];
   return row.soiling ? { ...row.soiling, value: Number(row.soiling.value) } : null;
 }
 
