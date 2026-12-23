@@ -84,7 +84,7 @@ begin
     v_region := coalesce(municipality_of(v_place.id), v_place.region);
     while v_region is not null and v_density is null and not v_region = any (v_climbed) loop
       v_climbed := v_climbed || v_region;
-      v_density := (pack_value('density_class', v_place.country, v_region, day_at(p_kind, p_id, p_at))).value #>> '{}';
+      v_density := (pack_value('density_class', v_place.country, v_region, (p_at at time zone coalesce(v_place.time_zone, 'UTC'))::date)).value #>> '{}';
       select r.parent_code into v_region from regions r where r.code = v_region;
     end loop;
   end if;
@@ -113,7 +113,7 @@ declare
   v_start    text;
   v_region   text;
   v_climbed  text[] := '{}';
-  v_day      date := day_at(p_kind, p_object_id, p_at);
+  v_day      date;
   reached    text := 'object';
   v_facts    jsonb;
   v_level    text;
@@ -152,8 +152,9 @@ begin
   end if;
 
   -- 4. The municipality, the region, then the country of its participant's
-  -- place: the pack's, for the condition the object meets. A project has
+  -- place: the pack's on the day it is there, for the condition the object meets. A project has
   -- no place of its own: its country, the one whose rules apply to it.
+  v_day := day_at(p_kind, p_object_id, p_at);
   select * into v_place from participants where id = participant_of(p_kind, p_object_id) and country is not null;
   v_country := coalesce(v_place.country, case when p_kind = 'project' then (select pr.country from projects pr where pr.id = p_object_id) end);
   if v_country is not null then
