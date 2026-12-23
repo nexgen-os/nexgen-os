@@ -91,7 +91,7 @@ describe('install on a database', () => {
     const scopes = await db.query<{ scope: string; n: number }>('select scope, count(*)::int n from nexgen.schema_migrations group by 1 order by 1');
     expect(scopes.rows).toEqual([
       { scope: 'core', n: 38 },
-      { scope: 'module:grid', n: 3 },
+      { scope: 'module:grid', n: 4 },
       { scope: 'pack:fr', n: 1 },
     ]);
   });

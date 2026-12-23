@@ -132,11 +132,13 @@ describe('what is computed with it', () => {
     await insert(db, 'grid.support_contracts', { device_id: pv, scheme: 'zz_tariff', valid_from: '2025-07-01', tariff: 80 });
     const injection = (await one<{ id: string }>(db, `select series_id id from store(null, '{2025-06-30T22:00Z}', '{1000}', null, null, null,
       jsonb_build_object('object_kind', 'device', 'object_id', $1::uuid, 'quantity_code', 'injection_energy', 'step', '1 hour'))`, [pv])).id;
-    const paid = (from: string) => everywhere(async () => (await one<{ r: Record<string, unknown> }>(db,
-      `select grid.injection_revenue($1, $2, $3, '2025-06-30T23:00:00Z') r`, [pv, injection, from])).r);
-    expect(await paid('2025-07-01T00:00:00+02:00')).toMatchObject({ tariff: 80, injected_kwh: 1000, revenue: 80 });
-    expect(await paid('2025-06-30T23:00:00+02:00')).toMatchObject({ tariff: 100 });
-    expect(await paid('2025-01-01T00:00:00+01:00')).toMatchObject({ tariff: 100 });
-    await expect(paid('2024-12-31T23:00:00+01:00')).rejects.toThrow(/^support_not_found: .* on 2024-12-31$/);
+    const paid = (from: string, to: string) => everywhere(async () => (await one<{ r: Record<string, unknown> }>(db,
+      `select grid.injection_revenue($1, $2, $3, $4) r`, [pv, injection, from, to])).r);
+    expect(await paid('2025-07-01T00:00:00+02:00', '2025-08-01T00:00:00+02:00')).toMatchObject({ tariff: 80, injected_kwh: 1000, revenue: 80 });
+    expect(await paid('2025-01-01T00:00:00+01:00', '2025-07-01T00:00:00+02:00')).toMatchObject({ tariff: 100, injected_kwh: 0 });
+    await expect(paid('2024-12-31T23:00:00+01:00', '2025-01-02T00:00:00+01:00')).rejects.toThrow(/^support_not_found: .* on 2024-12-31$/);
+    // One contract gives way to another on 1 July: the year is not paid at the first one's tariff, nor what follows the last.
+    await expect(paid('2025-01-01T00:00:00+01:00', '2026-01-01T00:00:00+01:00')).rejects.toThrow(/^support_changes_in_period: .* on 2025-01-01 and on 2025-12-31; price each period apart$/);
+    await expect(paid('2025-07-01T00:00:00+02:00', '2046-01-01T00:00:00+01:00')).rejects.toThrow(/^support_changes_in_period/);
   });
 });

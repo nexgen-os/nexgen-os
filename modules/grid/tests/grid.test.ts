@@ -235,6 +235,8 @@ describe('support schemes', () => {
       'select grid.injection_revenue($1, $2, $3, $4, $5) r', [pv, injection, on, '2027-06-01 13:00+00', withPrice ? price : null])).r;
     await expect(revenue('2027-06-01 10:00+00', false)).rejects.toThrow(/price_series_required/);
     expect(await revenue('2027-06-01 10:00+00', true)).toMatchObject({ injected_kwh: 370, paid_kwh: 220, stopped_kwh: 150, revenue: 22, currency: 'ZZD' });
+    // The rule that obliges it to stop starts on 1 January 2027: a period that crosses it is priced in two.
+    await expect(revenue('2026-12-31 23:00+00', true)).rejects.toThrow(/^support_changes_in_period: .* on 2026-12-31 and on 2027-06-01/);
 
     // A scheme of another country is not the device's, and one that pays by certificates has no price per MWh.
     await db.query(`insert into grid.support_schemes (code, country, name, kind, source_code, reference, published_by) values
