@@ -21,6 +21,66 @@
     }
   ],
   "paths": {
+    "/rpc/by_bucket": {
+      "post": {
+        "operationId": "kpis.by_bucket",
+        "summary": "kpis.by_bucket()",
+        "description": "The values of variables, {variable: {bucket: value}}, turned bucket by bucket for the buckets named: {variable: value} of each, null where a variable has none. What measure() evaluates its formula on.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_values": {},
+                  "p_buckets": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "p_values",
+                  "p_buckets"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "bucket": {
+                        "type": "string"
+                      },
+                      "variables": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/compile": {
       "post": {
         "operationId": "kpis.compile",

@@ -21,6 +21,29 @@
 
 set search_path = nexgen, extensions;
 
+-- The values of a set of variables ({variable: {bucket: value}}) turned
+-- bucket by bucket, in one pass: a variable a bucket has not is null there.
+create function kpis.by_bucket(p_values jsonb, p_buckets text[])
+returns table (bucket text, variables jsonb)
+language sql
+stable
+set search_path = nexgen, extensions, pg_temp
+as $$
+  with e as (
+    select v.key as name, x.key as bucket, x.value from jsonb_each(p_values) v cross join lateral jsonb_each(v.value) x
+  )
+  select b.bucket, coalesce(jsonb_object_agg(n.name, e.value) filter (where n.name is not null), '{}')
+    from unnest(p_buckets) b(bucket)
+    left join lateral jsonb_object_keys(p_values) n(name) on true
+    left join e on e.bucket = b.bucket and e.name = n.name
+   group by b.bucket;
+$$;
+
+comment on function kpis.by_bucket(jsonb, text[]) is
+  'The values of variables, {variable: {bucket: value}}, turned bucket by bucket for the buckets named: {variable: value} of each, null where a variable has none. What measure() evaluates its formula on.';
+
+grant execute on function kpis.by_bucket(jsonb, text[]) to authenticated, service_role;
+
 create or replace function kpis.measure(
   p_object_kind  text,
   p_object_id    uuid,
@@ -72,12 +95,13 @@ declare
   total     double precision;
   additive  boolean;
   progress  boolean;
+  changes   timestamptz[];
   cuts      timestamptz[] := '{}';
   points    timestamptz[];
+  pkeys     timestamptz[];
   parts     timestamptz[] := '{}';
   keys      text[];
-  pvars     jsonb;
-  part_at   timestamptz;
+  idx       integer;
   apart     jsonb;
 begin
   select * into ind from kpis.indicators where code = p_indicator;
@@ -108,13 +132,15 @@ begin
   select aggregation into agg from quantities where code = ind.quantity_code;
   additive := agg = 'sum';
 
-  -- The buckets of an additive figure in which a parameter may change: each
-  -- is cut in parts at those moments, a part named after its start.
+  -- The moments a parameter may change at: it is read once between two of
+  -- them. The buckets of an additive figure they fall in are cut in parts
+  -- there, a part named after its start.
+  changes := array(select parameter_changes(p_object_kind, p_object_id, array(
+               select v.value->>'parameter' from jsonb_each(ind.variables) v where v.value ? 'parameter'
+               union select s.value from jsonb_each(ind.variables) v cross join lateral jsonb_each_text(v.value->'by_segment') s),
+             p_from, p_to));
   if additive then
-    cuts := array(select c from parameter_changes(p_object_kind, p_object_id, array(
-                      select v.value->>'parameter' from jsonb_each(ind.variables) v where v.value ? 'parameter'
-                      union select s.value from jsonb_each(ind.variables) v cross join lateral jsonb_each_text(v.value->'by_segment') s),
-                    p_from, p_to) c where not c = any (starts));
+    cuts := array(select unnest(changes) except select unnest(starts));
   end if;
   points := array(select x from unnest(starts || cuts) x order by x);
   if cardinality(cuts) > 0 then
@@ -215,7 +241,7 @@ begin
                     else case combine when 'sum' then sum(e.value::text::float8) when 'mean' then avg(e.value::text::float8)
                                       when 'max' then max(e.value::text::float8) else min(e.value::text::float8) end end
           from jsonb_each(bvars) e
-         where e.key = any (starts::text[])));
+          join unnest(starts::text[]) k(key) on k.key = e.key));
     else
       bvars := '{}';
       answers := '[]';
@@ -228,14 +254,14 @@ begin
           fallbacks := fallbacks || jsonb_build_object(vname, jsonb_build_object('segments', 'mixed', 'parameter', pcode));
         end if;
       end if;
-      foreach b in array points loop
+      for b, pkeys in
+        select min(x.at), array_agg(x.at) from (select unnest(points) at) x
+         group by width_bucket(x.at, changes) order by 1
+      loop
         answer := parameter_of(p_object_kind, p_object_id, pcode, greatest(b, p_from));
-        if b = any (starts) then
-          bvars := bvars || jsonb_build_object(b::text, answer->'value');
-        end if;
-        if b = any (parts) then
-          bvars := bvars || jsonb_build_object('part ' || b, answer->'value');
-        end if;
+        bvars := bvars || (select jsonb_object_agg(k.key, answer->'value')
+                             from (select y::text key from unnest(pkeys) y where cardinality(cuts) = 0 or y = any (starts)
+                                   union all select 'part ' || y from unnest(pkeys) y where y = any (parts)) k);
         if not answers @> jsonb_build_array(answer) then
           answers := answers || jsonb_build_array(answer);
         end if;
@@ -257,11 +283,7 @@ begin
       continue when vals ? vname;
       prog := array(select jsonb_array_elements_text(spec));
       continue when exists (select 1 from unnest(kpis.program_variables(prog)) n where not vals ? n);
-      dvars := '{}';
-      foreach pcode in array keys loop
-        bvars := (select coalesce(jsonb_object_agg(v.key, v.value->pcode), '{}') from jsonb_each(vals) v);
-        dvars := dvars || jsonb_build_object(pcode, kpis.evaluate(prog, bvars));
-      end loop;
+      select coalesce(jsonb_object_agg(x.bucket, kpis.evaluate(prog, x.variables)), '{}') into dvars from kpis.by_bucket(vals, keys) x;
       vals := vals || jsonb_build_object(vname, dvars);
       totals := totals || jsonb_build_object(vname, kpis.evaluate(prog, totals));
       progress := true;
@@ -274,23 +296,23 @@ begin
   -- which a parameter changes is the sum of its parts, each at its own
   -- values, and lists them — unless the formula has a term no amount
   -- carries, which would count once per part.
-  foreach b in array starts loop
-    bvars := (select coalesce(jsonb_object_agg(v.key, v.value->(b::text)), '{}') from jsonb_each(vals) v);
-    total := kpis.evaluate(ind.program, bvars);
-    apart := '[]';
-    if total is not null and b = any (parts) and kpis.evaluate(ind.program, (
-         select jsonb_object_agg(v.key, case when params ? v.key then v.value else to_jsonb(0) end) from jsonb_each(bvars) v)) = 0 then
-      for part_at in select x from unnest(parts) x where starts[greatest(width_bucket(x, starts), 1)] = b order by x loop
-        pvars := (select coalesce(jsonb_object_agg(v.key, v.value->('part ' || part_at)), '{}') from jsonb_each(vals) v);
-        apart := apart || jsonb_build_array(jsonb_build_object('at', part_at, 'value', kpis.evaluate(ind.program, pvars), 'variables', pvars));
-      end loop;
-    end if;
-    if (select count(distinct (select jsonb_object_agg(k, e->'variables'->k) from jsonb_object_keys(params) k)) from jsonb_array_elements(apart) e) > 1 then
-      select case when bool_or(e->>'value' is null) then null else sum((e->>'value')::float8) end into total from jsonb_array_elements(apart) e;
-      buckets := buckets || jsonb_build_array(jsonb_build_object('at', b, 'value', total, 'variables', bvars, 'parts', apart));
-    else
-      buckets := buckets || jsonb_build_array(jsonb_build_object('at', b, 'value', total, 'variables', bvars));
-    end if;
+  select jsonb_agg(jsonb_build_object('at', x.at, 'value', kpis.evaluate(ind.program, v.variables), 'variables', v.variables) order by x.n)
+    into buckets
+    from unnest(starts) with ordinality x(at, n)
+    join kpis.by_bucket(vals, starts::text[]) v on v.bucket = x.at::text;
+  for idx, b in select x.n - 1, x.at from unnest(starts) with ordinality x(at, n) where x.at = any (parts) loop
+    bvars := buckets->idx->'variables';
+    -- With no amount at all, a formula proportional to its amounts gives zero.
+    continue when buckets->idx->>'value' is null or kpis.evaluate(ind.program, (
+      select jsonb_object_agg(v.key, case when params ? v.key then v.value else to_jsonb(0) end) from jsonb_each(bvars) v)) is distinct from 0;
+    select jsonb_agg(jsonb_build_object('at', x.at, 'value', kpis.evaluate(ind.program, v.variables), 'variables', v.variables) order by x.at)
+      into apart
+      from unnest(parts) x(at)
+      join kpis.by_bucket(vals, array(select 'part ' || y from unnest(parts) y)) v on v.bucket = 'part ' || x.at
+     where starts[greatest(width_bucket(x.at, starts), 1)] = b;
+    continue when (select count(distinct (select jsonb_object_agg(k, e->'variables'->k) from jsonb_object_keys(params) k)) from jsonb_array_elements(apart) e) < 2;
+    select case when bool_or(e->>'value' is null) then null else sum((e->>'value')::float8) end into total from jsonb_array_elements(apart) e;
+    buckets := jsonb_set(buckets, array[idx::text], jsonb_build_object('at', b, 'value', total, 'variables', bvars, 'parts', apart));
   end loop;
   if additive then
     select sum((e->>'value')::float8) into total from jsonb_array_elements(buckets) e;

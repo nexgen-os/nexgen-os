@@ -75,6 +75,18 @@ describe('a price that changes within the period', () => {
     expect(year.total.variables.offtake).toBeCloseTo(2 * HOURS, 6);
   });
 
+  it('gives the same day by day and hour by hour, each hour at the price of its day', async () => {
+    const period = { from: '2025-06-29T22:00:00Z', to: '2025-07-01T22:00:00Z' };
+    for (const granularity of ['1 day', '1 hour']) {
+      const m = await measure(db, 'participant', home, 'offtake_cost', { ...period, granularity });
+      expect(m.total.value).toBeCloseTo((2 * 24 * (150 + 250)) / 1000, 9);
+      expect(m.buckets.map((b) => b.variables.energy_price)).toEqual(m.buckets.map((b) => (Date.parse(b.at) < Date.parse(JULY) ? 100 : 200)));
+      expect(m.buckets.map((b) => Date.parse(b.at))).toEqual([...m.buckets.map((b) => Date.parse(b.at))].sort((x, y) => x - y));
+      expect(m.buckets).toHaveLength(granularity === '1 day' ? 2 : 48);
+      expect(m.parameters.energy_price.map((a) => a.value)).toEqual([100, 200]);
+    }
+  });
+
   it('weighs each part of a month at its own price when it changes on the 11th', async () => {
     const shop = await place('Shop');
     await hourly(shop, 'offtake_energy', 1, '2025-02-28T23:00:00Z', '2025-04-30T22:00:00Z');

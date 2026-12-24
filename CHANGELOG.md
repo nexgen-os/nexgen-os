@@ -42,6 +42,7 @@ release may break, and says how. How a release is cut:
 
 ### Changed
 
+- An indicator asked hour by hour is read in one pass — module `kpis` 0.8.0. `kpis.measure()` read every price and factor again for each bucket and searched the whole period for each: three months of hours took 2.8 s, and the time grew faster than the period. A parameter is now read once between two moments it may change at (`parameter_changes()`) and the buckets are evaluated together (`kpis.by_bucket()`): 0.13 s, and half a second for a year of hours. The same figures. `modules/kpis/supabase/migrations/0006_a_price_that_changes.sql`.
 - `getJson()` and `trimSlash()` of `@nexgen-os/connector`: the GET of a JSON source and the base address of a service, written once. The geocoders (`ban`, `geopunt`, `icar`, `mapbox`, `nominatim`, `photon`, `urbis`) and `pvgis` read through `getJson()` instead of a copy each, and sixteen connectors trim their base address with `trimSlash()`. Nothing a user sees changes: the same headers, the same refusals by the same names (`geocoder_unavailable`, `source_unavailable`), the Mapbox token still out of the message. The connectors that use them need `@nexgen-os/connector` of the same release. No migration.
 
 ### Fixed
