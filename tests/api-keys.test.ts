@@ -107,7 +107,7 @@ describe('api keys', () => {
     await expect(withKey(key.secret, 'select 1')).rejects.toThrow(/^api_key_revoked:/);
     await expect(withKey('ngk_nothing_0000', 'select 1')).rejects.toThrow(/^api_key_unknown:/);
     const soon = await issue(['data.read'], new Date(Date.now() + 60_000).toISOString());
-    await db.query(`update api_keys set expires_at = created_at + interval '1 millisecond' where id = $1`, [soon.api_key_id]);
+    await db.query(`update api_keys set created_at = now() - interval '2 hours', expires_at = now() - interval '1 hour' where id = $1`, [soon.api_key_id]);
     await expect(withKey(soon.secret, 'select 1')).rejects.toThrow(/^api_key_expired:/);
     await expect(as(USER_B, 'select revoke_api_key($1)', [key.api_key_id])).rejects.toThrow(/^api_key_unknown:/);
 
@@ -141,7 +141,7 @@ describe('api keys', () => {
 
     // A key is replaced once; then the old one ends on its own.
     await expect(as(USER_A, 'select * from rotate_api_key($1)', [old.api_key_id])).rejects.toThrow(/^api_key_rotated:/);
-    await db.query(`update api_keys set expires_at = created_at + interval '1 millisecond' where id = $1`, [old.api_key_id]);
+    await db.query(`update api_keys set created_at = now() - interval '2 hours', expires_at = now() - interval '1 hour' where id = $1`, [old.api_key_id]);
     await expect(withKey(old.secret, 'select 1')).rejects.toThrow(/^api_key_expired:/);
     expect(await withKey(next!.secret, 'select 1 as one')).toEqual([{ one: 1 }]);
   });

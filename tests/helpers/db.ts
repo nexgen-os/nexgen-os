@@ -13,6 +13,12 @@ export const shippedModules: string[] = readdirSync(join(repoRoot, 'modules'), {
   .map((e) => e.name)
   .sort();
 
+const sqlIn = (...folder: string[]): number => readdirSync(join(repoRoot, ...folder)).filter((f) => f.endsWith('.sql')).length;
+/** The steps an installation records for the core: its migrations and its seed of vocabularies. */
+export const coreSteps: number = sqlIn('supabase', 'migrations') + 1;
+/** The steps it records for a module: its migrations. */
+export const moduleSteps = (module: string): number => sqlIn('modules', module, 'supabase', 'migrations');
+
 /** A PGlite seen as the installer sees a database. Closing it is the caller's business. */
 export const sqlClient: (db: PGlite) => SqlClient = memorySqlClient;
 

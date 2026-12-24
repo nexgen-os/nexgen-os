@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
-import { emptyDatabase, freshDatabase, one, repoRoot, sqlClient } from '../../../tests/helpers/db.js';
+import { coreSteps, moduleSteps, emptyDatabase, freshDatabase, one, repoRoot, sqlClient } from '../../../tests/helpers/db.js';
 import { install, migrate, plan, readCatalogue, type Catalogue, type Step } from '../src/index.js';
 
 const opened: PGlite[] = [];
@@ -90,8 +90,8 @@ describe('install on a database', () => {
     expect(after.n).toBe(before.n);
     const scopes = await db.query<{ scope: string; n: number }>('select scope, count(*)::int n from nexgen.schema_migrations group by 1 order by 1');
     expect(scopes.rows).toEqual([
-      { scope: 'core', n: 38 },
-      { scope: 'module:grid', n: 4 },
+      { scope: 'core', n: coreSteps },
+      { scope: 'module:grid', n: moduleSteps('grid') },
       { scope: 'pack:fr', n: 1 },
     ]);
   });

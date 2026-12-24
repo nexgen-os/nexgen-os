@@ -1,7 +1,7 @@
 // doctor and status, and the command line that prints them.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
-import { emptyDatabase, freshDatabase, insert, organisation, repoRoot, sqlClient, participant } from '../../../tests/helpers/db.js';
+import { coreSteps, emptyDatabase, freshDatabase, insert, moduleSteps, organisation, repoRoot, sqlClient, participant } from '../../../tests/helpers/db.js';
 import { doctor, main, readCatalogue, status } from '../src/index.js';
 
 let db: PGlite;
@@ -27,7 +27,9 @@ describe('doctor', () => {
     expect(r.problems).toEqual([]);
     expect(r.schemaVersion).toBe('0.7.0');
     expect(r.postgis).toMatch(/^3\./);
-    expect(r.applied).toEqual({ core: 38, 'module:grid': 4, 'module:solar': 7, 'module:weather': 3, 'pack:fr': 1 });
+    expect(r.applied).toEqual({
+      core: coreSteps, 'module:grid': moduleSteps('grid'), 'module:solar': moduleSteps('solar'), 'module:weather': moduleSteps('weather'), 'pack:fr': 1,
+    });
     expect(r.modules.map((m) => m.code)).toEqual(['grid', 'solar', 'weather']);
     expect(r.packs).toEqual(['fr']);
     expect(r.vocabularies.quantities).toBeGreaterThan(0);
@@ -143,15 +145,16 @@ describe('status and the command line', () => {
 
   it('init through the command line: a dry run, then the run, then nothing to apply', async () => {
     const empty = await emptyDatabase();
+    const steps = `${coreSteps + moduleSteps('grid')} step(s)`;
     try {
       const dry = await run(['init', '--modules', 'grid', '--dry-run'], empty);
       expect(dry.code).toBe(0);
-      expect(dry.out).toMatch(/would apply 42 step\(s\), 0 already recorded — dry run, rolled back$/);
+      expect(dry.out.endsWith(`would apply ${steps}, 0 already recorded — dry run, rolled back`), dry.out).toBe(true);
       const real = await run(['init', '--modules=grid'], empty);
-      expect(real.out).toMatch(/applied 42 step\(s\), 0 already recorded\nnext: nexgen-os doctor, .*$/);
+      expect(real.out).toContain(`applied ${steps}, 0 already recorded\nnext: nexgen-os doctor, `);
       const again = await run(['init', '--modules=grid'], empty);
-      expect(again.out).toBe('nothing to apply: 42 step(s) already recorded');
-      expect((await run(['migrate'], empty)).out).toBe('nothing to apply: 42 step(s) already recorded');
+      expect(again.out).toBe(`nothing to apply: ${steps} already recorded`);
+      expect((await run(['migrate'], empty)).out).toBe(`nothing to apply: ${steps} already recorded`);
     } finally {
       await empty.close();
     }
