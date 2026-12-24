@@ -229,11 +229,14 @@ async function batteriesOf(db: Db, perimeter: Perimeter, at: string): Promise<De
 // ---------------------------------------------------------------------------
 
 interface Prices {
-  /** Per kWh, in the currency of the perimeter. */
-  offtake: number | null;
-  injection: number | null;
-  /** Each price read, with where it came from, and the parameters that were missing. */
+  /** Of each interval, per kWh, in the currency of the perimeter. */
+  offtake: number[] | null;
+  /** The grid fees and taxes within `offtake`, 0 where none is avoided or known. */
+  fees: number[];
+  injection: number[] | null;
+  /** Each price read at the start of the period, with where it came from; those that change within it, from when; and the parameters that were missing. */
   read: Record<string, unknown>;
+  changes: ({ at: string; property: string } & Record<string, unknown>)[];
   missing: string[];
   currency: string | null;
 }
@@ -250,27 +253,44 @@ async function parameter(db: Db, kind: string, id: string, property: string, at:
  * plus `grid_fees_and_taxes` on a participant's place — on a project's
  * sharing, the energy goes through the grid and its fees are not avoided —
  * and energy injected at `injection_price_reference`, each as
- * `parameter_of()` resolves it.
+ * `parameter_of()` resolves it at the start of the period and from each
+ * moment it changes within it (`parameter_changes()`).
  */
-async function pricesOf(db: Db, perimeter: Perimeter, participantId: string | null, at: string, offtakePrice?: string): Promise<Prices> {
+async function pricesOf(db: Db, perimeter: Perimeter, participantId: string | null, request: PeriodRequest, buckets: string[]): Promise<Prices> {
   const segment = (await db.query<{ residential: boolean | null; professional: boolean | null }>(
     `select is_a('segments', segment, 'residential') residential, is_a('segments', segment, 'professional') professional
        from participants where id = $1`, [participantId])).rows[0];
   const missing: string[] = [];
   const read: Record<string, unknown> = {};
-  const energyProperty = offtakePrice ?? (segment?.residential ? 'energy_price_household' : segment?.professional ? 'energy_price_business' : null);
+  const changes: Prices['changes'] = [];
+  const energyProperty = request.offtakePrice ?? (segment?.residential ? 'energy_price_household' : segment?.professional ? 'energy_price_business' : null);
   if (!energyProperty) missing.push('segment_required: the segment of the participant decides which energy price applies; or name the property of the offtake price');
-  const take = async (property: string) => {
-    const p = await parameter(db, perimeter.kind, perimeter.id, property, at);
-    if (!p) missing.push(`parameter_missing: ${property}`);
-    else read[property] = p.from;
-    return p ? p.value / 1000 : null;
+  const take = async (property: string): Promise<number[] | null> => {
+    const moments = (await db.query<{ at: Date | string }>('select parameter_changes($1, $2, array[$3::text], $4::timestamptz, $5::timestamptz) at',
+      [perimeter.kind, perimeter.id, property, request.from, request.to])).rows.map((m) => new Date(m.at).toISOString());
+    const values: { since: number; value: number }[] = [];
+    for (const at of [request.from, ...moments]) {
+      const p = await parameter(db, perimeter.kind, perimeter.id, property, at);
+      if (!p) {
+        missing.push(`parameter_missing: ${property}${at === request.from ? '' : ` from ${at}`}`);
+        return null;
+      }
+      if (values.length === 0) read[property] = p.from;
+      else if (p.value !== values.at(-1)!.value) changes.push({ at, property, ...(p.from as Record<string, unknown>) });
+      values.push({ since: Date.parse(at), value: p.value });
+    }
+    let n = 0;
+    return buckets.map((b) => {
+      while (n + 1 < values.length && values[n + 1].since <= Date.parse(b)) n++;
+      return values[n].value / 1000;
+    });
   };
   const energy = energyProperty ? await take(energyProperty) : null;
-  const fees = perimeter.kind === 'participant' ? await take('grid_fees_and_taxes') : 0;
+  const none = buckets.map(() => 0);
+  const fees = perimeter.kind === 'participant' ? await take('grid_fees_and_taxes') : none;
   const injection = await take('injection_price_reference');
   const currency = (await db.query<{ c: string | null }>('select currency_of($1, $2) c', [perimeter.kind, perimeter.id])).rows[0].c;
-  return { offtake: energy === null || fees === null ? null : energy + fees, injection, read, missing, currency };
+  return { offtake: energy === null || fees === null ? null : energy.map((e, i) => e + fees[i]), fees: fees ?? none, injection, read, changes, missing, currency };
 }
 
 /** The years until the gains of each year cover the capex, within the years given; null past them. */
@@ -286,20 +306,20 @@ function paybackOf(capex: number, yearly: number[]): number | null {
 /**
  * What a dispatch saves over its period: the offtake it avoided at the
  * price of each interval (the price series, else the offtake price), less
- * the injection it avoided at the injection price. Null when a price is
- * missing.
+ * the injection it avoided at the injection price of the interval. Null when
+ * a price is missing.
  */
-function savingsOf(flows: Flows, d: Dispatch, prices: Prices, feesPerKwh: number): number | null {
+function savingsOf(flows: Flows, d: Dispatch, prices: Prices): number | null {
   if (prices.injection === null) return null;
-  let offtake = 0;
+  let saved = 0;
   for (let i = 0; i < d.offtake.length; i++) {
     const without = Math.max(flows.consumption[i] - flows.production[i], 0);
-    const price = flows.prices ? (flows.prices[i] as number) + feesPerKwh : prices.offtake;
-    if (price === null) return null;
-    offtake += (without - d.offtake[i]) * price;
+    const injected = Math.max(flows.production[i] - flows.consumption[i], 0);
+    const price = flows.prices ? (flows.prices[i] as number) + prices.fees[i] : prices.offtake?.[i];
+    if (price === undefined) return null;
+    saved += (without - d.offtake[i]) * price - (injected - d.injection[i]) * prices.injection[i];
   }
-  const injected = flows.production.reduce((s, p, i) => s + Math.max(p - flows.consumption[i], 0), 0) - d.injection.reduce((s, v) => s + v, 0);
-  return offtake - injected * prices.injection;
+  return saved;
 }
 
 // ---------------------------------------------------------------------------
@@ -333,15 +353,14 @@ export async function dispatch(db: Db, request: PeriodRequest): Promise<Dispatch
     read.flows.days = localDays(read.buckets, tz);
   }
   const results = dispatchChain(read.flows, described.map((b) => b.battery));
-  const prices = await pricesOf(db, request.perimeter, place.participantId ?? described[0].participantId, request.from, request.offtakePrice);
-  const fees = request.perimeter.kind === 'participant' && prices.read.grid_fees_and_taxes ? Number((prices.read.grid_fees_and_taxes as { value: unknown }).value) / 1000 : 0;
+  const prices = await pricesOf(db, request.perimeter, place.participantId ?? described[0].participantId, request, read.buckets);
 
   const out: DispatchedBattery[] = [];
   let seen: Flows = read.flows;
   for (const [n, b] of described.entries()) {
     const d = results[n];
     const k = indicators(seen, b.battery, d);
-    const saved = savingsOf(seen, d, prices, fees);
+    const saved = savingsOf(seen, d, prices);
     const savings = saved === null ? null : round(saved, 2);
     const inputs = {
       period: { from: request.from, to: request.to, step: read.step, intervals: read.buckets.length },
@@ -349,7 +368,7 @@ export async function dispatch(db: Db, request: PeriodRequest): Promise<Dispatch
       series: { production: read.production, consumption: read.consumption, prices: read.priceSeries },
       battery: b.of,
       chain: { position: n + 1, of: described.length, after: described.slice(0, n).map((x) => x.deviceId) },
-      prices: { read: prices.read, missing: prices.missing, currency: prices.currency },
+      prices: { read: prices.read, changes: prices.changes, missing: prices.missing, currency: prices.currency },
       conventions: {
         time: 'interval start, UTC', energy: 'kWh per interval', efficiency: 'round trip, its square root on charge and on discharge',
         start_level: 'the level the period ends with, within 1e-4 kWh, twenty passes at most',
@@ -484,11 +503,10 @@ export async function size(db: Db, request: SizeRequest): Promise<SizeResult> {
   const endOfLife = await parameter(db, kind, id, 'battery_end_of_life_capacity', request.from);
   const lifetime = request.criterion === 'net_present_value' ? await need('battery_lifetime') : await parameter(db, kind, id, 'battery_lifetime', request.from);
   const discount = request.criterion === 'net_present_value' ? await need('discount_rate') : await parameter(db, kind, id, 'discount_rate', request.from);
-  const prices = await pricesOf(db, request.perimeter, place.participantId ?? existing[0]?.participantId ?? null, request.from, request.offtakePrice);
+  const prices = await pricesOf(db, request.perimeter, place.participantId ?? existing[0]?.participantId ?? null, request, read.buckets);
   if (economic && ((prices.offtake === null && !read.flows.prices) || prices.injection === null)) {
     throw new Error(`prices_required: ${prices.missing.join('; ')}`);
   }
-  const fees = kind === 'participant' && prices.read.grid_fees_and_taxes ? Number((prices.read.grid_fees_and_taxes as { value: unknown }).value) / 1000 : 0;
 
   if (objective === 'peak_shaving' && !(request.peakThresholdKw != null && request.peakThresholdKw >= 0)) {
     throw new Error('peak_threshold_required: a battery sized for peak shaving needs the power the offtake is kept under');
@@ -546,7 +564,7 @@ export async function size(db: Db, request: SizeRequest): Promise<SizeResult> {
     };
     const [d] = dispatchChain(left, [battery]);
     const k = indicators(left, battery, d);
-    const saved = savingsOf(left, d, prices, fees);
+    const saved = savingsOf(left, d, prices);
     const perYear = saved === null ? null : round(saved / years, 2);
     const capex = cost ? round((capacity * cost.value) / 1000, 2) : null;
     const opexPerYear = opex ? round((capacity * opex.value) / 1000, 2) : null;
@@ -559,7 +577,7 @@ export async function size(db: Db, request: SizeRequest): Promise<SizeResult> {
       ? fade.map((f, y) => {
           if (y === 0) return net;
           const aged: Battery = { ...battery, capacityKwh: capacity * f };
-          const s = savingsOf(left, dispatchChain(left, [aged])[0], prices, fees);
+          const s = savingsOf(left, dispatchChain(left, [aged])[0], prices);
           return s === null ? 0 : s / years - (opexPerYear ?? 0);
         })
       : null;
@@ -611,7 +629,7 @@ export async function size(db: Db, request: SizeRequest): Promise<SizeResult> {
       battery_cost: cost?.from ?? null, battery_opex: opex?.from ?? null, battery_lifetime: lifetime?.from ?? null, discount_rate: discount?.from ?? null,
       battery_end_of_life_capacity: endOfLife?.from ?? null,
     },
-    prices: { read: prices.read, missing: prices.missing, currency: prices.currency },
+    prices: { read: prices.read, changes: prices.changes, missing: prices.missing, currency: prices.currency },
   };
   const results = { criterion: request.criterion, recommended, reason, warnings, curve, currency: prices.currency };
   const row = (await db.query<{ id: string }>(

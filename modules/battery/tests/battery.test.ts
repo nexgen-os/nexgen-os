@@ -141,7 +141,7 @@ describe('dispatch() on a participant\'s place', () => {
     expect(r.savings).toBe(2.5);
     const e = await one<{ device_id: string; participant_id: string | null; provenance: string; inputs: any; results: any; organisation_id: string }>(
       db, 'select * from battery.estimates where id = $1', [r.estimateId]);
-    expect([e.device_id, e.participant_id, e.organisation_id, e.provenance]).toEqual([battery, null, org, 'battery-dispatch-0.3.2']);
+    expect([e.device_id, e.participant_id, e.organisation_id, e.provenance]).toEqual([battery, null, org, 'battery-dispatch-0.3.3']);
     expect(e.inputs.period).toEqual({ from: FROM, to: TO, step: '01:00:00', intervals: 24 });
     expect(e.inputs.battery.usable_capacity_kwh).toEqual({ value: 10, level: 'device' });
     expect(e.inputs.prices.read.energy_price_household).toMatchObject({ value: 200, level: 'organisation' });
@@ -166,6 +166,54 @@ describe('dispatch() on a participant\'s place', () => {
     const inputs = (await one<{ inputs: any }>(db, 'select inputs from battery.estimates where id = $1', [b.estimateId])).inputs;
     expect(inputs.chain).toEqual({ position: 2, of: 2, after: [battery] });
     await db.query(`update devices set status = 'out_of_service' where id = $1`, [second]);
+  });
+
+  it('values each interval at the prices of its day when they change within the period', async () => {
+    const project = await insert(db, 'projects', { organisation_id: org, name: 'New contract', country: 'BE' });
+    const moved = await place(project, 'New contract');
+    const twoDays = (values: number[]) => [...values, ...values].map((value, h) => ({ at: at(h), value }));
+    for (const [quantity, values] of [['production_energy', SUN], ['consumption_energy', EVENING]] as const) {
+      await store(db, { object_kind: 'participant', object_id: moved, quantity_code: quantity, kind: 'measured', value_kind: 'interval', step: '1 hour' }, twoDays(values));
+    }
+    await newBattery(moved, 'Its battery', { usable_capacity_kwh: 10, round_trip_efficiency: 1 });
+    const from = (property: string, value: number, since: string, to: string | null = null) =>
+      db.query(`insert into attributes (object_kind, object_id, attribute_type, value, valid_from, valid_to, source) values ('participant', $1, $2, $3, $4, $5, 'its contract')`,
+        [moved, property, String(value), since, to]);
+    await from('energy_price_household', 400, TO);
+    await from('injection_price_reference', 20, TO);
+    const run = () => dispatch(db, { perimeter: { kind: 'participant', id: moved }, from: FROM, to: at(48) });
+    const [r] = await run();
+    // 10 kWh a day: the first at 200 + 100 less 50 not injected, the second at 400 + 100 less 20.
+    expect(r.savings).toBeCloseTo(2.5 + 4.8, 9);
+    const prices = async (id: string) => (await one<{ inputs: any }>(db, 'select inputs from battery.estimates where id = $1', [id])).inputs.prices;
+    const p = await prices(r.estimateId);
+    expect(p.read.energy_price_household).toMatchObject({ value: 200, level: 'organisation' });
+    expect(p.changes).toMatchObject([{ at: TO, property: 'energy_price_household', value: 400, level: 'object' }, { at: TO, property: 'injection_price_reference', value: 20 }]);
+    // Each day on its own adds up to the two.
+    const [first] = await dispatch(db, { perimeter: { kind: 'participant', id: moved }, from: FROM, to: TO });
+    const [second] = await dispatch(db, { perimeter: { kind: 'participant', id: moved }, from: TO, to: at(48) });
+    expect([first.savings, second.savings]).toEqual([2.5, 4.8]);
+    // The size reads them the same way: two days scaled to a year.
+    const sized = await size(db, { perimeter: { kind: 'participant', id: moved }, from: FROM, to: at(48), criterion: 'self_consumption_rate', bounds: { minKwh: 1, maxKwh: 1, stepKwh: 1 } });
+    // The battery already there leaves 2 kWh to the last hour of the evening: 1 kWh at 0.5 kW serves half a kWh of it, for 0.5 / 0.9 of surplus.
+    const perDay = (price: number, injection: number) => 0.5 * price - (0.5 / 0.9) * injection;
+    expect(sized.curve[0].savings_per_year).toBeCloseTo(((perDay(0.3, 0.05) + perDay(0.5, 0.02)) / 2) * 365.25, 1);
+  });
+
+  it('leaves the savings null, and says from when, where a price ends within the period', async () => {
+    const project = await insert(db, 'projects', { organisation_id: org, name: 'Undecided', country: 'BE' });
+    const ended = await place(project, 'Undecided', { segment: 'business' });
+    const day = Array.from({ length: 24 }, (_, h) => h);
+    for (const [quantity, values] of [['production_energy', SUN], ['consumption_energy', EVENING]] as const) {
+      await store(db, { object_kind: 'participant', object_id: ended, quantity_code: quantity, kind: 'measured', value_kind: 'interval', step: '1 hour' },
+        day.map((h) => ({ at: at(h), value: values[h] })));
+    }
+    await newBattery(ended, 'Its battery', { usable_capacity_kwh: 10, round_trip_efficiency: 1 });
+    await db.query(`insert into attributes (object_kind, object_id, attribute_type, value, valid_from, valid_to, source) values ('participant', $1, 'electricity_excise', '30', $2, $3, 'an offer')`, [ended, FROM, at(12)]);
+    const [r] = await dispatch(db, { perimeter: { kind: 'participant', id: ended }, from: FROM, to: TO, offtakePrice: 'electricity_excise' });
+    expect(r.savings).toBeNull();
+    const { inputs } = await one<{ inputs: any }>(db, 'select inputs from battery.estimates where id = $1', [r.estimateId]);
+    expect(inputs.prices.missing).toEqual([`parameter_missing: electricity_excise from ${at(12)}`]);
   });
 
   it('refuses by name what it cannot run', async () => {

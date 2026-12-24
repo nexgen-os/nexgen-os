@@ -152,8 +152,10 @@ participant's segment (`energy_price_household` for a residential one,
 names in `offtakePrice`) plus `grid_fees_and_taxes` on a participant's
 place; on a project's sharing the energy goes through the grid and its fees
 are not avoided — less the injection avoided at `injection_price_reference`,
-each read through `parameter_of()`. A price that is missing leaves the
-savings null and is named in the inputs (`prices.missing`).
+each read through `parameter_of()` at the start of the period and from the
+day it changes within it (`prices.changes` in the inputs). A price that is
+missing leaves the savings null and is named in the inputs
+(`prices.missing`), with the day it is missing from.
 
 ## The size of a battery
 
