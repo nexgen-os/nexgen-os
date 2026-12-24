@@ -16,6 +16,8 @@ export interface Bucket {
   value: number | null;
   /** The value of each variable of the formula in the bucket. */
   variables: Record<string, number | null>;
+  /** The parts of an additive figure's bucket in which a price, a tax or a factor changes, each at its own values; the bucket is their sum. */
+  parts?: { at: string; value: number | null; variables: Record<string, number | null> }[];
 }
 
 /** What `kpis.measure()` answers, and what a figure keeps. */

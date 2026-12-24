@@ -11,6 +11,7 @@ import { USER_A, USER_B, asUser, freshDatabase, insert, one, organisation } from
 import { compute as computeTs, indicatorsOf, measure, portfolio, report } from '../src/kpis.js';
 
 const golden = JSON.parse(readFileSync(join(import.meta.dirname, 'golden', 'community.json'), 'utf8'));
+const { version } = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'module.json'), 'utf8')) as { version: string };
 const { from: FROM, to: TO } = golden.period as { from: string; to: string };
 
 let db: PGlite;
@@ -145,7 +146,7 @@ describe('the indicators of a participant, month by month', () => {
     expect(f.results.buckets.map((b) => b.at.slice(0, 10))).toEqual(['2026-01-01', '2026-02-01']);
     f.results.buckets.forEach((b, i) => expect(b.value).toBeCloseTo(expected[code].months[i], 9));
     expect(f.results.total.value).toBeCloseTo(expected[code].total, 9);
-    expect(f.provenance).toBe('kpis-0.3.0');
+    expect(f.provenance).toBe(`kpis-${version}`);
   });
 
   it('says what it read: the series of each variable and every answer of parameter_of()', async () => {

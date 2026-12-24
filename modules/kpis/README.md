@@ -68,7 +68,8 @@ A variable reads one of two things:
   — `measured`, `simulated` or `computed` — is in the figure's inputs
   (`read`), with the price series read (`prices`).
 - `{"parameter": "<attribute type>"}`: `parameter_of()` of the object at the
-  start of each bucket — its own attribute, its parents', its
+  start of each bucket, and from the day it changes within one for an
+  additive figure (below) — its own attribute, its parents', its
   organisation's, then the region's and the country's of its pack; for a
   project, its own country's. A factor or a price is never a literal of a
   formula.
@@ -130,8 +131,14 @@ Refusals: `indicator_unknown`, `indicator_not_applicable`, `period_invalid`,
   the mean of the rates of its months: a self-consumption rate of 3/4 in
   January and 3/6 in February is 6/10 over both.
 - **An additive figure sums its buckets** — an energy, an emission, an
-  amount, each quantity whose aggregation is `sum` — so that a factor or a
-  price that changes on the first of a month weighs on that month only.
+  amount, each quantity whose aggregation is `sum` — and a bucket in which a
+  parameter changes sums its parts, each at the values of its own days
+  (`kpis.parameter_changes()`): the cost of a year is the same asked as one
+  figure or month by month, whatever day a price changes. Such a bucket
+  lists its `parts` (`at`, `value`, `variables`); its own `variables` hold
+  the amounts of the whole bucket and the parameters of its start. An
+  indicator that averages a variable, or has a term no amount carries (a
+  subscription), reads its parameters at the start of the bucket.
 
 ## The indicators it publishes
 
