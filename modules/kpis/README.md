@@ -133,7 +133,7 @@ Refusals: `indicator_unknown`, `indicator_not_applicable`, `period_invalid`,
 - **An additive figure sums its buckets** — an energy, an emission, an
   amount, each quantity whose aggregation is `sum` — and a bucket in which a
   parameter changes sums its parts, each at the values of its own days
-  (`kpis.parameter_changes()`): the cost of a year is the same asked as one
+  (the core's `parameter_changes()`): the cost of a year is the same asked as one
   figure or month by month, whatever day a price changes. Such a bucket
   lists its `parts` (`at`, `value`, `variables`); its own `variables` hold
   the amounts of the whole bucket and the parameters of its start. An

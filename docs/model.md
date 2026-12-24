@@ -513,7 +513,10 @@ same check.
   place: `day_at(kind, id, at)`, in the time zone of the object
   (`time_zone_of(kind, id)`: its participant's, or the one the participants
   of a project share; UTC when none is known). `day_start(kind, id, day)`
-  is the moment to ask it for a day. A figure records what it read.
+  is the moment to ask it for a day, and `parameter_changes(kind, id, types,
+  from, to)` the moments within a period at which a value it may read starts
+  or ends: a figure over the period weighs each part at its own. A figure
+  records what it read.
 
 All three are written by the packs (`nexgen-os pack build`) and read by
 everyone signed in.

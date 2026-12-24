@@ -7,7 +7,8 @@
 -- portfolio(), the MCP tool `kpis_compute` and the command line ask, while the
 -- same year asked month by month weighed each month at its own price.
 --
--- An additive figure now cuts a bucket where a parameter it reads changes,
+-- An additive figure now cuts a bucket where a parameter it reads changes
+-- (the core's parameter_changes()),
 -- weighs each part at its own values and adds them up; the bucket lists its
 -- `parts`. A figure over which no parameter changes is what it was, and a
 -- rate stays the formula over the amounts of the period. A period that
@@ -19,45 +20,6 @@
 -- figure over a period in which a price changes is worth computing again.
 
 set search_path = nexgen, extensions;
-
--- The levels are those parameter_of() climbs. A moment at which another
--- region's or another segment's value changes is among them: the value read
--- on both sides says whether anything changed for the object.
-create function kpis.parameter_changes(p_object_kind text, p_object_id uuid, p_variables jsonb, p_from timestamptz, p_to timestamptz)
-returns timestamptz[]
-language sql
-stable
-set search_path = nexgen, extensions, pg_temp
-as $$
-  with types as (
-    select v.value->>'parameter' code from jsonb_each(p_variables) v where v.value ? 'parameter'
-    union
-    select s.value from jsonb_each(p_variables) v cross join lateral jsonb_each_text(v.value->'by_segment') s where v.value ? 'by_segment'
-  ), holders as (
-    select p_object_id id
-    union select object_id from parents_of(p_object_kind, p_object_id)
-    union select object_organisation(p_object_kind, p_object_id)
-  ), place as (
-    select coalesce(country_of(p_object_kind, p_object_id),
-                    case when p_object_kind = 'project' then (select pr.country from projects pr where pr.id = p_object_id) end) country
-  ), days as (
-    select distinct b.day
-      from defaults d cross join place cross join lateral (values (d.valid_from), (d.valid_to)) b(day)
-     where d.attribute_type in (select code from types) and (d.country is null or d.country = place.country) and b.day is not null
-  ), moments as (
-    select b.at
-      from attributes a cross join lateral (values (a.valid_from), (a.valid_to)) b(at)
-     where a.attribute_type in (select code from types) and a.object_id in (select id from holders)
-    union
-    select day_start(p_object_kind, p_object_id, day) from days
-  )
-  select coalesce(array_agg(at order by at), '{}') from moments where at > p_from and at < p_to;
-$$;
-
-comment on function kpis.parameter_changes(text, uuid, jsonb, timestamptz, timestamptz) is
-  'The moments within a period at which a value the parameters of an indicator''s variables may read starts or ends for an object: the attributes of the object, its parents and its organisation, and what its country decides, by the days of the place. measure() cuts an additive figure there.';
-
-grant execute on function kpis.parameter_changes(text, uuid, jsonb, timestamptz, timestamptz) to authenticated, service_role;
 
 create or replace function kpis.measure(
   p_object_kind  text,
@@ -149,8 +111,10 @@ begin
   -- The buckets of an additive figure in which a parameter may change: each
   -- is cut in parts at those moments, a part named after its start.
   if additive then
-    cuts := array(select c from unnest(kpis.parameter_changes(p_object_kind, p_object_id, ind.variables, p_from, p_to)) c
-                   where not c = any (starts));
+    cuts := array(select c from parameter_changes(p_object_kind, p_object_id, array(
+                      select v.value->>'parameter' from jsonb_each(ind.variables) v where v.value ? 'parameter'
+                      union select s.value from jsonb_each(ind.variables) v cross join lateral jsonb_each_text(v.value->'by_segment') s),
+                    p_from, p_to) c where not c = any (starts));
   end if;
   points := array(select x from unnest(starts || cuts) x order by x);
   if cardinality(cuts) > 0 then

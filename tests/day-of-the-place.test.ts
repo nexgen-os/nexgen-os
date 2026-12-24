@@ -87,6 +87,27 @@ describe('a value of a country', () => {
   });
 });
 
+describe('the moments a parameter may change', () => {
+  it('are the days a country decides and the periods of the attributes, on the object, its parents and its organisation', async () => {
+    const changes = (id: string, types: string[], from: string, to: string) => everywhere(async () => (await db.query<{ at: Date }>(
+      `select parameter_changes('participant', $1, $2, $3, $4) at`, [id, types, from, to])).rows.map((r) => r.at.toISOString()));
+    const prices = ['energy_price_household', 'grid_fees_and_taxes'];
+    // Midnight of 1 January where each is, once for two parameters.
+    expect(await changes(home, prices, '2024-06-01T00:00Z', '2025-06-01T00:00Z')).toEqual(['2024-12-31T23:00:00.000Z']);
+    expect(await changes(island, prices, '2024-06-01T00:00Z', '2025-06-01T00:00Z')).toEqual(['2025-01-01T04:00:00.000Z']);
+    // The bounds of the period are not within it.
+    expect(await changes(home, prices, '2024-12-31T23:00Z', '2025-06-01T00:00Z')).toEqual([]);
+    const own = await place('With a contract', 'Europe/Brussels');
+    await db.query(`insert into attributes (object_kind, object_id, attribute_type, value, valid_from, valid_to, source) values
+                      ('participant', $1, 'energy_price_household', '180', '2025-03-10T23:00Z', '2025-04-10T22:00Z', 'its contract'),
+                      ('project', $2, 'energy_price_household', '190', '2025-05-01T00:00Z', '2025-05-02T00:00Z', 'the project')`, [own, project]);
+    expect(await changes(own, prices, '2025-01-01T00:00Z', '2025-06-01T00:00Z')).toEqual(
+      ['2025-03-10T23:00:00.000Z', '2025-04-10T22:00:00.000Z', '2025-05-01T00:00:00.000Z', '2025-05-02T00:00:00.000Z']);
+    expect(await changes(own, ['grid_fees_and_taxes'], '2025-01-01T00:00Z', '2025-06-01T00:00Z')).toEqual([]);
+    await db.query(`delete from attributes where source = 'the project'`);
+  });
+});
+
 describe('what is computed with it', () => {
   it('an indicator of a year asked from its first midnight reads the prices of that year', async () => {
     await db.query(`select store(null, array(select generate_series('2024-12-31T23:00Z'::timestamptz, '2025-01-01T22:00Z', '1 hour')), array_fill(1.0::float8, array[24]), null, null, null,
