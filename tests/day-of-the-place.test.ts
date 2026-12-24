@@ -106,6 +106,28 @@ describe('the moments a parameter may change', () => {
     expect(await changes(own, ['grid_fees_and_taxes'], '2025-01-01T00:00Z', '2025-06-01T00:00Z')).toEqual([]);
     await db.query(`delete from attributes where source = 'the project'`);
   });
+
+  it('are also those of what a condition reads, and the days a device is removed for the installed power', async () => {
+    const mill = await place('Mill', 'Europe/Brussels');
+    await db.query(`insert into defaults (attribute_type, country, value, condition, source_code, published_by) values
+                      ('electricity_excise', 'ZZ', '10', '{}', 'zz_law', 'pack:zz'),
+                      ('electricity_excise', 'ZZ', '5', '{"attribute": {"attribute_type": "annual_consumption", "op": ">", "value": 1000}}', 'zz_law', 'pack:zz')`);
+    await db.query(`insert into attributes (object_kind, object_id, attribute_type, value, valid_from, source) values
+                      ('participant', $1, 'annual_consumption', '500', '2025-01-01T00:00Z', 'said'),
+                      ('project', $2, 'grid_fees_and_taxes', '70', null, 'the project')`, [mill, project]);
+    await db.query(`update attributes set valid_to = '2025-05-10T00:00Z' where object_id = $1`, [mill]);
+    await db.query(`insert into attributes (object_kind, object_id, attribute_type, value, valid_from, source) values ('participant', $1, 'annual_consumption', '5000', '2025-05-10T00:00Z', 'said')`, [mill]);
+    const changes = async (type: string) => (await db.query<{ at: Date }>(`select parameter_changes('participant', $1, array[$2], '2025-02-01T00:00Z', '2025-12-01T00:00Z') at`, [mill, type])).rows.map((r) => r.at.toISOString());
+    const excise = async (at: string) => Number((await one<{ v: string }>(db, `select parameter_of('participant', $1, 'electricity_excise', $2)->>'value' v`, [mill, at])).v);
+    expect([await excise('2025-05-09T23:59Z'), await excise('2025-05-10T00:00Z')]).toEqual([10, 5]);
+    expect(await changes('electricity_excise')).toEqual(['2025-05-10T00:00:00.000Z']);
+    for (const removed of ['2025-06-01', null]) {
+      await insert(db, 'devices', { organisation_id: org, participant_id: mill, name: `Panels ${removed}`, device_type: 'solar', rated_power_kw: 5, removal_date: removed, status: removed ? 'removed' : 'in_service' });
+    }
+    expect(await changes('installed_power')).toEqual(['2025-05-31T22:00:00.000Z']);
+    await db.query(`delete from defaults where attribute_type = 'electricity_excise'`);
+    await db.query(`delete from attributes where source = 'the project'`);
+  });
 });
 
 describe('what is computed with it', () => {

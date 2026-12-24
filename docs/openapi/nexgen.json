@@ -3249,7 +3249,7 @@
       "post": {
         "operationId": "nexgen.parameter_changes",
         "summary": "nexgen.parameter_changes()",
-        "description": "The moments within a period, its bounds excluded, at which a value parameter_of() may read for an object starts or ends: the attributes of the object, its parents and its organisation, and what its country decides, by the days of the place. Between two of them a parameter holds one value; the installed power summed from devices is not among them.",
+        "description": "The moments within a period, its bounds excluded, at which a value parameter_of() may read for an object starts or ends: the attributes of the object, its parents and its organisation, and what its country decides, by the days of the place. What a condition of the pack reads and the days devices are removed count too: between two of them a parameter holds one value.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
