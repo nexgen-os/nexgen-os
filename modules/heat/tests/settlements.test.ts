@@ -110,6 +110,14 @@ describe('heat shared on a network, before an engine starts', () => {
   it('refuses a step where the heat taken has no value, never filled', async () => {
     await heat(flatsSubstation, [40]);
     expect(await refusal(settle)).toBe('series_incomplete');
+    // Read by the hour, the second day silent from 13:00: a day measured in part is not a day.
+    const again = () => db.query(`delete from series where object_id = $1`, [flatsSubstation]);
+    await again();
+    await store(db, { object_kind: 'device', object_id: flatsSubstation, quantity_code: 'heat_energy', step: '1 hour' },
+      Array.from({ length: 37 }, (_, h) => ({ at: new Date(Date.parse(FROM) + h * 3_600_000).toISOString(), value: 2 })));
+    await expect(settle()).rejects.toThrow(/^series_incomplete: the heat taken by Block of flats misses 1 of 2 steps/);
+    await again();
+    await heat(flatsSubstation, [40]);
   });
 
   it('reads who takes part by the days of their place, the leave day included', async () => {

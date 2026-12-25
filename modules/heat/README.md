@@ -305,7 +305,7 @@ An agent settles it as the person through the MCP server
 
 A participant with no source gives nothing, one with no sink takes
 nothing; a source or a sink without one measured series, or a step where
-one has no value, is refused by name, never filled. Refusals before an
+one has no value or a part of its values, is refused by name, never filled. Refusals before an
 engine starts: `network_not_found` (also for a network the person cannot
 read), `period_empty`, `period_misaligned`, `key_required`,
 `key_changes_in_period`, `key_outside_period`, `key_invalid`,

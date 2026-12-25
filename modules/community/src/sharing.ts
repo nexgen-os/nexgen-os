@@ -36,6 +36,7 @@ import {
   aggregate,
   assertPhysical,
   describeEngine,
+  isWhole,
   runEngine,
   store,
   type Db,
@@ -100,6 +101,7 @@ interface ParticipantRow {
 interface SeriesRow {
   id: string;
   object_id: string;
+  value_kind: string;
   opens: string | Date | null;
   closes: string | Date | null;
 }
@@ -219,7 +221,7 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
     for (const quantity of SHARING_INPUTS) {
       const series = (
         await db.query<SeriesRow>(
-          `select se.id, se.object_id, day_start('meter', m.id, m.valid_from) opens, day_start('meter', m.id, m.valid_to) closes
+          `select se.id, se.object_id, se.value_kind, day_start('meter', m.id, m.valid_from) opens, day_start('meter', m.id, m.valid_to) closes
              from series se left join meters m on se.object_kind = 'meter' and m.id = se.object_id
             where se.quantity_code = $2 and se.kind = 'measured'
               and (se.object_id = $1 or se.object_id in (select meter_id from participant_meters($1)))
@@ -237,8 +239,9 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
       for (const object of new Set(chosen.map((s) => s.object_id))) {
         const of = chosen.filter((s) => s.object_id === object);
         const values = new Map<number, number>();
+        const kind = of.some((s) => s.value_kind === 'cumulative') ? 'cumulative' : 'interval';
         for (const b of await aggregate(db, of.map((s) => s.id), from, to, request.step)) {
-          if (b.value !== null) values.set(Date.parse(b.bucket), Number(b.value));
+          if (b.value !== null && isWhole(b, kind)) values.set(Date.parse(b.bucket), Number(b.value));
         }
         const opens = of[0].opens === null ? -Infinity : Date.parse(iso(of[0].opens));
         const closes = of[0].closes === null ? Infinity : Date.parse(iso(of[0].closes));

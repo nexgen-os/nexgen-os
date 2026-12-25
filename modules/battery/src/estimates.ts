@@ -16,7 +16,7 @@
 // a price series of the perimeter or from `parameter_of()`. Nothing is a
 // constant of this file.
 
-import { store, type Db } from '@nexgen-os/core';
+import { isWhole, resample, store, type Db } from '@nexgen-os/core';
 import {
   OBJECTIVES, BATTERY_ENGINE_VERSION, dispatchChain, indicators, round,
   type Battery, type Dispatch, type Flows, type Indicators, type Objective,
@@ -131,11 +131,11 @@ async function priceSeriesOf(db: Db, objects: string[], from: string, to: string
   return r.rows[0]?.id ?? null;
 }
 
-/** The values of a series on every bucket of the period; refuses a bucket without a value. */
+/** The values of a series on every bucket of the period; refuses a bucket without a value, or measured in part. */
 async function onGrid(db: Db, seriesId: string, from: string, to: string, step: string, buckets: string[]): Promise<number[]> {
-  const r = await db.query<{ bucket: Date | string; value: number | null }>(
-    'select bucket, value from resample($1, $2::timestamptz, $3::timestamptz, $4::interval)', [seriesId, from, to, step]);
-  const byBucket = new Map(r.rows.map((b) => [new Date(b.bucket).toISOString(), b.value]));
+  const kind = (await db.query<{ value_kind: string }>('select value_kind from series where id = $1', [seriesId])).rows[0]?.value_kind ?? 'interval';
+  const read = await resample(db, seriesId, from, to, step);
+  const byBucket = new Map(read.filter((b) => isWhole(b, kind)).map((b) => [new Date(b.bucket).toISOString(), b.value]));
   const values = buckets.map((b) => byBucket.get(b));
   const missing = values.filter((v) => v === null || v === undefined).length;
   if (missing > 0) throw new Error(`series_incomplete: series ${seriesId} has no value for ${missing} of the ${buckets.length} intervals of the period`);

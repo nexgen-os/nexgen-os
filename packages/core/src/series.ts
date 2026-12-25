@@ -121,6 +121,15 @@ export async function resample(
   return r.rows.map((b) => ({ ...b, bucket: iso(b.bucket) }));
 }
 
+/**
+ * Whether a bucket holds every value its series expect: one measured in part
+ * gives a part of its energy. A cumulative register counts what passed between
+ * two readings, and a series without a regular step expects nothing.
+ */
+export function isWhole(bucket: Pick<Bucket, 'samples' | 'expected'>, valueKind: string): boolean {
+  return valueKind === 'cumulative' || bucket.expected === null || bucket.samples >= bucket.expected;
+}
+
 /** Several series of one summable quantity added up on a regular step (`aggregate()`), each read as `resample()` reads it. */
 export async function aggregate(
   db: Db,

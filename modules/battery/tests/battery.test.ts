@@ -229,6 +229,10 @@ describe('dispatch() on a participant\'s place', () => {
     await expect(dispatch(db, { perimeter: { kind: 'participant', id: nobody }, from: FROM, to: TO, step: '7 hours' })).rejects.toThrow(/step_invalid/);
     await expect(dispatch(db, { perimeter: { kind: 'participant', id: nobody }, from: TO, to: FROM })).rejects.toThrow(/period_empty/);
     expect(gappy.seriesId).toBeTruthy();
+    // Quarter hours read by the hour: an hour that lacks one of them is not whole.
+    const quarters = await store(db, { object_kind: 'participant', object_id: nobody, quantity_code: 'consumption_energy', kind: 'measured', value_kind: 'interval', step: '15 minutes', name: 'by the quarter hour' },
+      Array.from({ length: 96 }, (_, q) => ({ at: new Date(Date.parse(FROM) + q * 900_000).toISOString(), value: 0.25 })).filter((_, q) => q !== 21));
+    await expect(dispatch(db, { perimeter: { kind: 'participant', id: nobody }, from: FROM, to: TO, step: '1 hour', series: { consumption: quarters.seriesId } })).rejects.toThrow(/series_incomplete: .* 1 of the 24/);
     await expect(dispatch(db, { perimeter: { kind: 'participant', id: '00000000-0000-4000-8000-0000000000ff' }, from: FROM, to: TO })).rejects.toThrow(/participant_not_found/);
   });
 

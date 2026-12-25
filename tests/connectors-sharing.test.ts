@@ -257,9 +257,9 @@ describe('a settlement of a participant with several meters', () => {
   let farm: string;
   const hours = Array.from({ length: 48 }, (_, h) => new Date(Date.UTC(2026, 5, 1, h)).toISOString());
   const day = (d: 1 | 2) => ({ from: `2026-06-0${d}T00:00:00Z`, to: `2026-06-0${d + 1}T00:00:00Z`, step: '1 hour' });
-  const measure = (kind: string, id: string, quantity: string, at: string[], kwh: number) =>
+  const measure = (kind: string, id: string, quantity: string, at: string[], kwh: number, step = '1 hour') =>
     db.query(`select store(null, $1::timestamptz[], $2::float8[], p_series => $3::jsonb)`,
-      [at, at.map(() => kwh), JSON.stringify({ object_kind: kind, object_id: id, quantity_code: quantity, step: '1 hour' })]);
+      [at, at.map(() => kwh), JSON.stringify({ object_kind: kind, object_id: id, quantity_code: quantity, step })]);
   const offtakeOf = async (d: 1 | 2) => {
     const r = await settleSharing(db, { projectId: project, ...day(d), engine: spec });
     const read = async (id: string) => (await one<{ kwh: number }>(db, 'select sum(value) kwh from resample($1, $2, $3, $4)', [id, day(d).from, day(d).to, '1 hour'])).kwh;
@@ -299,6 +299,15 @@ describe('a settlement of a participant with several meters', () => {
   it.skipIf(!installed)('reads the whole the participant says of itself once, never with its meters beside it', async () => {
     await measure('participant', farm, 'offtake_energy', hours, 5);
     expect(await offtakeOf(1)).toBeCloseTo(24 * 5, 6);
+  });
+
+  it.skipIf(!installed)('takes an hour that lacks one of its quarter hours for a missing one, never for a smaller one', async () => {
+    const quarters = Array.from({ length: 192 }, (_, q) => new Date(Date.UTC(2026, 5, 1) + q * 900_000).toISOString());
+    await db.query(`delete from series where object_id = $1 and quantity_code = 'offtake_energy' and kind = 'measured'`, [farm]);
+    // 1 kWh a quarter hour, whole on the first day; three quarter hours of three hours missing on the second.
+    await measure('participant', farm, 'offtake_energy', quarters.filter((_, q) => ![100, 121, 150].includes(q)), 1, '15 minutes');
+    expect(await offtakeOf(1)).toBeCloseTo(24 * 4, 6);
+    await expect(offtakeOf(2)).rejects.toThrow(/^series_incomplete: offtake_energy of Farm misses 3 of 24 steps/);
   });
 });
 

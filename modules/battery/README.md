@@ -127,8 +127,9 @@ On a participant's place it reads its `production_energy` and
 `offtake_energy` (the residual) — measured first, the one on the perimeter
 itself first, then the latest — or the series the request names. The step
 is the request's or that of the consumption series, under a day, and
-divides the period; a bucket without a value is refused
-(`series_incomplete`), never taken for zero.
+divides the period; a bucket without a value, or with a part of the values
+its series expects, is refused (`series_incomplete`), never taken for zero
+nor for a smaller one.
 
 Each battery gets one estimate, about the device, and three `simulated`
 series of the device written through `store()`, each naming the estimate in
