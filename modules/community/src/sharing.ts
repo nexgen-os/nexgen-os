@@ -26,7 +26,8 @@
 // Conventions: every stamp dates the start of its step, in UTC; energy in
 // kWh per step. A participant with no series of a direction (a producer's
 // offtake) sends zeros for it; one whose series misses steps of the period
-// is refused by name, never filled.
+// is refused by name, never filled: each of its meters over the days it is
+// open, and each curve read in place of a meter.
 
 import {
   ENGINE_CONTRACT,
@@ -93,6 +94,14 @@ interface ParticipantRow {
   attributes: Record<string, unknown>;
   /** The first day of the period, where the participant is. */
   first_day: string;
+}
+
+/** A measured series of a participant or of one of its meters, with the instants that meter opens and closes. */
+interface SeriesRow {
+  id: string;
+  object_id: string;
+  opens: string | Date | null;
+  closes: string | Date | null;
 }
 
 const iso = (at: string | Date) => new Date(at).toISOString().replace('.000Z', 'Z');
@@ -208,22 +217,39 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
     const metered: Record<string, Map<number, number>> = {};
     const ids: Record<string, string[]> = {};
     for (const quantity of SHARING_INPUTS) {
-      ids[quantity] = (
-        await db.query<{ id: string }>(
-          `select id from series
-            where quantity_code = $2 and kind = 'measured'
-              and (object_id = $1 or object_id in (select meter_id from participant_meters($1)))
-            order by id`,
+      const series = (
+        await db.query<SeriesRow>(
+          `select se.id, se.object_id, day_start('meter', m.id, m.valid_from) opens, day_start('meter', m.id, m.valid_to) closes
+             from series se left join meters m on se.object_kind = 'meter' and m.id = se.object_id
+            where se.quantity_code = $2 and se.kind = 'measured'
+              and (se.object_id = $1 or se.object_id in (select meter_id from participant_meters($1)))
+            order by se.id`,
           [p.id, quantity],
         )
-      ).rows.map((r) => r.id);
+      ).rows;
+      // Its own series say the whole of the participant; its meters', added up, otherwise.
+      const own = series.filter((s) => s.object_id === p.id);
+      const chosen = own.length > 0 ? own : series;
+      ids[quantity] = chosen.map((s) => s.id);
       const sum = new Map<number, number>();
-      if (ids[quantity].length > 0) {
-        for (const b of await aggregate(db, ids[quantity], from, to, request.step)) {
-          if (b.value !== null) sum.set(Date.parse(b.bucket), Number(b.value));
+      const silent = new Set<number>();
+      // Meter by meter: one that is open and says nothing is never hidden by another that speaks.
+      for (const object of new Set(chosen.map((s) => s.object_id))) {
+        const of = chosen.filter((s) => s.object_id === object);
+        const values = new Map<number, number>();
+        for (const b of await aggregate(db, of.map((s) => s.id), from, to, request.step)) {
+          if (b.value !== null) values.set(Date.parse(b.bucket), Number(b.value));
+        }
+        const opens = of[0].opens === null ? -Infinity : Date.parse(iso(of[0].opens));
+        const closes = of[0].closes === null ? Infinity : Date.parse(iso(of[0].closes));
+        for (const g of grid) {
+          const at = Date.parse(g.at);
+          const value = values.get(at);
+          if (value !== undefined) sum.set(at, (sum.get(at) ?? 0) + value);
+          else if (opens <= at && at < closes) silent.add(at);
         }
       }
-      const missing = ids[quantity].length === 0 ? 0 : grid.filter((g) => !sum.has(Date.parse(g.at))).length;
+      const missing = chosen.length === 0 ? 0 : grid.filter((g) => silent.has(Date.parse(g.at)) || !sum.has(Date.parse(g.at))).length;
       if (missing > 0) throw new Error(`series_incomplete: ${quantity} of ${p.name} misses ${missing} of ${grid.length} steps from ${from} to ${to}`);
       metered[quantity] = sum;
     }
@@ -242,6 +268,10 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
         ? await curve('select bucket, value, series from consumption.curve($1, $2, $3, $4::interval)')
         : null;
       if ((production?.values.size ?? 0) + (consumption?.values.size ?? 0) > 0) {
+        for (const [name, c] of [['production', production], ['consumption', consumption]] as const) {
+          const missing = c && c.values.size > 0 ? grid.filter((g) => !c.values.has(Date.parse(g.at))).length : 0;
+          if (missing > 0) throw new Error(`series_incomplete: the ${name} curve of ${p.name} misses ${missing} of ${grid.length} steps from ${from} to ${to}`);
+        }
         const off = new Map<number, number>();
         const inj = new Map<number, number>();
         for (const g of grid) {

@@ -251,6 +251,57 @@ describe('a settlement where the rules require a consent to sharing', () => {
   });
 });
 
+describe('a settlement of a participant with several meters', () => {
+  let db: PGlite;
+  let project: string;
+  let farm: string;
+  const hours = Array.from({ length: 48 }, (_, h) => new Date(Date.UTC(2026, 5, 1, h)).toISOString());
+  const day = (d: 1 | 2) => ({ from: `2026-06-0${d}T00:00:00Z`, to: `2026-06-0${d + 1}T00:00:00Z`, step: '1 hour' });
+  const measure = (kind: string, id: string, quantity: string, at: string[], kwh: number) =>
+    db.query(`select store(null, $1::timestamptz[], $2::float8[], p_series => $3::jsonb)`,
+      [at, at.map(() => kwh), JSON.stringify({ object_kind: kind, object_id: id, quantity_code: quantity, step: '1 hour' })]);
+  const offtakeOf = async (d: 1 | 2) => {
+    const r = await settleSharing(db, { projectId: project, ...day(d), engine: spec });
+    const read = async (id: string) => (await one<{ kwh: number }>(db, 'select sum(value) kwh from resample($1, $2, $3, $4)', [id, day(d).from, day(d).to, '1 hour'])).kwh;
+    return (await read(r.series[farm].offtake_energy)) + (await read(r.series[farm].shared_offtake_energy));
+  };
+
+  beforeAll(async () => {
+    db = await freshDatabase(['community']);
+    const org = await organisation(db, 'A cooperative of farms', USER_B);
+    project = (await one<{ id: string }>(db, `insert into projects (organisation_id, name, kind, country) values ($1, 'Farms', 'energy_community', 'BE') returning id`, [org])).id;
+    const plant = (await one<{ id: string }>(db, `select join_project($1, 'Plant', '{"country": "BE"}', 'producer') id`, [project])).id;
+    farm = (await one<{ id: string }>(db, `select join_project($1, 'Farm', '{"country": "BE"}', 'consumer') id`, [project])).id;
+    await db.query(`insert into attributes (object_kind, object_id, attribute_type, value, source) values ('project', $1, 'allocation_key', '{"method": "proportional", "parameters": {}}', 'statutes')`, [project]);
+    const meter = async (participant: string, number: string) => (await one<{ id: string }>(db, `select declare_meter($1, $2, 'gs1_gsrn') id`, [participant, number])).id;
+    await measure('meter', await meter(plant, '541448000000000077'), 'injection_energy', hours, 1);
+    // The stable says 3 kWh an hour for two days; the dairy 2 kWh an hour, and nothing on the afternoon of the second.
+    await measure('meter', await meter(farm, '541448000000000084'), 'offtake_energy', hours, 3);
+    await measure('meter', await meter(farm, '541448000000000091'), 'offtake_energy', hours.slice(0, 36), 2);
+  });
+
+  afterAll(async () => {
+    await db.close();
+  });
+
+  it.skipIf(!installed)('adds its meters up, and refuses the steps one of them misses, whatever the other says', async () => {
+    expect(await offtakeOf(1)).toBeCloseTo(24 * 5, 6);
+    await expect(offtakeOf(2)).rejects.toThrow(/^series_incomplete: offtake_energy of Farm misses 12 of 24 steps/);
+  });
+
+  it.skipIf(!installed)('asks a meter nothing outside the days it is open', async () => {
+    await db.query(`update meters set valid_to = '2026-06-02' where identifier = '541448000000000091'`);
+    await db.query(`delete from series_values where series_id = (select s.id from series s join meters m on m.id = s.object_id where m.identifier = '541448000000000091') and at >= '2026-06-02T00:00:00Z'`);
+    expect(await offtakeOf(1)).toBeCloseTo(24 * 5, 6);
+    expect(await offtakeOf(2)).toBeCloseTo(24 * 3, 6);
+  });
+
+  it.skipIf(!installed)('reads the whole the participant says of itself once, never with its meters beside it', async () => {
+    await measure('participant', farm, 'offtake_energy', hours, 5);
+    expect(await offtakeOf(1)).toBeCloseTo(24 * 5, 6);
+  });
+});
+
 describe('a settlement of participants without meters, read from their curves', () => {
   let db: PGlite;
   let project: string;
@@ -297,5 +348,11 @@ describe('a settlement of participants without meters, read from their curves', 
     expect(r.sharedKwh).toBeCloseTo(8, 6);
     const inputs = (await one<{ inputs: { participants: { name: string; series: Record<string, unknown> }[] } }>(db, 'select inputs from community.settlements where id = $1', [r.settlementId])).inputs;
     expect(inputs.participants.find((p) => p.name === 'Plant')!.series).toMatchObject({ offtake_energy: [], injection_energy: [], curves: { production: expect.any(Object) } });
+  });
+
+  it.skipIf(!installed)('refuses a curve that misses steps, never taken for zero', async () => {
+    // Hourly curves on a grid of quarter hours hold one step in four.
+    await expect(settleSharing(db, { projectId: project, from: hours[0], to: '2026-06-02T00:00:00Z', step: '15 minutes', engine: spec }))
+      .rejects.toThrow(/^series_incomplete: the production curve of Plant misses 72 of 96 steps/);
   });
 });

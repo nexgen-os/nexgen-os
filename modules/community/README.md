@@ -24,8 +24,10 @@ The module keeps the model and an engine shares:
   0 to 1; `allocation_rank`, 1 first);
 - `settleSharing()` (`src/sharing.ts`) reads the participants taking part over
   a period, groups left out, the `offtake_energy` and `injection_energy`
-  metered behind each one (its meters through `participant_meters()`)
-  added up on one grid of steps by the core's `aggregate()`, and hands them with the key, the
+  metered behind each one (its own series, else its meters' through
+  `participant_meters()`) added up on one grid of steps by the core's
+  `aggregate()` — a step one of its meters misses while it is open is
+  refused, `series_incomplete`, whatever the others say — and hands them with the key, the
   participants' attributes and the caller's `rules` to an engine of the
   `energy_sharing` kind ([packages/connectors/README.md](../../packages/connectors/README.md#programs-in-any-language));
 - a participant with no metered series of its own (a study, a scenario)
@@ -33,7 +35,8 @@ The module keeps the model and an engine shares:
   its production measured first (`solar.curve()`), its consumption measured
   first (`consumption.curve()`), netted step by step — what it consumes of
   its own production is min(production, consumption), never more — and the
-  settlement's inputs name the series read;
+  settlement's inputs name the series read; a curve that misses a step is
+  refused the same way, never taken for zero;
 - the perimeter of the operation is applied, on the first day of the
   period, where the rules of the places say one (`check_perimeter()`,
   below): a consumer outside it is left out of the sharing,
