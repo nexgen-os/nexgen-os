@@ -45,7 +45,7 @@ describe('solar.size()', () => {
     expect(r.limit).toEqual({ maxKwp: 10, by: 'stated', source: 'the owner' });
     const row = await one<{ kind: string; participant_id: string; device_id: string | null; provenance: string; inputs: Record<string, any> }>(db,
       'select kind, participant_id, device_id, provenance, inputs from solar.estimates where id = $1', [r.estimateId]);
-    expect(row).toMatchObject({ kind: 'sizing', participant_id: home, device_id: null, provenance: 'solar-size-0.4.0' });
+    expect(row).toMatchObject({ kind: 'sizing', participant_id: home, device_id: null, provenance: 'solar-size-0.5.0' });
     expect(row.inputs).toMatchObject({ criterion: { code: 'self_consumption_rate', aim: 'target', target: 0.8 }, production_shape: { series_id: shapeSeries, kwp: 1 }, consumption: { series: { [consumptionSeries]: 'measured' }, kwh: 48 } });
   });
 
@@ -96,6 +96,25 @@ describe('solar.size()', () => {
     const best = await size(db, { ...base, criterion: 'net_present_value', economics: { ...economics, degradationPctPerYear: 2 } });
     expect(best.recommended.kwp).toBeGreaterThanOrEqual(2);
     await expect(size(db, { ...capped, economics: { ...economics, degradationPctPerYear: 50 } })).rejects.toThrow(/^degradation_out_of_range/);
+  });
+
+  it('scales the gains to a year by the steps it reads, and says how many it did without', async () => {
+    // The same house, its meter silent on the second day: the day that is
+    // read earns what each of the two days earned.
+    const silent = (await one<{ id: string }>(db, `select join_project((select project_id from participants where id = $1), 'Silent a day', '{"country": "BE"}') id`, [home])).id;
+    await one(db, `select series_id from store(null, $1::timestamptz[], $2::float8[], p_series => $3::jsonb)`,
+      [hours.slice(0, 24), Array(24).fill(1), JSON.stringify({ object_kind: 'participant', object_id: silent, quantity_code: 'consumption_energy', step: '1 hour' })]);
+    const asked = { ...base, criterion: 'net_present_value', economics: { ...economics, degradationPctPerYear: 0.5 } };
+    const whole = await size(db, asked);
+    const half = await size(db, { ...asked, participantId: silent });
+    expect(half.recommended.kwp).toBe(whole.recommended.kwp);
+    expect(half.recommended.netPresentValue).toBeCloseTo(whole.recommended.netPresentValue!, 2);
+    expect(half.recommended.paybackYears).toBe(whole.recommended.paybackYears);
+    expect(half.recommended.productionKwh).toBeCloseTo(whole.recommended.productionKwh / 2, 3);
+    expect(whole.warnings).toEqual([]);
+    expect(half.warnings).toEqual([expect.stringMatching(/^steps_missing: 24 of the 48 steps/)]);
+    const row = await one<{ inputs: Record<string, any> }>(db, 'select inputs from solar.estimates where id = $1', [half.estimateId]);
+    expect(row.inputs.period).toMatchObject({ steps: 24, steps_missing: 24 });
   });
 
   it('refuses by name what it cannot size', async () => {

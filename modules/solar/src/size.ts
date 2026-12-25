@@ -27,6 +27,11 @@
 // the years the modules lose. A sizing that is not told the rate counts no
 // ageing and says so in its warnings.
 //
+// Only the steps where both curves have a value are read. A gain is scaled
+// to a year by the time those steps cover, never by the whole period: a
+// curve that misses a quarter of the year does not earn a quarter less. The
+// sizing says how many steps it did without (`steps_missing`).
+//
 // The answer is a row of `solar.estimates` about the participant, kind
 // `sizing`: its inputs (the criterion, the bounds and where the limit came
 // from, the series read, the economics), its provenance, and its results —
@@ -36,7 +41,7 @@ import type { Db } from '@nexgen-os/core';
 import { resample } from '@nexgen-os/core';
 import { writeEstimate } from './estimates.js';
 
-export const SIZING_ENGINE_VERSION = 'solar-size-0.4.0';
+export const SIZING_ENGINE_VERSION = 'solar-size-0.5.0';
 const SWEEP_POINTS = 100;
 const YEAR_MS = 365.25 * 86_400_000;
 /** The longest payback a sweep looks for, in years: beyond it, a power does not pay back. */
@@ -145,7 +150,15 @@ export async function size(db: Db, request: SizingRequest): Promise<SizingResult
   );
   const steps = [...consumption.keys()].filter((at) => shape.has(at));
   if (steps.length === 0) throw new Error('series_incomplete: the production and the consumption share no step of the period');
-  const years = (Date.parse(request.to) - Date.parse(request.from)) / YEAR_MS;
+  // The steps of the period, and the years the ones that are read cover.
+  const asked = Math.max(steps.length, (
+    await db.query<{ n: number }>(
+      `select count(*)::int n from generate_series($1::timestamptz, $2::timestamptz - interval '1 microsecond', $3::interval)`,
+      [request.from, request.to, request.step],
+    )
+  ).rows[0].n);
+  const missing = asked - steps.length;
+  const years = ((Date.parse(request.to) - Date.parse(request.from)) / YEAR_MS) * (steps.length / asked);
   const consumed = steps.reduce((s, at) => s + consumption.get(at)!, 0);
 
   const point = (kwp: number): SizingPoint => {
@@ -168,7 +181,7 @@ export async function size(db: Db, request: SizingRequest): Promise<SizingResult
     if (e) {
       // Year t produces the first year's curve times (1 - d)^(t-1); what it
       // saves is split again, the share consumed on the spot growing as the
-      // output falls. Gains per year over the period, scaled to a year.
+      // output falls. Gains over the steps read, scaled to a year.
       const keep = 1 - (e.degradationPctPerYear ?? 0) / 100;
       const gainOf = (factor: number): number => {
         let selfT = 0;
@@ -200,9 +213,13 @@ export async function size(db: Db, request: SizingRequest): Promise<SizingResult
     return pt;
   };
 
-  const warnings = request.economics && degradation === undefined
-    ? ['degradation_not_counted: no yearly loss of output from ageing was given (economics.degradationPctPerYear); every year of the payback and the net present value produces as the first']
-    : [];
+  const warnings: string[] = [];
+  if (request.economics && degradation === undefined) {
+    warnings.push('degradation_not_counted: no yearly loss of output from ageing was given (economics.degradationPctPerYear); every year of the payback and the net present value produces as the first');
+  }
+  if (missing > 0) {
+    warnings.push(`steps_missing: ${missing} of the ${asked} steps of the period have no value in the consumption or the production; the energies and the rates are those of the ${steps.length} others, and the gains are scaled to a year by the time they cover, whatever the season of the missing ones`);
+  }
 
   // The sweep, then a finer one around the best point.
   const coarse = limit.maxKwp / SWEEP_POINTS;
@@ -219,14 +236,14 @@ export async function size(db: Db, request: SizingRequest): Promise<SizingResult
     participantId: request.participantId,
     inputs: {
       criterion: { code: criterion.code, aim: criterion.aim, target: request.target ?? null },
-      period: { from: request.from, to: request.to, step: request.step, steps: steps.length },
+      period: { from: request.from, to: request.to, step: request.step, steps: steps.length, steps_missing: missing },
       limit,
       consumption: { series: consumptionRows[0].series, kwh: round(consumed, 3) },
       production_shape: { series_id: request.shape.seriesId, kwp: request.shape.kwp },
       economics: request.economics ?? null,
       method: 'a sweep of powers up to the limit; at each step, self-consumed = min(production, consumption), injected = the rest; '
         + 'year t of the economics produces the curve times (1 - degradation)^(t-1), split again step by step',
-      conventions: { energy: 'kWh over the period', money: 'the currency of the economics, per year over the period' },
+      conventions: { energy: 'kWh over the steps read', money: 'the currency of the economics, per year, scaled by the time the steps read cover' },
     },
     results: () => ({ recommended: best, curve, warnings }),
   });

@@ -57,6 +57,9 @@ answers the PV power that best meets a criterion of the core's
 - it sweeps a hundred powers up to the limit, then a finer step around the
   best; at each step what is consumed on the spot is min(production,
   consumption), the rest is injected;
+- only the steps where both curves have a value are read, and a gain is
+  scaled to a year by the time they cover, never by the whole period;
+  `warnings` says how many steps are missing (`steps_missing`);
 - `self_consumption_rate` and `self_sufficiency` take the power closest to
   their target, `net_present_value` the largest value (prices, cost per kWp,
   horizon and discount rate from the caller, in the currency of the place),
