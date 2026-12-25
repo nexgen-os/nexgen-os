@@ -94,6 +94,29 @@ describe('the IEC 61724-1 indicators', () => {
     await expect(performanceIndicators(db, { deviceId: system, from: '2024-06-26', to: '2024-07-03', yieldEstimateId: yieldEstimate })).rejects.toThrow(/^period_not_covered/);
   });
 
+  it('leaves out an hour of energy measured in part, and the hour a register falls silent in', async () => {
+    // 1 to 3 June 2025 (UTC), 800 W/m² at every hour and 2 kWh a quarter hour: 8 kWh an hour for 10 kWp, a performance ratio of 1.
+    const plant = async (name: string, series: Parameters<typeof storeSeries>[2]) => {
+      const p = await participant(db, { organisation_id: org, name, country: 'BE', time_zone: 'UTC', geometry: { type: 'Point', coordinates: [4.35, 50.85] } });
+      const id = await insert(db, 'devices', { organisation_id: org, participant_id: p, name, device_type: 'solar', rated_power_kw: 10 });
+      await db.query('insert into solar.devices (id, kwp_dc) values ($1, 10)', [id]);
+      await db.query(`insert into solar.pv_arrays (organisation_id, device_id, name, azimuth_deg, tilt_deg, mounting, kwp_dc) values ($1, $2, 'South', 180, 30, 'roof_parallel', 10)`, [org, id]);
+      await storeSeries(db, target('device', id, 'measured'), series);
+      await storeSeries(db, target('device', id, 'measured'), { quantity_code: 'poa_irradiance', value_kind: 'interval', step: '1 hour', values: hourly('2025-06-01T00:00:00Z', 72, () => 800) });
+      return (await performanceIndicators(db, { deviceId: id, from: '2025-06-01', to: '2025-06-03' })).total;
+    };
+    const quarters = (n: number, value: (i: number) => number): SeriesPoint[] =>
+      Array.from({ length: n }, (_, i) => ({ at: new Date(Date.parse('2025-06-01T00:00:00Z') + i * HOUR / 4).toISOString(), value: value(i) }));
+
+    // One quarter hour missing in each of the first ten hours: 62 whole hours left, never 72 of which ten are short.
+    const holes = await plant('Quarter hours', { quantity_code: 'production_energy', value_kind: 'interval', step: '15 minutes', values: quarters(288, () => 2).filter((_, i) => i >= 40 || i % 4 !== 1) });
+    expect(holes).toMatchObject({ hours: 62, energy_kwh: 62 * 8, performance_ratio: 1 });
+
+    // A register silent from 10:00 to 15:00 on the first day: its 09:00 hour holds the energy of six, and is left out with the five.
+    const register = await plant('Register', { quantity_code: 'production_energy', value_kind: 'cumulative', step: '15 minutes', values: quarters(289, (i) => 1000 + 2 * i).filter((_, i) => i < 40 || i >= 60) });
+    expect(register).toMatchObject({ hours: 72 - 6, energy_kwh: 66 * 8, performance_ratio: 1 });
+  });
+
   it('needs the time zone of the participant', async () => {
     const other = await participant(db, { organisation_id: org, name: 'No zone', country: 'BE', geometry: { type: 'Point', coordinates: [4.35, 50.85] } });
     const device = await insert(db, 'devices', { organisation_id: org, participant_id: other, name: 'PV', device_type: 'solar', rated_power_kw: 3 });

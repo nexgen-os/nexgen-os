@@ -356,11 +356,14 @@ for whole days in the participant's time zone, in total and by month:
 | energy performance index | measured ÷ expected energy, the expected energy being the yield estimate's `production_energy` (with `yieldEstimateId`) |
 
 Only the hours where every series read has a value count, and their number
-is given: a missing reading is never a dark hour. The in-plane irradiance is
+is given: a missing reading is never a dark hour. An hour of energy that
+lacks a part of its values, and the hour a cumulative register falls silent
+in, are left out too: their energy is not that of the hour the irradiance
+is read over. The in-plane irradiance is
 a `measured` `poa_irradiance` on the system, or on its one array; without
 a sensor, the yield estimate's simulated irradiance of each array, weighted by
 power, and the answer says `irradiance: 'simulated'`. The result is an estimate
-of `solar` (`solar-iec61724-0.3.0`) whose inputs name each series read with
+of `solar` (`solar-iec61724-0.4.0`) whose inputs name each series read with
 its number of hours and its total: it says which readings it rests on, and a
 new computation that names it (`replaces`) replaces it. Named errors: `device_not_found`,
 `time_zone_required`, `series_not_found`, `irradiance_required`,

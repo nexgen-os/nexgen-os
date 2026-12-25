@@ -13,8 +13,9 @@
 // simulation, so neither is read here (`series_not_found` says so).
 //
 // They are computed on the hours where every series read has a value, so
-// that a missing reading never counts as a dark hour; how many hours that
-// is, is part of the answer. Months are cut in the participant's time zone. The
+// that a missing reading never counts as a dark hour; an hour of energy
+// measured in part is left out too, its irradiance being that of the whole
+// hour. How many hours that is, is part of the answer. Months are cut in the participant's time zone. The
 // in-plane irradiance is measured when a sensor on the system (or on its one
 // array) gives it, else the yield estimate's simulated irradiance of each array,
 // weighted by the arrays' power, and the answer says which. The result is an
@@ -24,7 +25,7 @@
 import type { Db } from '@nexgen-os/core';
 import { writeEstimate } from './estimates.js';
 
-export const PERFORMANCE_ENGINE_VERSION = 'solar-iec61724-0.3.0';
+export const PERFORMANCE_ENGINE_VERSION = 'solar-iec61724-0.4.0';
 const G_REF_W_M2 = 1000;
 
 export interface PerformanceRequest {
@@ -187,7 +188,7 @@ export async function performanceIndicators(db: Db, request: PerformanceRequest)
     irradiance: irradianceInputs,
     expected: expected ? { estimate_id: estimate!.id, ...summaryOf(expected) } : null,
     conventions: {
-      hours: 'hours where every series read has a value',
+      hours: 'hours where every series read has a value, an hour of energy measured in part left out',
       g_ref_w_m2: G_REF_W_M2,
       months: "cut in the participant's time zone",
     },
@@ -198,9 +199,21 @@ export async function performanceIndicators(db: Db, request: PerformanceRequest)
   return { estimateId, irradiance: source, total, months };
 }
 
-/** A series read hour by hour through `resample()`, keyed by the hour's start in milliseconds. */
+/**
+ * A series read hour by hour through `resample()`, keyed by the hour's start in
+ * milliseconds, less the hours whose energy is not that of the hour: an energy
+ * by interval that lacks a part of the hour's values, and the hour a cumulative
+ * register falls silent in, whose increment is that of the whole silence.
+ */
 async function readHourly(db: Db, seriesId: string, start: string, end: string): Promise<SeriesRead> {
-  const rows = (await db.query<{ bucket: string | Date; value: number }>(`select bucket, value from resample($1, $2, $3, '1 hour')`, [seriesId, start, end])).rows;
+  const rows = (await db.query<{ bucket: string | Date; value: number }>(
+    `select r.bucket, r.value
+       from (select *, lead(bucket) over (order by bucket) next_bucket from resample($1, $2, $3, '1 hour')) r
+       join series s on s.id = $1
+       join quantities q on q.code = s.quantity_code
+      where case when s.value_kind = 'cumulative' then r.next_bucket is null or r.next_bucket = r.bucket + interval '1 hour'
+                 else q.aggregation <> 'sum' or r.expected is null or r.samples >= r.expected end
+      order by r.bucket`, [seriesId, start, end])).rows;
   const values = new Map(rows.map((r) => [new Date(r.bucket).getTime(), r.value]));
   return { id: seriesId, samples: rows.length, total: round(rows.reduce((s, r) => s + r.value, 0)), values };
 }
