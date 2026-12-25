@@ -378,6 +378,20 @@ describe('on the full core: self-consumption measured or computed, batteries, pr
     expect(s).toEqual({ quantity_code: 'amount', currency: 'ZZZ' });
   });
 
+  it('gives no total when an hour of energy has no price, day by day as over the period', async () => {
+    // The next day injects 2 kWh in an hour the price series does not cover.
+    await db.query(`select store((select s.id from series s join meters m on m.id = s.object_id where m.participant_id = $1 and s.quantity_code = 'injection_energy'),
+                      array['2026-01-11T10:00:00Z']::timestamptz[], '{2}')`, [home]);
+    const two = (granularity: string | null) => compute('participant', home, 'injection_day_ahead_value', DAY[0], '2026-01-12T00:00:00Z', granularity).then(figure);
+    const byDay = await two('1 day');
+    expect(byDay.results.buckets.map((b) => b.value)).toEqual([expect.closeTo(0.05, 9), null]);
+    expect(byDay.results.total.value).toBeNull();
+    expect((await two(null)).results.total.value).toBeNull();
+    // A day without energy asks for no price: the total is that of the days that have some.
+    const quiet = await figure(await compute('participant', home, 'injection_day_ahead_value', '2026-01-09T00:00:00Z', DAY[1], '1 day'));
+    expect(quiet.results.total.value).toBeCloseTo(0.05, 9);
+  });
+
   it('refuses an otherwise formula that is not one, and two that read each other', async () => {
     const add = (variables: string, formula = 'a') => refusal(
       `insert into kpis.indicators (code, name, quantity_code, applies_to, formula, variables) values ('x_rate', 'X', 'ratio', '{participant}', $1, $2)`,

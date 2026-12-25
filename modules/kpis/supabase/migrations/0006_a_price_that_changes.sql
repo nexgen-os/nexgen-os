@@ -15,6 +15,10 @@
 -- reaches past the last day a pack decides a value is refused by
 -- parameter_of(), as month by month.
 --
+-- An hour of energy the weighting series gives no price leaves its bucket and
+-- the period without a value, as the module says; it stopped the computation
+-- with an error of the database that names nothing.
+--
 -- A figure names the version of the module that computed it: compute() wrote
 -- `kpis-0.3.0` whatever the version installed. Nothing stored changes; a
 -- figure over a period in which a price changes is worth computing again.
@@ -238,8 +242,8 @@ begin
       -- The period: the values of the buckets combined the same way.
       totals := totals || jsonb_build_object(vname, (
         select case when bool_or(e.value = 'null') then null
-                    else case combine when 'sum' then sum(e.value::text::float8) when 'mean' then avg(e.value::text::float8)
-                                      when 'max' then max(e.value::text::float8) else min(e.value::text::float8) end end
+                    else case combine when 'sum' then sum((e.value #>> '{}')::float8) when 'mean' then avg((e.value #>> '{}')::float8)
+                                      when 'max' then max((e.value #>> '{}')::float8) else min((e.value #>> '{}')::float8) end end
           from jsonb_each(bvars) e
           join unnest(starts::text[]) k(key) on k.key = e.key));
     else
@@ -316,6 +320,10 @@ begin
   end loop;
   if additive then
     select sum((e->>'value')::float8) into total from jsonb_array_elements(buckets) e;
+    -- An energy without its price in one bucket leaves the period without a value too.
+    if exists (select 1 from jsonb_each(prices) v where jsonb_typeof(totals->v.key) = 'null') then
+      total := null;
+    end if;
   else
     total := kpis.evaluate(ind.program, totals);
   end if;

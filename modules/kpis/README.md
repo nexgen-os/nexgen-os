@@ -64,7 +64,7 @@ A variable reads one of two things:
   "energy_price"}`: each read bucket weighted by the price of that bucket,
   the nearest price series of the object, its parents (`parents_of()`) or
   its organisation (`prices_required` without one); a bucket without a
-  price leaves its bucket without a value. Which way each variable was had
+  price leaves its bucket, and the period, without a value. Which way each variable was had
   — `measured`, `simulated` or `computed` — is in the figure's inputs
   (`read`), with the price series read (`prices`).
 - `{"parameter": "<attribute type>"}`: `parameter_of()` of the object at the
