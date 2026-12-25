@@ -35,7 +35,7 @@ export interface ReadingRequest {
   scope?: MandateScope;
   /** The step asked, an ISO 8601 duration (`PT30M`); the hub's own when absent. */
   step?: string;
-  /** The day the mandate must be in force; today by default. */
+  /** The day the mandate must be in force; today where the meter is by default. */
   on?: string;
 }
 
@@ -47,8 +47,8 @@ export interface ReadingRequest {
  */
 export async function authoriseReading(db: Db, request: ReadingRequest): Promise<MeterMandate | null> {
   const { rows } = await db.query<{ id: string | null }>(
-    `select grid.authorise_reading($1, $2, $3::date, $4::date, coalesce($5::date, current_date), $6, $7) id`,
-    [request.connectorId, request.meterId, request.from, request.to, request.on ?? null, request.scope ?? 'load_curve', request.step ?? null],
+    `select grid.authorise_reading($1, $2, $3::date, $4::date, p_scope => $5, p_granularity => $6${request.on ? ', p_on => $7::date' : ''}) id`,
+    [request.connectorId, request.meterId, request.from, request.to, request.scope ?? 'load_curve', request.step ?? null, ...(request.on ? [request.on] : [])],
   );
   const id = rows[0]?.id ?? null;
   if (id === null) return null;

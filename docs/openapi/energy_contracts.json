@@ -25,7 +25,7 @@
       "post": {
         "operationId": "energy_contracts.in_force",
         "summary": "energy_contracts.in_force()",
-        "description": "The contracts of a participant that price a flow (offtake, injection) on a day, in the order of the cascade: by ascending priority.",
+        "description": "The contracts of a participant that price a flow (offtake, injection) on a day, today where it is when none is given, in the order of the cascade: by ascending priority.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

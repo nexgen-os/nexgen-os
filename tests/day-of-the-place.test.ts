@@ -4,6 +4,7 @@
 // day on both sides of UTC.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
+import { authoriseReading, setDeviceStatus } from '@nexgen-os/core';
 import { freshDatabase, insert, one, organisation } from './helpers/db.js';
 
 let db: PGlite;
@@ -33,7 +34,7 @@ const place = (name: string, zone: string | null, fields: Record<string, unknown
   insert(db, 'participants', { organisation_id: org, project_id: project, name, country: 'ZZ', time_zone: zone, ...fields });
 
 beforeAll(async () => {
-  db = await freshDatabase(['billing', 'community', 'grid', 'kpis']);
+  db = await freshDatabase(['billing', 'community', 'energy_contracts', 'grid', 'kpis']);
   org = await organisation(db, 'A cooperative');
   await db.query(`insert into countries (code, name, currency, time_zones, region_level, pack_version, published_by)
                   values ('ZZ', 'Testland', 'EUR', '{Europe/Brussels,America/Guadeloupe}', 'region', '0.1.0', 'pack:zz')`);
@@ -183,5 +184,97 @@ describe('what is computed with it', () => {
     // One contract gives way to another on 1 July: the year is not paid at the first one's tariff, nor what follows the last.
     await expect(paid('2025-01-01T00:00:00+01:00', '2026-01-01T00:00:00+01:00')).rejects.toThrow(/^support_changes_in_period: .* on 2025-01-01 and on 2025-12-31; price each period apart$/);
     await expect(paid('2025-07-01T00:00:00+02:00', '2046-01-01T00:00:00+01:00')).rejects.toThrow(/^support_changes_in_period/);
+  });
+});
+
+// At any moment one of these two islands is on another day than UTC: the
+// first from 10:00 UTC on, the second until 11:00 UTC.
+describe.each(['Pacific/Kiritimati', 'Pacific/Pago_Pago'])('no day given is today where the object is, in %s', (zone) => {
+  let there: string;
+  /** A day there, counted from today. */
+  const day = async (offset = 0) => (await one<{ d: string }>(db, `select ((now() at time zone $1)::date + $2::int)::text d`, [zone, offset])).d;
+  const device = async (name: string, on: string | null = null) =>
+    (await one<{ id: string }>(db, `select install_device($1, 'solar', $2, null, 5, $3::date) id`, [there, name, on])).id;
+  const deviceOf = (id: string) => one<{ status: string; installed: string | null; removed: string | null }>(db,
+    'select status, installation_date::text installed, removal_date::text removed from devices where id = $1', [id]);
+  let serial = 0;
+  const meterThere = async () =>
+    (await one<{ id: string }>(db, `select declare_meter($1, $2, 'gs1_gsrn') id`, [there, `54${zone.length}${++serial}`.padEnd(18, '0')])).id;
+
+  beforeAll(async () => {
+    there = await place(`Atoll, ${zone}`, zone);
+  });
+
+  it('a device is retired, replaced and moved today, and never on a day that has not started there', async () => {
+    const today = await day();
+    const retired = await device('Retired');
+    await db.query('select retire_device($1)', [retired]);
+    expect(await deviceOf(retired)).toMatchObject({ status: 'removed', removed: today });
+
+    const old = await device('Replaced');
+    const next = (await one<{ id: string }>(db, 'select replace_device($1) id', [old])).id;
+    expect(await deviceOf(old)).toMatchObject({ status: 'removed', removed: today });
+    expect(await deviceOf(next)).toMatchObject({ status: 'in_service', installed: today });
+
+    const moved = await device('Moved');
+    await expect(setDeviceStatus(db, { device_id: moved, status: 'installed', on: await day(1) })).rejects.toThrow(/^device_day_invalid/);
+    expect(await setDeviceStatus(db, { device_id: moved, status: 'installed' })).toMatchObject({ status: 'installed', installation_date: today });
+    expect(await setDeviceStatus(db, { device_id: await device('Moved today'), status: 'installed', on: today })).toMatchObject({ installation_date: today });
+    expect((await deviceOf(await device('Installed today', today))).status).toBe('in_service');
+    expect((await deviceOf(await device('Installed tomorrow', await day(1)))).status).toBe('planned');
+  });
+
+  it('a device is replaced by a product that exists, or refused by name', async () => {
+    const kept = await device('Kept');
+    await expect(db.query('select replace_device($1, p_product_id => gen_random_uuid())', [kept])).rejects.toThrow(/^product_not_found/);
+    await expect(db.query(`select install_device($1, 'solar', 'Unknown', gen_random_uuid())`, [there])).rejects.toThrow(/^product_not_found/);
+    expect(await deviceOf(kept)).toMatchObject({ status: 'planned', removed: null });
+  });
+
+  it('a participant leaves and a meter closes today', async () => {
+    const leaver = await place(`Leaver, ${zone}`, zone);
+    await db.query('select leave_project($1)', [leaver]);
+    expect(await one(db, 'select leave_date::text d from participants where id = $1', [leaver])).toEqual({ d: await day() });
+    const meter = await meterThere();
+    await db.query('select close_meter($1)', [meter]);
+    expect(await one(db, 'select valid_to::text d from meters where id = $1', [meter])).toEqual({ d: await day() });
+  });
+
+  it('a mandate allows a reading from the day it starts to the day it ends where the meter is', async () => {
+    await db.query(`insert into sources (code, name, kind, auth, published_by) values ('zz_hub', 'Testland hub', 'api', 'mandate', 'pack:zz') on conflict do nothing`);
+    const connector = await insert(db, 'connectors', { organisation_id: org, source_code: 'zz_hub', name: `Hub, ${zone}` });
+    const reading = async (from: number, to: number) => {
+      const meter = await meterThere();
+      const mandate = await insert(db, 'grid.mandates', {
+        organisation_id: org, meter_id: meter, operator: 'zz_operator', scope: ['load_curve'], granularity: 'PT15M', purpose: 'study',
+        status: 'approved', valid_from: await day(from), valid_to: await day(to), decided_at: new Date().toISOString(),
+      });
+      return { mandate, ask: () => authoriseReading(db, { connectorId: connector, meterId: meter, from: '2025-01-01', to: '2025-02-01' }) };
+    };
+    await db.query(`insert into grid.operators (code, country, name, kind, published_by) values ('zz_operator', 'ZZ', 'Testland grid', 'dso', 'pack:zz') on conflict do nothing`);
+    const ended = await reading(-10, 0);
+    await expect(ended.ask()).rejects.toThrow(/^mandate_expired/);
+    const toCome = await reading(1, 10);
+    await expect(toCome.ask()).rejects.toThrow(/^mandate_missing/);
+    const lastDay = await reading(0, 1);
+    expect(await lastDay.ask()).toMatchObject({ id: lastDay.mandate });
+  });
+
+  it('the contracts and the support in force are the ones of today', async () => {
+    const contract = (from: string, to: string | null, name: string) => insert(db, 'energy_contracts.contracts', {
+      participant_id: there, kind: 'supply', flow: 'offtake', valid_from: from, valid_to: to, reference: name,
+    });
+    await contract(await day(-10), await day(), 'until today');
+    await contract(await day(), await day(1), 'today');
+    await contract(await day(1), null, 'from tomorrow');
+    expect((await db.query(`select reference from energy_contracts.in_force($1, 'offtake')`, [there])).rows).toEqual([{ reference: 'today' }]);
+
+    const pv = await device('Supported');
+    await db.query(`insert into grid.support_schemes (code, country, name, kind, device_types, duration_years, source_code, reference, published_by)
+                    values ('zz_today', 'ZZ', 'Testland tariff', 'feed_in_tariff', '{solar}', 20, 'zz_law', 'Article 2', 'pack:zz') on conflict do nothing`);
+    await insert(db, 'grid.support_contracts', { device_id: pv, scheme: 'zz_today', valid_from: await day(-10), valid_to: await day(), tariff: 100 });
+    await insert(db, 'grid.support_contracts', { device_id: pv, scheme: 'zz_today', valid_from: await day(), valid_to: await day(1), tariff: 80 });
+    await insert(db, 'grid.support_contracts', { device_id: pv, scheme: 'zz_today', valid_from: await day(1), tariff: 60 });
+    expect((await one<{ s: { tariff: number } }>(db, 'select grid.support_of($1) s', [pv])).s.tariff).toBe(80);
   });
 });

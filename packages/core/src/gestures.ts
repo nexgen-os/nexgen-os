@@ -339,13 +339,14 @@ export type DeviceStatus = 'installed' | 'in_service' | 'out_of_service';
  * date; installed to in service, or out of service when it failed its
  * commissioning; in service to out of service and back. Refuses
  * `device_status_invalid`, `device_day_invalid`, `device_retired`,
- * `device_not_found`, `not_allowed`. Returns where the device stands.
+ * `device_not_found`, `not_allowed`. Without a day, the database takes
+ * today where the device is. Returns where the device stands.
  */
 export async function setDeviceStatus(
   db: Db,
   d: { device_id: string; status: DeviceStatus; on?: string },
 ): Promise<{ id: string; status: string; installation_date: string | null }> {
-  await db.query('select set_device_status($1, $2, coalesce($3::date, current_date))', [d.device_id, d.status, d.on ?? null]);
+  await db.query(`select set_device_status($1, $2${d.on ? ', $3::date' : ''})`, [d.device_id, d.status, ...(d.on ? [d.on] : [])]);
   return first(db, 'select id::text, status, installation_date::text from devices where id = $1', [d.device_id]);
 }
 

@@ -32,7 +32,7 @@ stays the grid's (`grid.support_contracts`,
 
 | Function | Does |
 |---|---|
-| `energy_contracts.in_force(participant, flow, on)` | the contracts of a participant that price a flow on a day, in the order of the cascade |
+| `energy_contracts.in_force(participant, flow, on)` | the contracts of a participant that price a flow on a day (today where it is when none is given), in the order of the cascade |
 | `energy_contracts.price_at(contract, component, at)` | the price a contract sets for a component at an instant, with its unit, its currency, the signal and the index read; null when no signal holds then |
 
 **What a settlement program reads.** The words are those of the

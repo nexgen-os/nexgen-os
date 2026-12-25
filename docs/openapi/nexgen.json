@@ -692,7 +692,7 @@
       "post": {
         "operationId": "nexgen.close_meter",
         "summary": "nexgen.close_meter()",
-        "description": "Ends the period an identifier names a connection point: the register retired it. Refuses meter_not_open.",
+        "description": "Ends the period an identifier names a connection point, today where it is when no day is given: the register retired it. Refuses meter_not_open.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -2181,7 +2181,7 @@
       "post": {
         "operationId": "nexgen.install_device",
         "summary": "nexgen.install_device()",
-        "description": "Installs a device behind the meters of a participant, as an instance of a product when one is named (its manufacturer, model and power by default), else with the manufacturer, model and serial number of its nameplate. In the status given, else planned until its installation date. Refuses participant_not_found, device_type_unknown, product_not_found, participant_group_carries. Returns its id.",
+        "description": "Installs a device behind the meters of a participant, as an instance of a product when one is named (its manufacturer, model and power by default), else with the manufacturer, model and serial number of its nameplate. In the status given, else planned until its installation date starts where the participant is. Refuses participant_not_found, device_type_unknown, product_not_found, participant_group_carries. Returns its id.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -2701,7 +2701,7 @@
       "post": {
         "operationId": "nexgen.leave_project",
         "summary": "nexgen.leave_project()",
-        "description": "A participant leaves its project on a day; it may join again later. Refuses participant_not_in_project.",
+        "description": "A participant leaves its project on a day, today where it is when none is given; it may join again later. Refuses participant_not_in_project.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -4068,7 +4068,7 @@
       "post": {
         "operationId": "nexgen.replace_device",
         "summary": "nexgen.replace_device()",
-        "description": "Replaces a device on a day: a new device of the same participant (of another product when one is named), installed the day the old one is retired. Refuses device_retired. Returns the new id.",
+        "description": "Replaces a device on a day, today where it is when none is given: a new device of the same participant (of another product when one is named), installed the day the old one is retired. Refuses device_not_found, device_retired, product_not_found. Returns the new id.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -4292,7 +4292,7 @@
       "post": {
         "operationId": "nexgen.retire_device",
         "summary": "nexgen.retire_device()",
-        "description": "Takes a device out on a day: status removed, removal date set; its series take no value after it. Refuses device_retired.",
+        "description": "Takes a device out on a day, today where it is when none is given: status removed, removal date set; its series take no value after it. Refuses device_not_found, device_retired.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -5103,7 +5103,7 @@
       "post": {
         "operationId": "nexgen.set_device_status",
         "summary": "nexgen.set_device_status()",
-        "description": "Moves a device on a day by a named transition: planned to installed or in_service (the day becomes its installation date), installed to in_service or out_of_service, in_service to out_of_service and back. Refuses device_not_found, device_retired, device_status_invalid (another move, or removed, which is retire_device()'s), device_day_invalid (a day to come, or before its installation), not_allowed (a person who reads the device without the right to change it).",
+        "description": "Moves a device on a day, today where it is when none is given, by a named transition: planned to installed or in_service (the day becomes its installation date), installed to in_service or out_of_service, in_service to out_of_service and back. Refuses device_not_found, device_retired, device_status_invalid (another move, or removed, which is retire_device()'s), device_day_invalid (a day that has not started where the device is, or before its installation), not_allowed (a person who reads the device without the right to change it).",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

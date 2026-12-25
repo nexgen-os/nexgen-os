@@ -516,7 +516,8 @@ same check.
   is the moment to ask it for a day, and `parameter_changes(kind, id, types,
   from, to)` the moments within a period at which a value it may read starts
   or ends: a figure over the period weighs each part at its own. A figure
-  records what it read.
+  records what it read. A gesture asked without a day (a device retired, a
+  meter closed, a reading under mandate) takes today where its object is.
 
 All three are written by the packs (`nexgen-os pack build`) and read by
 everyone signed in.

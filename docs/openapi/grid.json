@@ -25,7 +25,7 @@
       "post": {
         "operationId": "grid.authorise_reading",
         "summary": "grid.authorise_reading()",
-        "description": "The one mandate check: what a connector asks before reading a meter. When its source reads under mandate (sources.auth = mandate), the approved mandate its organisation holds on the meter, valid on the day, whose data period covers the readings asked for, whose scope holds what is read (load_curve by default) and whose granularity is as fine as the step asked (an ISO 8601 duration) — its id; null when the source needs none. Refuses connector_not_found, meter_not_found, object_in_other_organisation, invalid_duration, mandate_missing, mandate_expired, mandate_scope.",
+        "description": "The one mandate check: what a connector asks before reading a meter. When its source reads under mandate (sources.auth = mandate), the approved mandate its organisation holds on the meter, valid on the day (today where the meter is when none is given), whose data period covers the readings asked for, whose scope holds what is read (load_curve by default) and whose granularity is as fine as the step asked (an ISO 8601 duration) — its id; null when the source needs none. Refuses connector_not_found, meter_not_found, object_in_other_organisation, invalid_duration, mandate_missing, mandate_expired, mandate_scope.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -655,7 +655,7 @@
       "post": {
         "operationId": "grid.support_of",
         "summary": "grid.support_of()",
-        "description": "The support contract a device is under on a day: scheme, kind and formula, tariff in the currency of its country, period, references; and negative_price_stop — whether the scheme's rule holding that day obliges a device of its rated power to stop while the price is negative, with the threshold and its legal reference. Null when the device has no contract that day.",
+        "description": "The support contract a device is under on a day, today where it is when none is given: scheme, kind and formula, tariff in the currency of its country, period, references; and negative_price_stop — whether the scheme's rule holding that day obliges a device of its rated power to stop while the price is negative, with the threshold and its legal reference. Null when the device has no contract that day.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

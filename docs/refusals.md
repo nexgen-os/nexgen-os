@@ -122,7 +122,7 @@ own README.
 | `participant_parent_not_a_group` | `nexgen.participants_check()` | — |
 | `place_invalid` | `nexgen.place_check()` | a place is a JSON object<br>identifiers is an array of {scheme, value} |
 | `place_key_unknown` | `nexgen.place_check()` | … |
-| `product_not_found` | `nexgen.install_device()` | … |
+| `product_not_found` | `nexgen.install_device()`, `nexgen.replace_device()` | … |
 | `production_on_meter` | `nexgen.series_check()` | a meter measures offtake and injection; production is a series of the device that produces |
 | `project_in_other_organisation` | `nexgen.invitations_check()` | … |
 | `project_kind_foreign` | `nexgen.projects_check()` | … is a frame of …, the project is in … |
