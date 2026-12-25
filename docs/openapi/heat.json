@@ -574,7 +574,7 @@
       "post": {
         "operationId": "heat.series_total",
         "summary": "heat.series_total()",
-        "description": "The sum over [from, to) of one series, read day by day (resample) in the time zone of its participant: {series_id, kwh, days, days_expected}, or {lacks: days, ...} when a day has no value. Read by heat.measured_total() and heat.energy_reuse_factor(); stored nowhere.",
+        "description": "The sum over [from, to) of one series, read day by day (resample) in the time zone of its participant: {series_id, kwh, days, days_expected}, or {lacks: days, ...} when a day has no value or, for a series of a regular step, a part of its values; days counts the whole ones. A cumulative register counts a day with a value. Read by heat.measured_total() and heat.energy_reuse_factor(); stored nowhere.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

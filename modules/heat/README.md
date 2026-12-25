@@ -158,8 +158,12 @@ select heat.energy_reuse_factor('<data centre>', '2026-01-12', '2026-01-15');
 
 Every total is the sum of one series over local days,
 `heat.series_total(series, participant, from, to)`, which
-`heat.measured_total()` reads too. An agent reads the factor as the person
-through the MCP server (`heat_energy_reuse_factor`).
+`heat.measured_total()` reads too. A day counts when it is whole: a series
+of a regular step (hourly, by the quarter hour) that lacks a part of the
+values of a day lacks that day. A cumulative register, whose increment
+spans a silence, and a series without a regular step count a day with a
+value. An agent reads the factor as the person through the MCP server
+(`heat_energy_reuse_factor`).
 
 ## What a site recovered against what it could
 

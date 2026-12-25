@@ -70,6 +70,30 @@ describe('the seasonal performance factor of a heat pump', () => {
       .toEqual([['heat_energy', 'days', 3, 4], ['consumption_energy', 'days', 3, 4]]);
   });
 
+  it('takes a day measured in part for a missing day, never for a whole one', async () => {
+    // 10 kWh of heat and 4 kWh of electricity an hour, over 20 and 21 January; the heat is silent from 1 a.m. on the 21st.
+    const hours = (n: number, value: number) =>
+      Array.from({ length: n }, (_, i) => ({ at: new Date(Date.parse('2026-01-20T00:00:00Z') + i * 3_600_000).toISOString(), value }));
+    const plant = (await one<{ id: string }>(db,
+      `select install_device((select participant_id from devices where id = $1), 'heat_pump', 'Hourly heat pump', null, 50, '2025-01-01') id`, [pump])).id;
+    await db.query(`insert into heat.devices (id, role, carrier) values ($1, 'source', 'water')`, [plant]);
+    const hourly = (quantity: string, values: { at: string; value: number }[]) =>
+      store(db, { object_kind: 'device', object_id: plant, quantity_code: quantity, step: '1 hour' }, values);
+    await hourly('heat_energy', hours(25, 10));
+    await hourly('consumption_energy', hours(48, 4));
+
+    const r = await spf(plant, '2026-01-20T00:00:00Z', '2026-01-22T00:00:00Z');
+    expect(r).toMatchObject({ spf: null, heat_kwh: null, electricity_kwh: 192,
+      missing: [{ quantity_code: 'heat_energy', lacks: 'days', days: 1, days_expected: 2 }] });
+
+    // Every hour there: 480 / 192 = 2.5. The first day alone was whole all along.
+    expect((await spf(plant, '2026-01-20T00:00:00Z', '2026-01-21T00:00:00Z')).spf).toBe(2.5);
+    await hourly('heat_energy', hours(48, 10));
+    expect(await spf(plant, '2026-01-20T00:00:00Z', '2026-01-22T00:00:00Z')).toMatchObject({ spf: 2.5, heat_kwh: 480, missing: [] });
+    // A period that starts and ends within a day expects the hours it holds.
+    expect((await spf(plant, '2026-01-20T06:00:00Z', '2026-01-21T12:00:00Z')).heat_kwh).toBe(300);
+  });
+
   it('is refused by name', async () => {
     expect(await refusal(() => spf(boiler))).toBe('device_not_found');
     expect(await refusal(() => spf(pump, TO, FROM))).toBe('period_invalid');
