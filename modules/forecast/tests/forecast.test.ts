@@ -118,7 +118,7 @@ describe('an issue', () => {
   it('says where it comes from: what it read, as of when, and what it wrote', async () => {
     const f = await one<{ provenance: string; inputs: Record<string, any>; results: Record<string, any>; forecast_series_id: string }>(
       db, 'select provenance, inputs, results, forecast_series_id from forecast.forecasts where id = $1', [seasonal]);
-    expect(f.provenance).toBe('forecast.issue 0.5.0');
+    expect(f.provenance).toBe('forecast.issue 0.6.0');
     expect(f.forecast_series_id).toBe(seasonalSeries);
     expect(f.inputs).toMatchObject({ series_id: series, method: 'seasonal_naive', season: '1 day', horizon: '1 day', history: '28 days', last_observed: { value: 24 } });
     expect(new Date(f.inputs.last_observed.at).toISOString()).toBe(at(47));
@@ -181,5 +181,36 @@ describe('an issue', () => {
       expect(await refusal(() => createForecast(db, { seriesId: series, method: 'naive', horizon: '1 day' }))).toMatch(/object_not_found|row-level security/);
       expect((await db.query('select code from forecast.methods')).rows).toHaveLength(2);
     });
+  });
+});
+
+describe('a series every ten seconds', () => {
+  // Twelve and a half days hold 108 000 values, more than window() gives unless told: the power of a day repeated, 100 kW more each day.
+  const END = '2026-03-14T12:00:00.000Z';
+  let fast: string;
+
+  beforeAll(async () => {
+    fast = (await one<{ id: string }>(db, `select series_ensure('participant', $1, 'power', 'measured', 'instant', '10 seconds') id`, [home])).id;
+    await db.query(
+      `select store($1, array_agg(at order by at), array_agg(extract(hour from at at time zone 'UTC')::float8 + 100 * (at::date - '2026-03-02'::date) order by at))
+         from generate_series('2026-03-02T00:00:00Z'::timestamptz, $2::timestamptz - interval '10 seconds', interval '10 seconds') at`, [fast, END]);
+  });
+
+  it('is forecast from its last value observed, not from the hundred thousandth', async () => {
+    const naive = await issueForecast(db, await createForecast(db, { seriesId: fast, method: 'naive', horizon: '1 minute' }), END);
+    const last = await forecastAt(db, naive, DAY1, '2026-03-15T00:00:00Z');
+    expect(last).toHaveLength(6);
+    expect(last[0]).toMatchObject({ at: END, value: 1211 });
+    // One day earlier, the hour from noon was 12 kW and eleven days of rise.
+    const seasonal = await issueForecast(db, await createForecast(db, { seriesId: fast, method: 'seasonal_naive', horizon: '1 hour', season: '1 day' }), END);
+    const values = await forecastAt(db, seasonal, DAY1, '2026-03-15T00:00:00Z');
+    expect(values).toHaveLength(360);
+    expect(new Set(values.map((v) => v.value))).toEqual(new Set([1112]));
+  });
+
+  it('is measured against every value of the period', async () => {
+    const forecast = await createForecast(db, { seriesId: fast, method: 'naive', horizon: '13 days' });
+    await issueForecast(db, forecast, '2026-03-02T00:00:10Z');
+    expect((await forecastAccuracy(db, forecast, DAY1, END)).pairs).toBe(107_999);
   });
 });
