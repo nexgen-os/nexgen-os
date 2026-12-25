@@ -99,6 +99,13 @@ describe('heating_need', () => {
     const shed = (await one<{ id: string }>(db, `select building.add_building($1, 'Shed') id`, [house])).id;
     expect(await need(shed)).toMatchObject({ kwh: null, h_t_w_per_k: null, degree_days: 10 });
     await expect(need(block, null)).rejects.toThrow(/base_required/);
+    // An installation without the module that reads the degree-days.
+    await db.exec('begin; drop function weather.degree_days(uuid, timestamptz, timestamptz, double precision, text) cascade');
+    try {
+      await expect(need(block)).rejects.toThrow(/^weather_module_required/);
+    } finally {
+      await db.exec('rollback');
+    }
   });
 });
 

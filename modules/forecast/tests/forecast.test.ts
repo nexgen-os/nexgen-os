@@ -84,6 +84,11 @@ describe('a forecast', () => {
     const steady = await createForecast(db, { seriesId: irregular, method: 'naive', horizon: '1 day' });
     expect(await refusal(() => issueForecast(db, cumulative, DAY3))).toBe('value_kind_unsupported');
     expect(await refusal(() => issueForecast(db, steady, DAY3))).toBe('step_required');
+    // A forecast continues what was measured or simulated, never what was asked of a device.
+    const { seriesId: asked } = await store(db, { object_kind: 'participant', object_id: home, quantity_code: 'consumption_energy', step: '1 hour', kind: 'setpoint', name: 'plan' },
+      [{ at: at(0), value: 1 }]);
+    const continued = await createForecast(db, { seriesId: asked, method: 'naive', horizon: '1 day' });
+    expect(await refusal(() => issueForecast(db, continued, DAY3))).toBe('series_kind_unsupported');
     const naive = await createForecast(db, { seriesId: series, method: 'naive', horizon: '1 day', history: '1 day' });
     expect(await refusal(() => issueForecast(db, naive, '2026-01-01T00:00:00Z'))).toBe('history_required');
     expect(await refusal(() => forecastAccuracy(db, naive, DAY3, DAY4))).toBe('forecast_not_issued');

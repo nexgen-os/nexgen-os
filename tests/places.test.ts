@@ -69,6 +69,12 @@ describe('a participant from the standard shape of a place', () => {
     await expect(db.query(`select join_project($1, 'X', '{"country": "ZZ", "region": "ZZ-SO"}')`, [project])).rejects.toThrow(/region_unknown/);
     await expect(db.query(`select join_project($1, 'X', '{"country": "ZZ", "municipality_code": "123"}')`, [project])).rejects.toThrow(/place_key_unknown: municipality_code/);
     await expect(db.query(`select join_project($1, 'X', '{"country": "ZZ", "region": "QQ-NO"}')`, [project])).rejects.toThrow(/participants_region_format/);
+    for (const wrong of ['["ZZ"]', '{"country": "ZZ", "identifiers": {"osm": "node/42"}}']) {
+      await expect(db.query(`select join_project($1, 'X', $2)`, [project, wrong]), wrong).rejects.toThrow(/^place_invalid/);
+    }
+    // A bow tie: two edges cross, in its plane as in any other.
+    const crossed = { type: 'Polygon', coordinates: [[[4.35, 50.84], [4.36, 50.85], [4.36, 50.84], [4.35, 50.85], [4.35, 50.84]]] };
+    await expect(db.query(`select join_project($1, 'X', $2)`, [project, { country: 'ZZ', geometry: crossed }])).rejects.toThrow(/^invalid_geometry: Self-intersection/);
   });
 
   it('is placed again by a geocoder: the keys given replace, the others stay, the country never moves', async () => {

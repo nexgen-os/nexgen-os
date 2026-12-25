@@ -198,6 +198,10 @@ describe('gaps', () => {
       { gap_from: '2026-05-06T08:30:00.000Z', gap_to: '2026-05-06T09:00:00.000Z', missing: 2 },
       { gap_from: '2026-05-06T09:15:00.000Z', gap_to: '2026-05-06T09:30:00.000Z', missing: 1 },
     ]);
+    // Readings that come when they come have no step a gap would be counted in.
+    const { seriesId } = await store(db, { object_kind: 'device', object_id: meter, quantity_code: 'temperature', value_kind: 'instant', name: 'by hand' },
+      [{ at: '2026-05-06T08:07:00Z', value: 1 }]);
+    await expect(coverage(db, seriesId, '2026-05-06T08:00:00Z', '2026-05-06T10:00:00Z')).rejects.toThrow(/^series_step_required/);
   });
 
   it('are filled on read, flagged estimated, and nothing is written', async () => {

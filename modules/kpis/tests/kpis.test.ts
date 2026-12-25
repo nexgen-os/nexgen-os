@@ -131,6 +131,12 @@ describe('the evaluator', () => {
     expect(await add('{"min": {"quantity": "energy"}}', 'min')).toBe('variable_invalid');
   });
 
+  it('refuses to evaluate a formula without the value of one of its variables, where a null value is an empty answer', async () => {
+    const program = `select kpis.evaluate(kpis.compile('a + b', '{"a": {}, "b": {}}'), $1)`;
+    expect(await refusal(program, ['{"a": 1}'])).toBe('variable_missing');
+    expect(await evaluate('a + b', { a: 1, b: null })).toBeNull();
+  });
+
   it('keeps the program of every indicator it publishes', async () => {
     const rows = await q<{ code: string; program: string[] }>('select code, program from kpis.indicators order by code');
     expect(rows.length).toBeGreaterThanOrEqual(15);
@@ -298,6 +304,7 @@ describe('targets, a portfolio, a report', () => {
     expect(community.find((r) => r.indicator_code === 'peak_offtake_power')?.value).toBe(5);
     expect(await refusal(`insert into kpis.templates (code, name, layout) values ('t', 'T', '{"sheets": [{"name": "S", "sections": [{"name": "A", "indicators": ["nothing"]}]}]}')`))
       .toBe('indicator_unknown');
+    expect(await refusal(`select * from kpis.report('no_such_report', 'project', $1, $2, $3)`, [project, FROM, TO])).toBe('template_unknown');
   });
 });
 

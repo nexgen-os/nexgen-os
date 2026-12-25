@@ -265,7 +265,16 @@ describe('a default that holds for a condition', () => {
       .rejects.toThrow(/invalid_identifier: 12 is not a valid zz_municipality/);
     await expect(db.query(`insert into regions (code, country, name, kind, published_by) values ('ZZ-0003', 'ZZ', 'Orphan', 'municipality', 'pack:zz')`))
       .rejects.toThrow(/regions_code_format/);
+    await db.query(`insert into countries (code, name, currency, region_level, pack_version, published_by) values ('QM', 'Codeless', 'ZZZ', 'region', '0.1.0', 'pack:qm')`);
+    await expect(db.query(`insert into regions (code, country, name, kind, published_by) values ('QM-0001', 'QM', 'Somewhere', 'municipality', 'pack:qm')`))
+      .rejects.toThrow(/^municipality_scheme_required: QM/);
     // A place names a subdivision as its region, never a municipality.
     await expect(participant(db, { organisation_id: org, name: 'Misplaced', country: 'ZZ', region: 'ZZ-0001' })).rejects.toThrow(/region_format|region_unknown/);
+  });
+
+  it('counts in a currency of ISO 4217, never in the pattern the units are copied from', async () => {
+    for (const code of [null, 'eur', 'EURO', 'XXX']) {
+      await expect(db.query('select currency_units($1)', [code]), String(code)).rejects.toThrow(/^currency_invalid/);
+    }
   });
 });
