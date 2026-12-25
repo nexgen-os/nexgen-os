@@ -235,6 +235,11 @@ describe('support schemes', () => {
       'select grid.injection_revenue($1, $2, $3, $4, $5) r', [pv, injection, on, '2027-06-01 13:00+00', withPrice ? price : null])).r;
     await expect(revenue('2027-06-01 10:00+00', false)).rejects.toThrow(/price_series_required/);
     expect(await revenue('2027-06-01 10:00+00', true)).toMatchObject({ injected_kwh: 370, paid_kwh: 220, stopped_kwh: 150, revenue: 22, currency: 'ZZD' });
+    // An hour of injection whose price is missing is not taken for a positive one; one without injection asks for none.
+    await db.query(`delete from series_values where series_id = $1 and at = '2027-06-01 12:00+00'`, [price]);
+    await expect(revenue('2027-06-01 10:00+00', true)).rejects.toThrow(/^series_incomplete: price series .* has no value in 1 of the hours/);
+    await db.query(`update series_values set value = 0 where series_id = $1 and at = '2027-06-01 12:00+00'`, [injection]);
+    expect(await revenue('2027-06-01 10:00+00', true)).toMatchObject({ injected_kwh: 250, paid_kwh: 100, stopped_kwh: 150, revenue: 10 });
     // The rule that obliges it to stop starts on 1 January 2027: a period that crosses it is priced in two.
     await expect(revenue('2026-12-31 23:00+00', true)).rejects.toThrow(/^support_changes_in_period: .* on 2026-12-31 and on 2027-06-01/);
 
