@@ -98,8 +98,9 @@ needs. Everything it reads is data, said in its inputs:
   assumed: they depend on the grid of the place) and the most points
   (`bounds.maxPoints`, the number of vehicles by default);
 - the **power of the connection**: `bounds.connectionKw`, or the sum of the
-  `subscribed_power` attributes of the meters of the subject, each named in
-  the inputs; less `bounds.baseLoadKw`, what the other loads of the place
+  `subscribed_power` attributes of the electricity meters the subject draws
+  through today (not one closed, to come, or that only injects), each named
+  in the inputs; less `bounds.baseLoadKw`, what the other loads of the place
   take at most.
 
 Each candidate is run at a step of 15 minutes over three days of the same

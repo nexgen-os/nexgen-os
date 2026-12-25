@@ -29,7 +29,7 @@
 
 import type { Db } from '@nexgen-os/core';
 
-export const CHARGING_ENGINE_VERSION = 'charging-size-0.3.0';
+export const CHARGING_ENGINE_VERSION = 'charging-size-0.3.1';
 export const RECOMMENDED_FOR = ['demand_served', 'max_power'] as const;
 export type Criterion = (typeof RECOMMENDED_FOR)[number];
 
@@ -132,13 +132,20 @@ export function simulate(vehicles: Vehicles[], points: number, powerKw: number, 
   };
 }
 
-/** The power of the connection: stated, or the subscribed power of the meters of the subject, with where it came from. */
+/**
+ * The power of the connection: stated, or the subscribed power of the
+ * electricity meters the subject takes from the grid through today, with
+ * where it came from. A meter closed or not open yet, one that only injects
+ * and one of gas, heat or water carry no power a charge point could draw.
+ */
 async function connectionOf(db: Db, request: SizeRequest): Promise<{ kw: number; from: unknown }> {
   if (request.bounds.connectionKw !== undefined) return { kw: request.bounds.connectionKw, from: { level: 'request' } };
   const meters = (await db.query<{ id: string }>(
-    request.subject.kind === 'participant'
-      ? 'select id from meters where participant_id = $1 order by id'
-      : 'select m.id from meters m join participants p on p.id = m.participant_id where p.project_id = $1 order by m.id',
+    `select m.id from meters m cross join lateral day_at('meter', m.id, now()) today
+      where m.${request.subject.kind === 'participant' ? 'participant_id' : 'project_id'} = $1
+        and m.resource = 'electricity' and m.direction <> 'injection'
+        and (m.valid_from is null or m.valid_from <= today) and (m.valid_to is null or m.valid_to > today)
+      order by m.id`,
     [request.subject.id])).rows;
   let kw = 0;
   const from: unknown[] = [];
@@ -148,7 +155,7 @@ async function connectionOf(db: Db, request: SizeRequest): Promise<{ kw: number;
     kw += Number(value);
     from.push({ meter_id: m.id, attribute: 'subscribed_power', value: Number(value) });
   }
-  if (!from.length) throw new Error('connection_power_required: no meter of the subject has a subscribed_power, and the bounds do not state connectionKw');
+  if (!from.length) throw new Error('connection_power_required: no electricity meter the subject draws through today has a subscribed_power, and the bounds do not state connectionKw');
   return { kw, from };
 }
 

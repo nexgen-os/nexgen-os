@@ -195,9 +195,29 @@ describe('the charge points of a small car park', () => {
     expect(r.recommended!.points).toBe(8);
     expect(r.recommended!.peak_kw).toBeLessThanOrEqual(40);
     const row = await one<Record<string, any>>(db, 'select criterion, provenance, inputs from charging.estimates where id = $1', [r.estimateId]);
-    expect(row.provenance).toBe('charging-size-0.3.0');
+    expect(row.provenance).toBe('charging-size-0.3.1');
     expect(row.inputs.connection_kw).toBe(40);
     expect(row.inputs.connection_from).toEqual([{ meter_id: meter, attribute: 'subscribed_power', value: 40 }]);
+  });
+
+  it('counts the connection in place today: not a meter closed, to come, that only injects, or of gas', async () => {
+    const others: [string, Record<string, unknown>][] = [
+      ['2002', { valid_from: '2020-01-01', valid_to: '2026-01-01' }], ['2003', { valid_from: '2999-01-01' }],
+      ['2004', { direction: 'injection' }], ['2005', { resource: 'gas' }],
+    ];
+    const added: string[] = [];
+    for (const [identifier, fields] of others) {
+      const id = await insert(db, 'meters', { organisation_id: org, participant_id: carPark, identifier, scheme: 'zz_ean', ...fields });
+      await db.query(`select set_attribute('meter', $1, 'subscribed_power', '40'::jsonb, null, null, 'the connection contract')`, [id]);
+      added.push(id);
+    }
+    for (const subject of [{ kind: 'participant' as const, id: carPark }, { kind: 'project' as const, id: project }]) {
+      const r = await size(db, { subject, criterion: 'max_power', vehicles, bounds: { powersKw: [11], maxPoints: 20 } });
+      expect(r.recommended, subject.kind).toMatchObject({ points: 3, installed_kw: 33 });
+      expect((await one<{ inputs: Record<string, unknown> }>(db, 'select inputs from charging.estimates where id = $1', [r.estimateId])).inputs)
+        .toMatchObject({ connection_kw: 40, connection_from: [{ meter_id: meter }] });
+    }
+    await db.query('delete from meters where id = any($1)', [added]);
   });
 
   it('recommends the largest installed power the connection allows for max_power', async () => {
