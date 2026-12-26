@@ -59,6 +59,8 @@ describe('reading a PV*SOL study', () => {
     expect(() => readPvsolStudy(new TextEncoder().encode('Project;Participant\n'))).toThrow(/^pvsol_unreadable: not a ZIP archive/);
     expect(() => readPvsolStudy(zip([{ name: 'xl/workbook.xml', data: '<workbook/>' }]))).toThrow(/^pvsol_unreadable: the archive holds no Project.xml/);
     expect(() => readPvsolStudy(zip([{ name: 'Project.xml', data: '<PVData><PVModule></PVData>' }]))).toThrow(/^pvsol_unreadable: Project.xml holds an unexpected <\/PVData>/);
+    const damaged = zip([{ name: 'Project.xml', data: '<PVData></PVData>'.repeat(50) }]);
+    expect(() => readPvsolStudy(damaged.fill(0xff, 41, 60))).toThrow(/^pvsol_unreadable: Project.xml is damaged/);
     expect([isPvsolFileName('Roof.PVPRJ'), isPvsolFileName('roof.xlsx')]).toEqual([true, false]);
   });
 });

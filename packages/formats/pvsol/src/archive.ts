@@ -8,6 +8,19 @@
 
 import { inflateRawSync } from 'node:zlib';
 
+/** The most bytes one entry of a study holds once inflated: a file made to fill the memory stops there. */
+export const MAX_ENTRY_BYTES = 256 * 1024 * 1024;
+
+/** The bytes of a deflated entry, refused by name when it is damaged or longer than `MAX_ENTRY_BYTES`. */
+function inflate(data: Buffer, name: string): Buffer {
+  try {
+    return inflateRawSync(data, { maxOutputLength: MAX_ENTRY_BYTES });
+  } catch (e) {
+    if ((e as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE') throw new Error(`pvsol_too_large: ${name} holds more than ${MAX_ENTRY_BYTES} bytes once inflated`);
+    throw new Error(`pvsol_unreadable: ${name} is damaged`);
+  }
+}
+
 /** The entries of a ZIP archive by their base name in lower case, inflated on demand. */
 export function zipEntries(bytes: Uint8Array): Map<string, { name: string; read: () => Buffer }> {
   const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -29,10 +42,11 @@ export function zipEntries(bytes: Uint8Array): Map<string, { name: string; read:
     const local = buf.readUInt32LE(at + 42);
     const name = buf.subarray(at + 46, at + 46 + nameLength).toString('utf8').replace(/\\/g, '/');
     const read = () => {
+      if (local + 30 > buf.length) throw new Error(`pvsol_unreadable: ${name} is damaged`);
       const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
       const data = buf.subarray(start, start + size);
       if (method === 0) return Buffer.from(data);
-      if (method === 8) return inflateRawSync(data);
+      if (method === 8) return inflate(data, name);
       throw new Error(`pvsol_unreadable: ${name} is compressed by method ${method}`);
     };
     if (!name.endsWith('/')) entries.set(name.slice(name.lastIndexOf('/') + 1).toLowerCase(), { name, read });

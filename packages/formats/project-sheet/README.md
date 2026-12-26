@@ -45,8 +45,9 @@ days, months and years) as the day it counts, from the workbook's 1900 or
 spreadsheet — an identifier typed as a number — and is reported as
 `number_rounded` with its cell, never given: format the column as text.
 The ZIP container is inflated by `node:zlib`, so a workbook is read in
-Node; a file that is not a workbook throws `workbook_unreadable`, a sheet
-it does not hold `sheet_not_found`.
+Node; a file that is not a workbook throws `workbook_unreadable`, one with a
+part longer than 64 MiB once inflated `workbook_too_large`, a sheet it does
+not hold `sheet_not_found`.
 
 What it reports, by name and line: `column_missing`, `column_unknown`,
 `column_repeated`, `quote_unterminated`, `row_too_long`,

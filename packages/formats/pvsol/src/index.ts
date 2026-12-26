@@ -24,7 +24,7 @@
  * MIT; no dependency, no database, no network.
  */
 
-import { child, children, num, parseXml, text, zipEntries, type XmlNode } from './archive.js';
+import { MAX_ENTRY_BYTES, child, children, num, parseXml, text, zipEntries, type XmlNode } from './archive.js';
 import { gunzipSync } from 'node:zlib';
 
 /** The versions of PV*SOL whose studies this library was settled on; another one reads, with a warning. */
@@ -291,7 +291,7 @@ function readLoadProfile(node: XmlNode, warn: (code: PvsolProblem['code'], messa
   let raw: Buffer;
   try {
     // .NET writes the whole buffer, zeros after the gzip member included; zlib stops at the member's end.
-    raw = gunzipSync(Buffer.from(encoded, 'base64'));
+    raw = gunzipSync(Buffer.from(encoded, 'base64'), { maxOutputLength: MAX_ENTRY_BYTES });
   } catch (e) {
     warn('load_profile_unreadable', `the load profile is not a gzip stream: ${(e as Error).message}`);
     return null;

@@ -17,6 +17,22 @@
 import { inflateRawSync } from 'node:zlib';
 import { projectsOfRows, reportTo, type ProjectSheet, type SheetProblem, type SheetRow } from './index.js';
 
+/** The most bytes one part of a workbook holds once inflated: a sheet of a hundred thousand rows fits, a file made to fill the memory does not. */
+const MAX_PART_BYTES = 64 * 1024 * 1024;
+
+/** The columns of a worksheet, A to XFD: the most the format has. */
+const MAX_COLUMNS = 16_384;
+
+/** The bytes of a deflated part, refused by name when it is damaged or longer than `MAX_PART_BYTES`. */
+function inflate(data: Buffer, name: string): Buffer {
+  try {
+    return inflateRawSync(data, { maxOutputLength: MAX_PART_BYTES });
+  } catch (e) {
+    if ((e as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE') throw new Error(`workbook_too_large: ${name} holds more than ${MAX_PART_BYTES} bytes once inflated`);
+    throw new Error(`workbook_unreadable: ${name} is damaged`);
+  }
+}
+
 /** The entries of a ZIP archive by name, inflated on demand. */
 function zipEntries(bytes: Uint8Array): Map<string, () => Buffer> {
   const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -29,7 +45,7 @@ function zipEntries(bytes: Uint8Array): Map<string, () => Buffer> {
   let at = buf.readUInt32LE(end + 16);
   const entries = new Map<string, () => Buffer>();
   for (let n = 0; n < count; n++) {
-    if (buf.readUInt32LE(at) !== 0x02014b50) throw new Error('workbook_unreadable: the ZIP directory is damaged');
+    if (at + 46 > buf.length || buf.readUInt32LE(at) !== 0x02014b50) throw new Error('workbook_unreadable: the ZIP directory is damaged');
     const method = buf.readUInt16LE(at + 10);
     const size = buf.readUInt32LE(at + 20);
     const nameLength = buf.readUInt16LE(at + 28);
@@ -38,10 +54,11 @@ function zipEntries(bytes: Uint8Array): Map<string, () => Buffer> {
     const local = buf.readUInt32LE(at + 42);
     const name = buf.subarray(at + 46, at + 46 + nameLength).toString('utf8');
     entries.set(name, () => {
+      if (local + 30 > buf.length) throw new Error(`workbook_unreadable: ${name} is damaged`);
       const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
       const data = buf.subarray(start, start + size);
       if (method === 0) return Buffer.from(data);
-      if (method === 8) return inflateRawSync(data);
+      if (method === 8) return inflate(data, name);
       throw new Error(`workbook_unreadable: ${name} is compressed by method ${method}`);
     });
     at += 46 + nameLength + extraLength + commentLength;
@@ -99,7 +116,8 @@ function dayOf(serial: number, epoch1904: boolean): string {
  * Reads the first worksheet of an .xlsx workbook — or the one named by
  * `options.sheet` — as a project sheet: see the head of this file and of
  * `readProjectSheet()`. A file that is not a workbook throws
- * `workbook_unreadable`; a sheet that is not there, `sheet_not_found`.
+ * `workbook_unreadable`; one whose parts are longer than a sheet needs,
+ * `workbook_too_large`; a sheet that is not there, `sheet_not_found`.
  */
 export function readProjectWorkbook(bytes: Uint8Array, options: { sheet?: string } = {}): ProjectSheet {
   const entries = zipEntries(bytes);
@@ -135,6 +153,7 @@ export function readProjectWorkbook(bytes: Uint8Array, options: { sheet?: string
       const tag = c[1]!;
       const reference = attribute(tag, 'r');
       if (reference !== undefined) column = columnIndex(reference);
+      if (!(column >= 0 && column < MAX_COLUMNS)) throw new Error(`workbook_unreadable: ${reference ?? `row ${line}`} is past the ${MAX_COLUMNS} columns of a worksheet`);
       const body = c[2] ?? '';
       const raw = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
       const type = attribute(tag, 't') ?? 'n';

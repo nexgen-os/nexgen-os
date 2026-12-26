@@ -51,6 +51,7 @@ caller's: a study does not say it. Imported again, it finds what is there.
 
 ## Refusals
 
-`pvsol_unreadable`: not a ZIP archive, no `Project.xml` in it, or a
-`Project.xml` that is not well-formed XML. Everything else is read as far as
+`pvsol_unreadable`: not a ZIP archive, a damaged one, no `Project.xml` in it,
+or a `Project.xml` that is not well-formed XML. `pvsol_too_large`: an entry
+longer than 256 MiB once inflated. Everything else is read as far as
 it goes, and named in `problems`.

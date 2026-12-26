@@ -4,6 +4,7 @@
 // given.
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
+import { zip } from '../../pvsol/tests/study.js';
 import { readProjectSheet, readProjectWorkbook, writeProjectSheet } from '@nexgen-os/project-sheet';
 
 const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/${name}`, import.meta.url)));
@@ -46,5 +47,32 @@ describe('reading a project sheet from a workbook', () => {
     expect(() => readProjectWorkbook(new TextEncoder().encode('project,participant\n'))).toThrow(/^workbook_unreadable/);
     expect(() => readProjectWorkbook(new Uint8Array(0))).toThrow(/^workbook_unreadable/);
     await expect(fixture('community-libreoffice.xlsx').then((b) => readProjectWorkbook(b, { sheet: 'Projects' }))).rejects.toThrow(/^sheet_not_found: Projects/);
+  });
+
+  /** A workbook of one sheet, written in memory. */
+  const workbook = (sheet: string) => zip([
+    { name: 'xl/workbook.xml', data: '<workbook><sheets><sheet name="A" r:id="r1"/></sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', data: '<Relationships><Relationship Id="r1" Target="worksheets/sheet1.xml"/></Relationships>' },
+    { name: 'xl/worksheets/sheet1.xml', data: sheet },
+  ]);
+
+  it('refuses by name a workbook made to fill the memory: a part that inflates without end, a cell past the last column', () => {
+    const bomb = workbook(' '.repeat(64 * 1024 * 1024 + 1));
+    expect(bomb.length).toBeLessThan(100_000);
+    expect(() => readProjectWorkbook(bomb)).toThrow(/^workbook_too_large: xl\/worksheets\/sheet1\.xml/);
+    expect(() => readProjectWorkbook(workbook('<row r="1"><c r="ZZZZZZ1"><v>1</v></c></row>'))).toThrow(/^workbook_unreadable: ZZZZZZ1 is past/);
+    expect(readProjectWorkbook(workbook('<row r="1"><c r="XFD1"><v>1</v></c></row>')).projects).toEqual([]);
+  });
+
+  it('refuses by name a damaged workbook, wherever it is cut', async () => {
+    const whole = await fixture('community-libreoffice.xlsx');
+    const end = whole.subarray(whole.length - 22);
+    const directory = new DataView(end.slice().buffer).getUint32(16, true);
+    for (const cut of [30, 200, 1000, directory, directory + 50]) {
+      const damaged = new Uint8Array([...whole.subarray(0, cut), ...end]);
+      expect(() => readProjectWorkbook(damaged), `cut at ${cut}`).toThrow(/^workbook_unreadable: /);
+    }
+    const garbled = new Uint8Array(whole).fill(0xff, 60, 400);
+    expect(() => readProjectWorkbook(garbled)).toThrow(/^workbook_unreadable: /);
   });
 });
