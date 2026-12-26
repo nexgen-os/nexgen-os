@@ -128,7 +128,8 @@ endpoint is `405`: this server never speaks first. `handleHttpRequest()`
 (a web `Request` in, a `Response` out) and `handleNodeRequest()` (for
 `node:http`) are the same handler, for a host that mounts it itself. A body
 longer than 16 MiB (`MAX_BODY_BYTES`) is answered `413`, `body_too_large`, and
-a request that cannot be read `400`, `bad_request`.
+a request that cannot be read `400`, `bad_request`; while the database cannot be
+reached the answer is `503`, `database_unreachable`.
 
 **Who a request acts as is decided per request**, from its bearer:
 

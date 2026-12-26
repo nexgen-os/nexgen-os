@@ -51,6 +51,8 @@ export function personSession(client: SqlClient, acting: Acting, options: { writ
     writable: options.writable,
     run<T>(fn: (db: Db) => Promise<T>): Promise<T> {
       const next = queue.then(async () => {
+        // A server that lives for hours outlives its connection: a pooler closes it, a machine sleeps.
+        await client.reopen?.();
         await client.exec('begin');
         try {
           if (acting.kind === 'key') {

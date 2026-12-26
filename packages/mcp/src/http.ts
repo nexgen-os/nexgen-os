@@ -30,6 +30,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import {
+  GestureError,
   MAX_BODY_BYTES,
   installedModules,
   isServiceRoleKey,
@@ -206,7 +207,9 @@ export async function handleHttpRequest(request: Request, options: HttpOptions):
   try {
     session = await sessionFor(request, options);
   } catch (error) {
-    return rpcError(200, -32001, error instanceof Error ? error.message : String(error));
+    if (error instanceof GestureError) return rpcError(200, -32001, error.message);
+    // What the driver says names the address and the user of the database: it is for the host, never for the caller.
+    return rpcError(503, -32001, 'database_unreachable: this server cannot reach its database; try again later.');
   }
   if (session instanceof Response) return session;
   try {

@@ -47,7 +47,10 @@ async function serveHttp(port: number): Promise<void> {
     origin: need('NEXGEN_MCP_ORIGIN'),
     supabaseUrl: need(ENV.supabaseUrl),
     anonKey: need(ENV.anonKey),
-    connect: () => connect(dbUrl),
+    connect: () => connect(dbUrl).catch((error: unknown) => {
+      process.stderr.write(`nexgen-mcp: database_unreachable: ${error instanceof Error ? error.message : String(error)}\n`);
+      throw error;
+    }),
   };
   createServer((req, res) => {
     handleNodeRequest(req, res, options).catch((error: unknown) => {

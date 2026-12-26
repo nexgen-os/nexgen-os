@@ -11,6 +11,11 @@ export interface SqlClient {
   exec(sql: string): Promise<void>;
   /** One parameterised statement (`$1`, `$2`, …), returning its rows. */
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
+  /**
+   * Connects again when the connection was lost, and does nothing otherwise. Called between two
+   * transactions only: a statement never moves to a new connection, which has nobody to act as.
+   */
+  reopen?(): Promise<void>;
   /** Closes the connection. */
   close(): Promise<void>;
 }
@@ -44,6 +49,10 @@ const LOCAL = new Set(['localhost', '127.0.0.1', '::1']);
  * certificate is verified when a certificate authority is given (`--ca`),
  * and only encrypted otherwise, which is what Supabase's poolers accept
  * without their root certificate.
+ *
+ * A connection the server or the network closes while nothing runs is held
+ * as lost rather than thrown at the process: every statement on it is
+ * refused until `reopen()`.
  */
 export async function connect(url: string, options: ConnectOptions = {}): Promise<SqlClient> {
   const { default: pg } = await import('pg');
@@ -56,18 +65,27 @@ export async function connect(url: string, options: ConnectOptions = {}): Promis
       : LOCAL.has(parsed.hostname)
         ? undefined
         : { rejectUnauthorized: false };
-  const client = new pg.Client({ connectionString: url, ssl, application_name: 'nexgen-os' });
-  await client.connect();
+  const open = async () => {
+    const client = new pg.Client({ connectionString: url, ssl, application_name: 'nexgen-os' });
+    const connection = { client, lost: false };
+    client.on('error', () => { connection.lost = true; });
+    await client.connect();
+    return connection;
+  };
+  let connection = await open();
   return {
     async exec(sql) {
-      await client.query(sql);
+      await connection.client.query(sql);
     },
     async query<T>(sql: string, params: unknown[] = []) {
-      const r = await client.query(sql, params);
+      const r = await connection.client.query(sql, params);
       return r.rows as T[];
     },
+    async reopen() {
+      if (connection.lost) connection = await open();
+    },
     async close() {
-      await client.end();
+      await connection.client.end();
     },
   };
 }
