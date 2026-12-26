@@ -117,6 +117,20 @@ describe('the IEC 61724-1 indicators', () => {
     expect(register).toMatchObject({ hours: 72 - 6, energy_kwh: 66 * 8, performance_ratio: 1 });
   });
 
+  it('reads the meter and the sensor of the period, when both were replaced', async () => {
+    const p = await participant(db, { organisation_id: org, name: 'Replaced', country: 'BE', time_zone: 'UTC', geometry: { type: 'Point', coordinates: [4.35, 50.85] } });
+    const id = await insert(db, 'devices', { organisation_id: org, participant_id: p, name: 'Replaced', device_type: 'solar', rated_power_kw: 10 });
+    await db.query('insert into solar.devices (id, kwp_dc) values ($1, 10)', [id]);
+    // The first meter and sensor speak in May, the ones that replaced them in June: a performance ratio of 0.5, then of 1.
+    for (const [name, start, kwh] of [['first', '2025-05-01T00:00:00Z', 4], ['second', '2025-06-01T00:00:00Z', 8]] as const) {
+      await storeSeries(db, target('device', id, 'measured', name), { quantity_code: 'production_energy', value_kind: 'interval', step: '1 hour', values: hourly(start, 72, () => kwh) });
+      await storeSeries(db, target('device', id, 'measured', name), { quantity_code: 'poa_irradiance', value_kind: 'interval', step: '1 hour', values: hourly(start, 72, () => 800) });
+    }
+    const ratio = async (from: string, to: string) => (await performanceIndicators(db, { deviceId: id, from, to })).total;
+    expect(await ratio('2025-05-01', '2025-05-03')).toMatchObject({ hours: 72, performance_ratio: 0.5 });
+    expect(await ratio('2025-06-01', '2025-06-03')).toMatchObject({ hours: 72, performance_ratio: 1 });
+  });
+
   it('needs the time zone of the participant', async () => {
     const other = await participant(db, { organisation_id: org, name: 'No zone', country: 'BE', geometry: { type: 'Point', coordinates: [4.35, 50.85] } });
     const device = await insert(db, 'devices', { organisation_id: org, participant_id: other, name: 'PV', device_type: 'solar', rated_power_kw: 3 });

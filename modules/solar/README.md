@@ -38,7 +38,8 @@ from.
   their kind. The sharing of `community` reads it for a participant without
   a metered series.
 - The performance indicators read the measured production of the system
-  only, and say so when there is none.
+  only, and say so when there is none; when its meter was replaced, the
+  series that holds values in the period.
 
 ## Sizing: `size()`
 

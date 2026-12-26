@@ -94,12 +94,17 @@ export async function performanceIndicators(db: Db, request: PerformanceRequest)
   const kwp = Number(device.kwp_dc);
   const read = (seriesId: string) => readHourly(db, seriesId, device.start, device.end);
 
-  const measuredId = (
+  // The measured series of a quantity on the system: one that holds values in the period before one that does not, since a meter or a sensor is replaced.
+  const measured = async (quantity: string) => (
     await db.query<{ id: string }>(
-      `select id from series where object_id = $1 and quantity_code = 'production_energy' and kind = 'measured' order by created_at, id limit 1`,
-      [request.deviceId],
+      `select s.id from series s where s.object_kind = 'device' and s.object_id = $1 and s.quantity_code = $2 and s.kind = 'measured'
+        order by exists (select 1 from series_values v where v.series_id = s.id and v.at >= $3 and v.at < $4 and v.quality <> 3) desc, s.created_at, s.id
+        limit 1`,
+      [request.deviceId, quantity, device.start, device.end],
     )
   ).rows[0]?.id;
+
+  const measuredId = await measured('production_energy');
   if (!measuredId) throw new Error('series_not_found: no measured production on the PV system; a meter\'s injection is not production, and is not read');
   const energy = await read(measuredId);
 
@@ -110,19 +115,12 @@ export async function performanceIndicators(db: Db, request: PerformanceRequest)
   }
 
   // The plane's irradiance: a sensor on the system, else the estimate's arrays weighted by power.
-  const sensors = (
-    await db.query<{ id: string }>(
-      `select s.id from series s
-        where s.quantity_code = 'poa_irradiance' and s.kind = 'measured' and s.object_kind = 'device' and s.object_id = $1
-        order by s.created_at, s.id`,
-      [request.deviceId],
-    )
-  ).rows;
+  const sensorId = await measured('poa_irradiance');
   let irradiance: Map<number, number>;
   let irradianceInputs: unknown;
   let source: PerformanceResult['irradiance'];
-  if (sensors.length > 0) {
-    const sensor = await read(sensors[0].id);
+  if (sensorId) {
+    const sensor = await read(sensorId);
     irradiance = sensor.values;
     irradianceInputs = { source: 'measured', series: [summaryOf(sensor)] };
     source = 'measured';
