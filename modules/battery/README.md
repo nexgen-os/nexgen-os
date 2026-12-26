@@ -121,12 +121,16 @@ await dispatch(db, { perimeter: { kind: 'participant', id: participantId }, from
 // [{ estimateId, deviceId, indicators, savings, series: { charge, discharge, level } }]
 ```
 
-On a participant's place it reads its `production_energy` and
-`consumption_energy` series; on a project's sharing, the project's
+On a participant's place it reads the `production_energy` and
+`consumption_energy` series the core's `participant_series()` gives, the one
+path the consumption curve and the indicators read too: measured first, the
+participant's own, else its meters', else its devices', added up — two PV
+systems are both read, and a heat pump's sub-meter is never the consumption
+of the place. On a project's sharing it reads the project's
 `injection_energy` (the surplus left once the energy is shared) and
-`offtake_energy` (the residual) — measured first, the one on the perimeter
-itself first, then the latest — or the series the request names. The step
-is the request's or that of the consumption series, under a day, and
+`offtake_energy` (the residual), measured first, then the latest. The request
+may name the series instead. The step is the request's or that of the
+consumption series (the longest of several), under a day, and
 divides the period; a bucket without a value, or with a part of the values
 its series expects, is refused (`series_incomplete`), never taken for zero
 nor for a smaller one.

@@ -168,6 +168,30 @@ describe('dispatch() on a participant\'s place', () => {
     await db.query(`update devices set status = 'out_of_service' where id = $1`, [second]);
   });
 
+  it('reads what the curve and the indicators of a participant read: every PV system, never the sub-meter of a device', async () => {
+    const project = await insert(db, 'projects', { organisation_id: org, name: 'Two roofs', country: 'BE' });
+    const twoRoofs = await place(project, 'Two roofs');
+    const device = async (type: string, name: string) => (await one<{ id: string }>(db, `select install_device($1, $2, $3, null, 5) id`, [twoRoofs, type, name])).id;
+    // The sun of the household on two systems, half each; the consumption estimated, a heat pump measured beside it.
+    const half = SUN.map((v) => v / 2);
+    const east = await series('device', await device('solar', 'East'), 'production_energy', half);
+    const west = await series('device', await device('solar', 'West'), 'production_energy', half);
+    const bill = (await store(db, { object_kind: 'participant', object_id: twoRoofs, quantity_code: 'consumption_energy', kind: 'simulated', value_kind: 'interval', step: '1 hour', source: `consumption.estimates:${twoRoofs}` }, points(EVENING))).seriesId;
+    await series('device', await device('heat_pump', 'Heat pump'), 'consumption_energy', hours({ 18: 0.5 }));
+    await newBattery(twoRoofs, 'Its battery', { usable_capacity_kwh: 10, round_trip_efficiency: 1 });
+
+    const [r] = await dispatch(db, { perimeter: { kind: 'participant', id: twoRoofs }, from: FROM, to: TO });
+    // The figures of the household with the same sun and the same evening.
+    expect(r.indicators).toMatchObject({ production_kwh: 16, consumption_kwh: 12, charge_kwh: 10, discharge_kwh: 10, self_consumption_rate_with: 0.625 });
+    expect(r.savings).toBe(2.5);
+    const inputs = (await one<{ inputs: any }>(db, 'select inputs from battery.estimates where id = $1', [r.estimateId])).inputs;
+    expect(inputs.series).toEqual({ production: [east, west].sort(), consumption: bill, prices: null });
+
+    // One system silent at noon: the other is not the whole.
+    await db.query(`delete from series_values where series_id = $1 and at = $2`, [west, at(12)]);
+    await expect(dispatch(db, { perimeter: { kind: 'participant', id: twoRoofs }, from: FROM, to: TO })).rejects.toThrow(/^series_incomplete: .* 1 of the 24/);
+  });
+
   it('values each interval at the prices of its day when they change within the period', async () => {
     const project = await insert(db, 'projects', { organisation_id: org, name: 'New contract', country: 'BE' });
     const moved = await place(project, 'New contract');

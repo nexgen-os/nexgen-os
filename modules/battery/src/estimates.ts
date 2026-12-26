@@ -16,7 +16,7 @@
 // a price series of the perimeter or from `parameter_of()`. Nothing is a
 // constant of this file.
 
-import { isWhole, resample, store, type Db } from '@nexgen-os/core';
+import { missedSteps, resample, store, type Db } from '@nexgen-os/core';
 import {
   OBJECTIVES, BATTERY_ENGINE_VERSION, dispatchChain, indicators, round,
   type Battery, type Dispatch, type Flows, type Indicators, type Objective,
@@ -47,10 +47,11 @@ export interface PeriodRequest {
   /** The step of the dispatch, a Postgres interval under a day; the step of the consumption series when absent. */
   step?: string;
   /**
-   * The series to read, by id. Absent: for a participant, its
-   * `production_energy` and `consumption_energy` series; for a project, its
+   * The series to read, by id. Absent: for a participant, the
+   * `production_energy` and `consumption_energy` series the core's
+   * `participant_series()` gives, added up; for a project, its
    * `injection_energy` (the surplus left once energy is shared) and
-   * `offtake_energy` (the residual) — measured first, then the latest; the
+   * `offtake_energy` (the residual), measured first, then the latest; the
    * prices, an `energy_price` series of the participant, its project or its
    * organisation, when one holds values over the period.
    */
@@ -79,8 +80,8 @@ interface Read {
   step: string;
   /** The buying price of each interval, per kWh, when a price series was read. */
   priceSeries: string | null;
-  production: string;
-  consumption: string;
+  production: string[];
+  consumption: string[];
   timeZone: string | null;
 }
 
@@ -103,19 +104,27 @@ async function perimeterOf(db: Db, perimeter: Perimeter): Promise<{ participantI
   throw new Error(`perimeter_invalid: ${String((perimeter as Perimeter).kind)}; a battery sees a participant's place or a project's sharing`);
 }
 
-/** The series of a quantity of the perimeter: measured first, the one on the perimeter itself first, then the latest. */
-async function seriesOf(db: Db, perimeter: Perimeter, quantity: string): Promise<string> {
-  const r = await db.query<{ id: string }>(
-    `select se.id from series se
-      where se.quantity_code = $2
-        and (se.object_id = $1 or ($3 = 'participant' and participant_of(se.object_kind, se.object_id) = $1))
-        and se.kind in ('measured', 'simulated')
-      order by se.kind = 'measured' desc, se.object_id = $1 desc, se.created_at desc
-      limit 1`,
-    [perimeter.id, quantity, perimeter.kind],
-  );
-  if (!r.rows[0]) throw new Error(`series_not_found: the ${perimeter.kind} ${perimeter.id} has no ${quantity} series; name the series to read`);
-  return r.rows[0].id;
+/**
+ * The series a quantity of the perimeter is read from, holding values in the
+ * period. For a participant, those the core's `participant_series()` gives
+ * every reader (the consumption curve, the indicators): measured first, its
+ * own, else its meters', else its devices', all of that level added up, and
+ * a device's consumption never its participant's whole. For a project, its
+ * own: measured first, then the latest.
+ */
+async function seriesOf(db: Db, perimeter: Perimeter, quantity: string, from: string, to: string): Promise<string[]> {
+  const ids = perimeter.kind === 'participant'
+    ? (await db.query<{ ids: string[] }>(
+        `select array_agg(s order by s)::text[] ids from (values (1, 'measured'), (2, 'simulated')) k(rank, kind)
+          cross join lateral participant_series($1, $2, k.kind, $3::timestamptz, $4::timestamptz) s
+          group by k.rank order by k.rank limit 1`, [perimeter.id, quantity, from, to])).rows[0]?.ids ?? []
+    : (await db.query<{ id: string }>(
+        `select se.id from series se
+          where se.quantity_code = $2 and se.object_id = $1 and se.kind in ('measured', 'simulated')
+          order by se.kind = 'measured' desc, se.created_at desc
+          limit 1`, [perimeter.id, quantity])).rows.map((r) => r.id);
+  if (ids.length === 0) throw new Error(`series_not_found: the ${perimeter.kind} ${perimeter.id} has no ${quantity} series from ${from} to ${to}; name the series to read`);
+  return ids;
 }
 
 /** An `energy_price` series of the participant, its project or its organisation holding values over the period, nearest first. */
@@ -131,26 +140,35 @@ async function priceSeriesOf(db: Db, objects: string[], from: string, to: string
   return r.rows[0]?.id ?? null;
 }
 
-/** The values of a series on every bucket of the period; refuses a bucket without a value, or measured in part. */
-async function onGrid(db: Db, seriesId: string, from: string, to: string, step: string, buckets: string[]): Promise<number[]> {
-  const kind = (await db.query<{ value_kind: string }>('select value_kind from series where id = $1', [seriesId])).rows[0]?.value_kind ?? 'interval';
-  const read = await resample(db, seriesId, from, to, step);
-  const byBucket = new Map(read.filter((b) => isWhole(b, kind)).map((b) => [new Date(b.bucket).toISOString(), b.value]));
-  const values = buckets.map((b) => byBucket.get(b));
-  const missing = values.filter((v) => v === null || v === undefined).length;
-  if (missing > 0) throw new Error(`series_incomplete: series ${seriesId} has no value for ${missing} of the ${buckets.length} intervals of the period`);
-  return values as number[];
+/** The values of the series added up on every bucket of the period; refuses a bucket without a value, or that one of them misses or holds in part. */
+async function onGrid(db: Db, seriesIds: string[], from: string, to: string, step: string, buckets: string[]): Promise<number[]> {
+  const grid = buckets.map((b) => Date.parse(b));
+  const sum = new Map<number, number>();
+  const missed = new Set<number>();
+  for (const id of seriesIds) {
+    for (const b of await resample(db, id, from, to, step)) if (b.value !== null) sum.set(Date.parse(b.bucket), (sum.get(Date.parse(b.bucket)) ?? 0) + Number(b.value));
+    for (const at of await missedSteps(db, id, from, to, step, grid)) missed.add(at);
+  }
+  const missing = grid.filter((at) => missed.has(at) || !sum.has(at)).length;
+  if (missing > 0) throw new Error(`series_incomplete: series ${seriesIds.join(', ')} ${seriesIds.length === 1 ? 'has' : 'have'} no value for ${missing} of the ${buckets.length} intervals of the period`);
+  return grid.map((at) => sum.get(at)!);
 }
+
+/** The series a figure read, as its inputs keep them: the id, or the ids of those added up. */
+const named = (ids: string[]): string | string[] => (ids.length === 1 ? ids[0] : ids);
 
 async function readFlows(db: Db, request: PeriodRequest, place: Awaited<ReturnType<typeof perimeterOf>>): Promise<Read> {
   const fromMs = Date.parse(request.from);
   const toMs = Date.parse(request.to);
   if (!(toMs > fromMs)) throw new Error(`period_empty: ${request.from} to ${request.to}`);
   const project = request.perimeter.kind === 'project';
-  const production = request.series?.production ?? (await seriesOf(db, request.perimeter, project ? 'injection_energy' : 'production_energy'));
-  const consumption = request.series?.consumption ?? (await seriesOf(db, request.perimeter, project ? 'offtake_energy' : 'consumption_energy'));
-  const step = request.step ?? (await db.query<{ step: string | null }>('select step::text step from series where id = $1', [consumption])).rows[0]?.step;
-  if (!step) throw new Error(`step_required: series ${consumption} has no regular step; name the step of the dispatch`);
+  const chosen = (stated: string | undefined, quantity: string) =>
+    stated === undefined ? seriesOf(db, request.perimeter, quantity, request.from, request.to) : Promise.resolve([stated]);
+  const production = await chosen(request.series?.production, project ? 'injection_energy' : 'production_energy');
+  const consumption = await chosen(request.series?.consumption, project ? 'offtake_energy' : 'consumption_energy');
+  const step = request.step ?? (await db.query<{ step: string }>(
+    'select step::text step from series where id = any($1::uuid[]) and step is not null order by series.step desc limit 1', [consumption])).rows[0]?.step;
+  if (!step) throw new Error(`step_required: series ${consumption.join(', ')} has no regular step; name the step of the dispatch`);
   const seconds = Number((await db.query<{ s: number }>('select extract(epoch from $1::interval)::float8 s', [step])).rows[0].s);
   if (!(seconds > 0 && seconds < 86400 && (toMs - fromMs) % (seconds * 1000) === 0)) {
     throw new Error(`step_invalid: ${step}; a dispatch runs on a step under a day that divides the period`);
@@ -165,7 +183,7 @@ async function readFlows(db: Db, request: PeriodRequest, place: Awaited<ReturnTy
       consumption: await onGrid(db, consumption, request.from, request.to, step, buckets),
       stepHours: seconds / 3600,
       // A price is kept per MWh (energy_price): per kWh here.
-      prices: prices ? (await onGrid(db, prices, request.from, request.to, step, buckets)).map((p) => p / 1000) : null,
+      prices: prices ? (await onGrid(db, [prices], request.from, request.to, step, buckets)).map((p) => p / 1000) : null,
     },
     buckets,
     step,
@@ -365,7 +383,7 @@ export async function dispatch(db: Db, request: PeriodRequest): Promise<Dispatch
     const inputs = {
       period: { from: request.from, to: request.to, step: read.step, intervals: read.buckets.length },
       perimeter: request.perimeter,
-      series: { production: read.production, consumption: read.consumption, prices: read.priceSeries },
+      series: { production: named(read.production), consumption: named(read.consumption), prices: read.priceSeries },
       battery: b.of,
       chain: { position: n + 1, of: described.length, after: described.slice(0, n).map((x) => x.deviceId) },
       prices: { read: prices.read, changes: prices.changes, missing: prices.missing, currency: prices.currency },
@@ -619,7 +637,7 @@ export async function size(db: Db, request: SizeRequest): Promise<SizeResult> {
   const inputs = {
     period: { from: request.from, to: request.to, step: read.step, intervals: read.buckets.length },
     perimeter: request.perimeter,
-    series: { production: read.production, consumption: read.consumption, prices: read.priceSeries },
+    series: { production: named(read.production), consumption: named(read.consumption), prices: read.priceSeries },
     after: existing.map((b) => b.deviceId),
     objective,
     peak_threshold_kw: request.peakThresholdKw ?? null,
