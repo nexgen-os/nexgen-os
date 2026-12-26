@@ -35,6 +35,12 @@ describe('the engine runner', () => {
     expect(Date.now() - started).toBeLessThan(10_000);
   });
 
+  it('engine_timeout: a program started by the command does not hold the answer back', async () => {
+    const started = Date.now();
+    await expect(runEngine({ name: 'fake', command: ['/bin/sh', '-c', 'sleep 5; echo done'], timeoutMs: 300 }, {})).rejects.toThrow(/^engine_timeout: fake gave no answer within 300 ms/);
+    expect(Date.now() - started).toBeLessThan(3_000);
+  });
+
   it('engine_contract_mismatch: another contract version, or an answer for another engine', async () => {
     await expect(runEngine({ name: 'fake', command: fake('contract') }, { kind: 'echo' })).rejects.toThrow(/^engine_contract_mismatch: fake speaks contract 99, this runner 1/);
     await expect(runEngine({ name: 'other', command: [process.execPath, '-e', 'process.stdout.write(JSON.stringify({ engine: "fake", version: "1", contract: 1, result: {} }))'] }, {})).rejects.toThrow(

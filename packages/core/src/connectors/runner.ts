@@ -165,6 +165,9 @@ function exchange(
     const timer = setTimeout(() => {
       timedOut = true;
       child.kill('SIGKILL');
+      // A program the command started itself (a shell, a launcher) may still hold the pipes: the answer is not waited for.
+      child.stdout.destroy();
+      child.stderr.destroy();
     }, timeoutMs);
     child.stdout.on('data', (b: Buffer) => out.push(b));
     child.stderr.on('data', (b: Buffer) => err.push(b));
