@@ -24,7 +24,7 @@ import {
   aggregate,
   assertPhysical,
   describeEngine,
-  isWhole,
+  missedSteps,
   runEngine,
   type Db,
   type EnergySharingRequest,
@@ -153,22 +153,22 @@ export async function settleHeat(db: Db, request: HeatSettlementRequest): Promis
     for (const role of ['source', 'sink'] as const) {
       const own = devices.filter((d) => d.participant_id === p.id && d.role === role);
       ids[role] = [];
-      let kind = 'interval';
       for (const d of own) {
-        const series = (await db.query<{ id: string; value_kind: string }>(
-          `select id, value_kind from series where object_kind = 'device' and object_id = $1 and quantity_code = 'heat_energy' and kind = 'measured'`,
+        const series = (await db.query<{ id: string }>(
+          `select id from series where object_kind = 'device' and object_id = $1 and quantity_code = 'heat_energy' and kind = 'measured'`,
           [d.device_id])).rows;
         if (series.length !== 1) {
           throw new Error(`series_incomplete: ${d.name} of ${p.name} carries ${series.length} measured heat_energy series, not one`);
         }
         ids[role].push(series[0].id);
-        if (series[0].value_kind === 'cumulative') kind = 'cumulative';
       }
       const sum = new Map<number, number>();
       if (ids[role].length > 0) {
         for (const b of await aggregate(db, ids[role], from, to, request.step)) {
-          if (b.value !== null && b.series === ids[role].length && isWhole(b, kind)) sum.set(Date.parse(b.bucket), Number(b.value));
+          if (b.value !== null && b.series === ids[role].length) sum.set(Date.parse(b.bucket), Number(b.value));
         }
+        // Meter by meter: a register beside them says nothing of what the others miss.
+        for (const id of ids[role]) for (const at of await missedSteps(db, id, from, to, request.step, [...sum.keys()])) sum.delete(at);
         const missing = grid.filter((g) => !sum.has(Date.parse(g.at))).length;
         if (missing > 0) throw new Error(`series_incomplete: the heat ${role === 'source' ? 'given' : 'taken'} by ${p.name} misses ${missing} of ${grid.length} steps from ${from} to ${to}`);
       }

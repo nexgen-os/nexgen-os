@@ -116,6 +116,13 @@ describe('heat shared on a network, before an engine starts', () => {
     await store(db, { object_kind: 'device', object_id: flatsSubstation, quantity_code: 'heat_energy', step: '1 hour' },
       Array.from({ length: 37 }, (_, h) => ({ at: new Date(Date.parse(FROM) + h * 3_600_000).toISOString(), value: 2 })));
     await expect(settle()).rejects.toThrow(/^series_incomplete: the heat taken by Block of flats misses 1 of 2 steps/);
+    // A register on a second substation counts the whole of both days, and hides nothing of the first.
+    const second = await install(flats, 'boiler', 'Flats second substation');
+    await db.query(`insert into heat.devices (id, role, carrier) values ($1, 'sink', 'water')`, [second]);
+    await store(db, { object_kind: 'device', object_id: second, quantity_code: 'heat_energy', value_kind: 'cumulative', step: '1 hour' },
+      Array.from({ length: 49 }, (_, h) => ({ at: new Date(Date.parse(FROM) + h * 3_600_000).toISOString(), value: 100 + h })));
+    await expect(settle()).rejects.toThrow(/^series_incomplete: the heat taken by Block of flats misses 1 of 2 steps/);
+    await db.query('delete from devices where id = $1', [second]);
     await again();
     await heat(flatsSubstation, [40]);
   });
