@@ -364,4 +364,25 @@ describe('a settlement of participants without meters, read from their curves', 
     await expect(settleSharing(db, { projectId: project, from: hours[0], to: '2026-06-02T00:00:00Z', step: '15 minutes', engine: spec }))
       .rejects.toThrow(/^series_incomplete: the production curve of Plant misses 72 of 96 steps/);
   });
+
+  it.skipIf(!installed)('refuses a curve one system of which falls silent or is measured in part, never settled on what is left', async () => {
+    // A second array of the plant, measured by the quarter hour: 1 kWh from 8 to 16 UTC.
+    const second = (await one<{ id: string }>(db, `select install_device($1, 'solar', 'Second array') id`, [plant])).id;
+    const quarters = Array.from({ length: 96 }, (_, q) => new Date(Date.UTC(2026, 5, 1, 0, 15 * q)).toISOString());
+    const write = (lost: number[]) => {
+      const kept = quarters.map((at, q) => ({ at, q })).filter(({ q }) => !lost.includes(q));
+      return db.query(`select store(null, $1::timestamptz[], $2::float8[], p_series => $3::jsonb)`, [
+        kept.map(({ at }) => at), kept.map(({ q }) => (q >= 32 && q < 64 ? 0.25 : 0)),
+        JSON.stringify({ object_kind: 'device', object_id: second, quantity_code: 'production_energy', kind: 'measured', step: '15 minutes' })]);
+    };
+    const settle = () => settleSharing(db, { projectId: project, from: hours[0], to: '2026-06-02T00:00:00Z', step: '1 hour', engine: spec });
+    // Noon lacks a quarter hour, 14:00 is silent.
+    await write([49, 56, 57, 58, 59]);
+    await expect(settle()).rejects.toThrow(/^series_incomplete: the production curve of Plant misses 2 of 24 steps/);
+    await write([]);
+    const r = await settle();
+    const { inputs } = await one<{ inputs: { participants: { name: string; series: { curves?: { production: object } } }[] } }>(db, 'select inputs from community.settlements where id = $1', [r.settlementId]);
+    expect(Object.values(inputs.participants.find((p) => p.name === 'Plant')!.series.curves!.production).sort()).toEqual(['measured', 'simulated']);
+    expect(r.sharedKwh).toBeCloseTo(8, 6);
+  });
 });

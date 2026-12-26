@@ -27,7 +27,8 @@
 // the years the modules lose. A sizing that is not told the rate counts no
 // ageing and says so in its warnings.
 //
-// Only the steps where both curves have a value are read. A gain is scaled
+// Only the steps where every series of both curves has its whole value are
+// read: one measured in part would pass for a smaller one. A gain is scaled
 // to a year by the time those steps cover, never by the whole period: a
 // curve that misses a quarter of the year does not earn a quarter less. The
 // sizing says how many steps it did without (`steps_missing`).
@@ -38,7 +39,7 @@
 // the curve of the sweep and the recommended point. Nothing else is written.
 
 import type { Db } from '@nexgen-os/core';
-import { resample } from '@nexgen-os/core';
+import { missedSteps, resample } from '@nexgen-os/core';
 import { writeEstimate } from './estimates.js';
 
 export const SIZING_ENGINE_VERSION = 'solar-size-0.5.0';
@@ -148,6 +149,11 @@ export async function size(db: Db, request: SizingRequest): Promise<SizingResult
       .filter((b) => b.value !== null && b.samples > 0)
       .map((b) => [Date.parse(b.bucket), Number(b.value) / request.shape.kwp]),
   );
+  // A step one of the series misses, or holds in part, is left out: the curve adds up what is there.
+  for (const id of new Set(consumptionRows.flatMap((r) => Object.keys(r.series)))) {
+    for (const at of await missedSteps(db, id, request.from, request.to, request.step, [...consumption.keys()])) consumption.delete(at);
+  }
+  for (const at of await missedSteps(db, request.shape.seriesId, request.from, request.to, request.step, [...shape.keys()])) shape.delete(at);
   const steps = [...consumption.keys()].filter((at) => shape.has(at));
   if (steps.length === 0) throw new Error('series_incomplete: the production and the consumption share no step of the period');
   // The steps of the period, and the years the ones that are read cover.
@@ -238,7 +244,7 @@ export async function size(db: Db, request: SizingRequest): Promise<SizingResult
       criterion: { code: criterion.code, aim: criterion.aim, target: request.target ?? null },
       period: { from: request.from, to: request.to, step: request.step, steps: steps.length, steps_missing: missing },
       limit,
-      consumption: { series: consumptionRows[0].series, kwh: round(consumed, 3) },
+      consumption: { series: Object.assign({}, ...consumptionRows.map((r) => r.series)), kwh: round(consumed, 3) },
       production_shape: { series_id: request.shape.seriesId, kwp: request.shape.kwp },
       economics: request.economics ?? null,
       method: 'a sweep of powers up to the limit; at each step, self-consumed = min(production, consumption), injected = the rest; '

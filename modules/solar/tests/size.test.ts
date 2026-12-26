@@ -117,6 +117,24 @@ describe('solar.size()', () => {
     expect(row.inputs.period).toMatchObject({ steps: 24, steps_missing: 24 });
   });
 
+  it('leaves out a step one of its series misses or holds in part, never taken for a smaller one', async () => {
+    // Two meters of 0.5 kWh an hour, in quarter hours: one lacks a quarter of
+    // the first hour, the other is silent over the third.
+    const two = (await one<{ id: string }>(db, `select join_project((select project_id from participants where id = $1), 'Two meters', '{"country": "BE"}') id`, [home])).id;
+    const quarters = Array.from({ length: 96 }, (_, q) => new Date(Date.UTC(2026, 5, 1, 0, 15 * q)).toISOString());
+    for (const [n, lost] of [[1, [2]], [2, [8, 9, 10, 11]]] as const) {
+      const meter = (await one<{ id: string }>(db, `select declare_meter($1, $2, 'gs1_gsrn') id`, [two, `54144800000000050${n}`])).id;
+      const kept = quarters.filter((_, q) => !(lost as readonly number[]).includes(q));
+      await one(db, `select series_id from store(null, $1::timestamptz[], $2::float8[], p_series => $3::jsonb)`,
+        [kept, kept.map(() => 0.125), JSON.stringify({ object_kind: 'meter', object_id: meter, quantity_code: 'consumption_energy', step: '15 minutes' })]);
+    }
+    const r = await size(db, { ...base, to: hours[24], participantId: two, criterion: 'max_power' });
+    const row = await one<{ inputs: Record<string, any> }>(db, 'select inputs from solar.estimates where id = $1', [r.estimateId]);
+    expect(row.inputs.period).toMatchObject({ steps: 22, steps_missing: 2 });
+    expect(row.inputs.consumption.kwh).toBe(22);
+    expect(Object.keys(row.inputs.consumption.series)).toHaveLength(2);
+  });
+
   it('refuses by name what it cannot size', async () => {
     await expect(size(db, { ...base, criterion: 'cheapest' })).rejects.toThrow(/^sizing_criterion_unknown/);
     await expect(size(db, { ...base, criterion: 'self_consumption_rate' })).rejects.toThrow(/^target_required/);

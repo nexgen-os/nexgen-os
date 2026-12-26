@@ -130,6 +130,22 @@ export function isWhole(bucket: Pick<Bucket, 'samples' | 'expected'>, valueKind:
   return valueKind === 'cumulative' || bucket.expected === null || bucket.samples >= bucket.expected;
 }
 
+/**
+ * The steps, among those given (milliseconds), at which a series says less
+ * than it should: silent between its first and its last value of the period,
+ * or measured in part. A sum it takes part in is a part of a sum there.
+ * Before its first value and after its last it says nothing, and misses
+ * nothing; a series without a regular step expects nothing.
+ */
+export async function missedSteps(db: Db, seriesId: string, from: string, to: string, step: string, steps: Iterable<number>): Promise<number[]> {
+  const s = (await db.query<{ value_kind: string; regular: boolean }>('select value_kind, step is not null regular from series where id = $1', [seriesId])).rows[0];
+  if (!s?.regular) return [];
+  const read = (await resample(db, seriesId, from, to, step)).filter((b) => b.value !== null).map((b) => ({ at: Date.parse(b.bucket), whole: isWhole(b, s.value_kind) }));
+  if (read.length === 0) return [];
+  const whole = new Set(read.filter((b) => b.whole).map((b) => b.at));
+  return [...steps].filter((at) => at >= read[0].at && at <= read.at(-1)!.at && !whole.has(at));
+}
+
 /** Several series of one summable quantity added up on a regular step (`aggregate()`), each read as `resample()` reads it. */
 export async function aggregate(
   db: Db,

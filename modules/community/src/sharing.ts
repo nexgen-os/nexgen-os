@@ -27,7 +27,7 @@
 // kWh per step. A participant with no series of a direction (a producer's
 // offtake) sends zeros for it; one whose series misses steps of the period
 // is refused by name, never filled: each of its meters over the days it is
-// open, and each curve read in place of a meter.
+// open, and each series of a curve read in place of a meter.
 
 import {
   ENGINE_CONTRACT,
@@ -37,6 +37,7 @@ import {
   assertPhysical,
   describeEngine,
   isWhole,
+  missedSteps,
   runEngine,
   store,
   type Db,
@@ -263,8 +264,14 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
     // production is min(production, consumption), never more.
     if (SHARING_INPUTS.every((q) => ids[q].length === 0) && (curves.production || curves.consumption)) {
       const curve = async (sql: string) => {
-        const rows = (await db.query<{ bucket: string | Date; value: number | null; series: unknown }>(sql, [p.id, from, to, request.step])).rows;
-        return { values: new Map(rows.filter((r) => r.value !== null).map((r) => [Date.parse(iso(r.bucket)), Number(r.value)])), series: rows[0]?.series ?? null };
+        const rows = (await db.query<{ bucket: string | Date; value: number | null; series: Record<string, string> }>(sql, [p.id, from, to, request.step])).rows;
+        const values = new Map(rows.filter((r) => r.value !== null).map((r) => [Date.parse(iso(r.bucket)), Number(r.value)]));
+        const series = rows.length === 0 ? null : Object.assign({}, ...rows.map((r) => r.series)) as Record<string, string>;
+        // The curve adds its series up: a step one of them misses is no smaller step.
+        for (const id of Object.keys(series ?? {})) {
+          for (const at of await missedSteps(db, id, from, to, request.step, [...values.keys()])) values.delete(at);
+        }
+        return { values, series };
       };
       const production = curves.production ? await curve('select bucket, value, series from solar.curve($1, $2, $3, $4::interval)') : null;
       const consumption = curves.consumption
