@@ -135,11 +135,17 @@ let price: string;
 /** Every label the fixture wrote. */
 let present: Set<string>;
 
-/** Runs `run` as `userId` in a transaction that is rolled back: what it shows, nothing it leaves. */
-async function as(userId: string, run: () => Promise<string[]>): Promise<string[]> {
+/** The secrets of three keys of the owner: reading, writing, and writing for the household alone. */
+let readKey: string;
+let writeKey: string;
+let homeKey: string;
+
+/** Runs `run` as a person, or as a key, in a transaction that is rolled back: what it shows, nothing it leaves. */
+async function as(who: string | { key: string }, run: () => Promise<string[]>): Promise<string[]> {
   await db.exec('begin');
   try {
-    await db.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: userId, role: 'authenticated' })]);
+    if (typeof who !== 'string') await db.query('select use_api_key($1)', [who.key]);
+    else await db.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: who, role: 'authenticated' })]);
     await db.exec('set local role authenticated');
     return await run();
   } finally {
@@ -150,14 +156,14 @@ async function as(userId: string, run: () => Promise<string[]>): Promise<string[
 const label = (key: string) => `${key.split(' ')[0]} of ${owners.get(key) ?? '?'}`;
 
 /** The rows of every table of the modules a person reads. */
-const reads = (userId: string) => as(userId, async () => {
+const reads = (who: string | { key: string }) => as(who, async () => {
   const seen: string[] = [];
   for (const t of tables) seen.push(...(await keys(t)).map(label));
   return seen.sort();
 });
 
 /** The rows of every table of the modules a person may delete, under the write rules alone. */
-const writes = (userId: string) => as(userId, async () => {
+const writes = (who: string | { key: string }) => as(who, async () => {
   const seen: string[] = [];
   for (const t of tables) {
     // Each table apart: a row deleted takes with it the rows that hang on it.
@@ -220,6 +226,17 @@ beforeAll(async () => {
 
   await db.query(`insert into project_shares (project_id, user_id, role) values ($1, $2, 'viewer'), ($1, $3, 'editor')`, [shared, SHARED_VIEWER, SHARED_EDITOR]);
   await db.query('update participants set user_id = $2 where id = $1', [home, HOUSEHOLD]);
+
+  // The keys, issued by the owner signed in.
+  await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ sub: OWNER, role: 'authenticated' })]);
+  const key = async (capabilities: string) =>
+    (await one<{ api_key_id: string; secret: string }>(db, `select * from create_api_key($1, 'Nightly', $2::text[])`, [org, capabilities]));
+  readKey = (await key('{data.read}')).secret;
+  writeKey = (await key('{data.read,data.write}')).secret;
+  const delegated = await key('{data.read,data.write}');
+  await db.query('select delegate_api_key($1, $2)', [delegated.api_key_id, home]);
+  homeKey = delegated.secret;
+  await db.query(`select set_config('request.jwt.claims', '', false)`);
 });
 
 afterAll(async () => {
@@ -279,6 +296,11 @@ describe('who reads what of the modules', () => {
     for (const shared of [SHARED_VIEWER, SHARED_EDITOR]) expect(await reads(shared)).toEqual(ofHome(SHARED));
   });
 
+  it('shows a key what its issuer reads in its organisation, and a key delegated to a participant the rows about it', async () => {
+    expect(await reads({ key: readKey })).toEqual(every('Home', 'Apart'));
+    expect(await reads({ key: homeKey })).toEqual(ofHome(ACCOUNT));
+  });
+
   it('shows nothing to a person without a right, and nothing of another organisation to anyone', async () => {
     expect(await reads(STRANGER)).toEqual([]);
     expect(await reads(ELSEWHERE)).toEqual(every('Far'));
@@ -297,6 +319,13 @@ describe('who writes what of the modules', () => {
 
   it('lets the account of a participant write its consents only', async () => {
     expect(await writes(HOUSEHOLD)).toEqual(['community.consents of Home']);
+  });
+
+  it('lets a key that writes write its organisation, and a key delegated to a participant the rows about it, its consents aside', async () => {
+    const consents = (l: string) => l.startsWith('community.consents ');
+    expect(await writes({ key: writeKey })).toEqual(every('Home', 'Apart').filter((l) => !consents(l)));
+    expect(await writes({ key: homeKey })).toEqual(ofHome(ACCOUNT).filter((l) => !consents(l)));
+    await expect(writes({ key: readKey })).rejects.toThrow(/read-only transaction/);
   });
 
   it('gives no row to another organisation, whoever asks', async () => {
