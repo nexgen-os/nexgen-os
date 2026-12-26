@@ -12,6 +12,7 @@ constant of `@nexgen-os/core` (`packages/core/src/limits.ts`);
 | Rows one list returns | **1000** (`MAX_ROWS`) | PostgREST's `max_rows`; a gesture or a tool that lists clamps its `limit` between 1 and 1000 |
 | Rows a list returns when no `limit` is given | 100 for objects, 50 for charging sessions, 20 for estimates, settlements and balances | The gestures of `@nexgen-os/core` and the tools that call them |
 | Values one write sends | **100000** (`MAX_VALUES`) | `store_series` refuses more; send a longer history in several writes |
+| Bytes the body of one request to the MCP server over HTTP holds | **16777216** (`MAX_BODY_BYTES`) | A longer body is answered `413`, `body_too_large`; send a longer history in several writes |
 | Values `window()` reads by default | **100000** (`MAX_VALUES`) | `nexgen.window()`, `window()` of the core and of the Python client; ask a shorter period or a larger `limit` |
 
 ## Writing again is safe

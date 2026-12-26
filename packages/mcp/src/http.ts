@@ -30,6 +30,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import {
+  MAX_BODY_BYTES,
   installedModules,
   isServiceRoleKey,
   personSession,
@@ -137,6 +138,21 @@ function unauthorized(options: HttpOptions, error?: string): Response {
     : `${error}: the bearer was not recognised by this installation.`, { 'WWW-Authenticate': challenge });
 }
 
+const tooLarge = () =>
+  rpcError(413, -32600, `body_too_large: the body of a request holds at most ${MAX_BODY_BYTES} bytes; send a longer history in several writes.`);
+
+/** The bytes of a body, or nothing once it is longer than `MAX_BODY_BYTES`: the rest is not kept. */
+async function readBody(chunks: AsyncIterable<Uint8Array>): Promise<Uint8Array | undefined> {
+  const kept: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of chunks) {
+    size += chunk.byteLength;
+    if (size > MAX_BODY_BYTES) return undefined;
+    kept.push(chunk);
+  }
+  return Buffer.concat(kept);
+}
+
 /** The session a bearer acts as, or the response that refuses it. */
 async function sessionFor(request: Request, options: HttpOptions): Promise<Session | Response> {
   const header = request.headers.get('authorization') ?? '';
@@ -180,7 +196,9 @@ export async function handleHttpRequest(request: Request, options: HttpOptions):
 
   let body: unknown;
   try {
-    body = await request.json();
+    const bytes = await readBody((request.body ?? []) as AsyncIterable<Uint8Array>);
+    if (bytes === undefined) return tooLarge();
+    body = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return rpcError(400, -32700, 'Parse error: the body is not JSON.');
   }
@@ -210,22 +228,43 @@ export async function handleHttpRequest(request: Request, options: HttpOptions):
   }
 }
 
-/** The same handler for `node:http`: the request read into a web `Request`, the `Response` written back. */
-export async function handleNodeRequest(req: IncomingMessage, res: ServerResponse, options: HttpOptions): Promise<void> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer));
-  const headers = new Headers();
-  for (const [name, value] of Object.entries(req.headers)) {
-    if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(', ') : value);
-  }
+/** A request of `node:http` as a web `Request`, or the response that says why it cannot be one: a malformed address or header, a method the web does not carry. */
+async function webRequest(req: IncomingMessage, origin: string): Promise<Request | Response> {
   const method = req.method ?? 'GET';
-  const request = new Request(new URL(req.url ?? '/', options.origin), {
-    method,
-    headers,
-    ...(method === 'GET' || method === 'HEAD' ? {} : { body: Buffer.concat(chunks) }),
-  });
+  const init: RequestInit = { method };
+  if (method !== 'GET' && method !== 'HEAD') {
+    // Left open past the limit, so that the answer still reaches the caller.
+    const body = await readBody(req.iterator({ destroyOnReturn: false }));
+    if (body === undefined) return tooLarge();
+    init.body = body as Uint8Array<ArrayBuffer>;
+  }
+  try {
+    const headers = new Headers();
+    for (const [name, value] of Object.entries(req.headers)) {
+      if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(', ') : value);
+    }
+    return new Request(new URL(req.url ?? '/', origin), { ...init, headers });
+  } catch {
+    return rpcError(400, -32600, 'bad_request: the address, the method or a header of the request cannot be read.');
+  }
+}
+
+/**
+ * The same handler for `node:http`: the request read into a web `Request`,
+ * the `Response` written back. A request that cannot be read is answered; one
+ * its caller gave up on is left, since nobody is there to answer.
+ */
+export async function handleNodeRequest(req: IncomingMessage, res: ServerResponse, options: HttpOptions): Promise<void> {
+  let request: Request | Response;
+  try {
+    request = await webRequest(req, options.origin);
+  } catch (error) {
+    if (req.destroyed) return;
+    throw error;
+  }
   // The address of the connection, unless the host says which one it trusts behind its proxy.
-  const response = await handleHttpRequest(request, { clientAddress: () => req.socket.remoteAddress, ...options });
+  const response = request instanceof Response ? request
+    : await handleHttpRequest(request, { clientAddress: () => req.socket.remoteAddress, ...options });
   res.statusCode = response.status;
   response.headers.forEach((value, name) => res.setHeader(name, value));
   res.end(Buffer.from(await response.arrayBuffer()));

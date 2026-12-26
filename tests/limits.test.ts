@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { MAX_ROWS, MAX_VALUES, rowLimit } from '../packages/core/src/index.js';
+import { MAX_BODY_BYTES, MAX_ROWS, MAX_VALUES, rowLimit } from '../packages/core/src/index.js';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -22,6 +22,7 @@ describe('the limits of a request, one figure each', () => {
   it('docs/usage.md says the figures of the code', () => {
     const page = read('docs/usage.md');
     expect(page).toContain(`**${MAX_ROWS}** (\`MAX_ROWS\`)`);
+    expect(page).toContain(`**${MAX_BODY_BYTES}** (\`MAX_BODY_BYTES\`)`);
     expect(page.match(new RegExp(`\\*\\*${MAX_VALUES}\\*\\* \\(\`MAX_VALUES\`\\)`, 'g'))).toHaveLength(2);
   });
 });

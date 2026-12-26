@@ -126,7 +126,9 @@ closes it, with no session id and nothing kept, so it runs on a function
 platform, behind a load balancer, or in one process. A `GET` on the
 endpoint is `405`: this server never speaks first. `handleHttpRequest()`
 (a web `Request` in, a `Response` out) and `handleNodeRequest()` (for
-`node:http`) are the same handler, for a host that mounts it itself.
+`node:http`) are the same handler, for a host that mounts it itself. A body
+longer than 16 MiB (`MAX_BODY_BYTES`) is answered `413`, `body_too_large`, and
+a request that cannot be read `400`, `bad_request`.
 
 **Who a request acts as is decided per request**, from its bearer:
 

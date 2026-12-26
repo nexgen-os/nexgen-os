@@ -51,8 +51,10 @@ async function serveHttp(port: number): Promise<void> {
   };
   createServer((req, res) => {
     handleNodeRequest(req, res, options).catch((error: unknown) => {
+      // What failed is for whoever runs the server, not for whoever called it.
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
       res.statusCode = 500;
-      res.end(error instanceof Error ? error.message : String(error));
+      res.end();
     });
   }).listen(port, () => process.stderr.write(`nexgen-mcp: Streamable HTTP on port ${port}, endpoint ${options.origin}/mcp\n`));
 }

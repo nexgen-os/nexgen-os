@@ -1,9 +1,12 @@
 // The server over Streamable HTTP: the OAuth discovery a remote client
 // follows (RFC 9728, RFC 8414), the challenge of a request without a bearer,
 // a key and a verified session acting as their person, and the refusals.
+import { createServer, type Server } from 'node:http';
+import { connect, type AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
-import { authorizationServerMetadata, handleHttpRequest, protectedResourceMetadata, type HttpOptions } from '@nexgen-os/mcp';
+import { authorizationServerMetadata, handleHttpRequest, handleNodeRequest, protectedResourceMetadata, type HttpOptions } from '@nexgen-os/mcp';
+import { MAX_BODY_BYTES } from '@nexgen-os/core';
 import { USER_A, USER_B, asUser, freshDatabase, one, organisation, sqlClient } from '../helpers/db.js';
 
 let db: PGlite;
@@ -152,5 +155,62 @@ describe('the endpoint', () => {
     expect(JSON.stringify(await response.json())).toMatch(/service_role_refused/);
     const misconfigured = await handleHttpRequest(rpc(INITIALIZE, readKey), { ...options(), anonKey: 'sb_secret_x' });
     expect(misconfigured.status).toBe(500);
+  });
+});
+
+describe('a request that cannot be read', () => {
+  let server: Server;
+  /** What `handleNodeRequest()` threw instead of answering. */
+  const thrown: unknown[] = [];
+
+  beforeAll(async () => {
+    server = createServer((req, res) => {
+      handleNodeRequest(req, res, options()).catch((error: unknown) => {
+        thrown.push(error);
+        res.destroy();
+      });
+    });
+    await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
+  });
+
+  afterAll(async () => {
+    server.closeAllConnections();
+    await new Promise((closed) => server.close(closed));
+    expect(thrown).toEqual([]);
+  });
+
+  /** Writes a request as it is on the wire, and returns the answer; `giveUp` leaves before there is one. */
+  const send = (head: string, body: Buffer | string = '', giveUp = false) => new Promise<string>((answered) => {
+    let answer = '';
+    const socket = connect((server.address() as AddressInfo).port, '127.0.0.1', () => {
+      socket.write(`${head}\r\nHost: mcp.example.test\r\nConnection: close\r\n\r\n`);
+      if (body.length > 0) socket.write(body, () => { if (giveUp) socket.destroy(); });
+    });
+    socket.on('data', (chunk) => { answer += String(chunk); });
+    socket.on('error', () => {});
+    socket.on('close', () => answered(answer));
+  });
+
+  it('is answered by name when its address or its method is malformed', async () => {
+    for (const head of ['GET // HTTP/1.1', 'TRACE /mcp HTTP/1.1']) {
+      const answer = await send(head);
+      expect(answer, head).toMatch(/^HTTP\/1\.1 400 /);
+      expect(answer, head).toContain('bad_request: ');
+    }
+  });
+
+  it('is answered 413 when its body is longer than MAX_BODY_BYTES, whoever sends it, and read up to it', async () => {
+    const answer = await send(`POST /mcp HTTP/1.1\r\nContent-Length: ${MAX_BODY_BYTES + 1}`, Buffer.alloc(MAX_BODY_BYTES + 1, 32));
+    expect(answer).toMatch(/^HTTP\/1\.1 413 /);
+    expect(answer).toContain('body_too_large: ');
+
+    const post = (length: number) => handleHttpRequest(new Request(`${ORIGIN}/mcp`, { method: 'POST', body: JSON.stringify(INITIALIZE).padEnd(length) }), options());
+    expect((await post(MAX_BODY_BYTES + 1)).status).toBe(413);
+    expect((await post(MAX_BODY_BYTES)).status).toBe(401);
+  });
+
+  it('is left when its caller gives up before the end of the body, and the next one is answered', async () => {
+    expect(await send('POST /mcp HTTP/1.1\r\nContent-Length: 100', '{', true)).toBe('');
+    expect(await send('GET /mcp HTTP/1.1')).toMatch(/^HTTP\/1\.1 405 /);
   });
 });
