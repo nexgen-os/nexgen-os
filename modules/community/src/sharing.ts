@@ -27,7 +27,9 @@
 // kWh per step. A participant with no series of a direction (a producer's
 // offtake) sends zeros for it; one whose series misses steps of the period
 // is refused by name, never filled: each of its meters over the days it is
-// open, and each series of a curve read in place of a meter.
+// open, and each series of a curve read in place of a meter. Two sources that
+// measured the same steps of one meter (a dongle and the operator) counted one
+// energy twice over: refused by name, `series_sources_overlap`, never added up.
 
 import {
   ENGINE_CONTRACT,
@@ -102,6 +104,7 @@ interface ParticipantRow {
 interface SeriesRow {
   id: string;
   object_id: string;
+  source_code: string | null;
   value_kind: string;
   opens: string | Date | null;
   closes: string | Date | null;
@@ -222,7 +225,7 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
     for (const quantity of SHARING_INPUTS) {
       const series = (
         await db.query<SeriesRow>(
-          `select se.id, se.object_id, se.value_kind, day_start('meter', m.id, m.valid_from) opens, day_start('meter', m.id, m.valid_to) closes
+          `select se.id, se.object_id, se.source_code, se.value_kind, day_start('meter', m.id, m.valid_from) opens, day_start('meter', m.id, m.valid_to) closes
              from series se left join meters m on se.object_kind = 'meter' and m.id = se.object_id
             where se.quantity_code = $2 and se.kind = 'measured'
               and (se.object_id = $1 or se.object_id in (select meter_id from participant_meters($1)))
@@ -240,9 +243,22 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
       for (const object of new Set(chosen.map((s) => s.object_id))) {
         const of = chosen.filter((s) => s.object_id === object);
         const values = new Map<number, number>();
-        const kind = of.some((s) => s.value_kind === 'cumulative') ? 'cumulative' : 'interval';
-        for (const b of await aggregate(db, of.map((s) => s.id), from, to, request.step)) {
-          if (b.value !== null && isWhole(b, kind)) values.set(Date.parse(b.bucket), Number(b.value));
+        // Source by source: the registers of one add up, two sources are two readings of one energy.
+        const sources = new Set(of.map((s) => s.source_code));
+        let twice = 0;
+        for (const source of sources) {
+          const its = of.filter((s) => s.source_code === source);
+          const kind = its.some((s) => s.value_kind === 'cumulative') ? 'cumulative' : 'interval';
+          for (const b of await aggregate(db, its.map((s) => s.id), from, to, request.step)) {
+            if (b.value === null || !isWhole(b, kind)) continue;
+            const at = Date.parse(b.bucket);
+            if (values.has(at)) twice += 1;
+            values.set(at, Number(b.value));
+          }
+        }
+        if (twice > 0) {
+          const names = [...sources].map((s) => s ?? 'no source').join(', ');
+          throw new Error(`series_sources_overlap: ${quantity} of ${p.name} is measured on ${twice} of ${grid.length} steps from ${from} to ${to} by more than one of ${names}; keep one of them for these steps`);
         }
         const opens = of[0].opens === null ? -Infinity : Date.parse(iso(of[0].opens));
         const closes = of[0].closes === null ? Infinity : Date.parse(iso(of[0].closes));

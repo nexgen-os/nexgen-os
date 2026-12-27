@@ -309,6 +309,25 @@ describe('a settlement of a participant with several meters', () => {
     expect(await offtakeOf(1)).toBeCloseTo(24 * 4, 6);
     await expect(offtakeOf(2)).rejects.toThrow(/^series_incomplete: offtake_energy of Farm misses 3 of 24 steps/);
   });
+
+  it.skipIf(!installed)('takes the steps of a meter from the source that measured them, and refuses those two sources did', async () => {
+    await db.query(`delete from series where kind = 'measured' and quantity_code = 'offtake_energy'`);
+    await db.query(`insert into sources (code, name) values ('a_dongle', 'A dongle'), ('an_operator', 'An operator')`);
+    const stable = (await one<{ id: string }>(db, `select id from meters where identifier = '541448000000000084'`)).id;
+    const read = (source_code: string, name: string, at: string[], kwh: number) =>
+      db.query(`select store(null, $1::timestamptz[], $2::float8[], p_series => $3::jsonb)`,
+        [at, at.map(() => kwh), JSON.stringify({ object_kind: 'meter', object_id: stable, quantity_code: 'offtake_energy', step: '1 hour', source_code, name })]);
+    // The dongle reads two tariffs until 18:00 of the first day; the operator gives the hours after it.
+    await read('a_dongle', 'tariff 1', hours.slice(0, 18), 2);
+    await read('a_dongle', 'tariff 2', hours.slice(0, 18), 1);
+    await read('an_operator', 'whole', hours.slice(18), 3);
+    expect(await offtakeOf(1)).toBeCloseTo(24 * 3, 6);
+    expect(await offtakeOf(2)).toBeCloseTo(24 * 3, 6);
+    // The operator then gives six of the hours the dongle had read.
+    await read('an_operator', 'whole', hours.slice(12, 18), 3);
+    await expect(offtakeOf(1)).rejects.toThrow(/^series_sources_overlap: offtake_energy of Farm is measured on 6 of 24 steps .* by more than one of (a_dongle, an_operator|an_operator, a_dongle); keep one/);
+    expect(await offtakeOf(2)).toBeCloseTo(24 * 3, 6);
+  });
 });
 
 describe('a settlement of participants without meters, read from their curves', () => {

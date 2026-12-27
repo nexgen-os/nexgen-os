@@ -27,7 +27,9 @@ The module keeps the model and an engine shares:
   metered behind each one (its own series, else its meters' through
   `participant_meters()`) added up on one grid of steps by the core's
   `aggregate()` — a step one of its meters misses, or holds in part, while it is open is
-  refused, `series_incomplete`, whatever the others say — and hands them with the key, the
+  refused, `series_incomplete`, whatever the others say, and a step two sources
+  measured on one meter is refused, `series_sources_overlap`, never counted
+  twice — and hands them with the key, the
   participants' attributes and the caller's `rules` to an engine of the
   `energy_sharing` kind ([packages/connectors/README.md](../../packages/connectors/README.md#programs-in-any-language));
 - a participant with no metered series of its own (a study, a scenario)
@@ -73,7 +75,7 @@ await settleSharing(db, {
 Refusals before an engine starts: `project_not_found`, `period_empty`,
 `period_misaligned`, `key_required`, `key_changes_in_period`,
 `key_outside_period`, `key_invalid`, `engine_kind_unsupported`,
-`consent_missing`, `participants_missing`, `series_incomplete`; after it,
+`consent_missing`, `participants_missing`, `series_incomplete`, `series_sources_overlap`; after it,
 `settlement_exceeds_physics`; then the engine's own
 (`key_unknown`, `rule_unknown`…), passed on as they come.
 [`packages/connectors/sharing-example`](../../packages/connectors/sharing-example/README.md) shares
