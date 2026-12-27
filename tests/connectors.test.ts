@@ -33,7 +33,7 @@ afterAll(async () => {
 describe('the Open-Meteo connector', () => {
   it('maps the hourly answer to the core quantities, radiation shifted to the hour it covers', async () => {
     const provider = openMeteo({ fetch: fetchWith(answer([12.1, 13.4, 14.0], [120, 310, null as unknown as number])), now: () => new Date('2026-10-14T06:00:00Z') });
-    const got = await provider.forecast({ lon: 4.35, lat: 50.85 }, { hours: 3 });
+    const got = await provider.forecast({ lon: 4.35, lat: 50.85 }, { hours: 7 });
     expect(got.issued_at).toBe('2026-10-14T06:00:00.000Z');
     expect(got.series.map((s) => [s.quantity_code, s.value_kind, s.step, s.values.length])).toEqual([
       ['temperature', 'instant', '1 hour', 3],
@@ -41,6 +41,29 @@ describe('the Open-Meteo connector', () => {
     ]);
     expect(got.series[0].values[0]).toEqual({ at: '2026-10-14T10:00:00.000Z', value: 12.1 });
     expect(got.series[1].values[0]).toEqual({ at: '2026-10-14T09:00:00.000Z', value: 120 });
+  });
+
+  it('gives the hours asked from the one running, whatever the hour of the day, each quantity over the same hours', async () => {
+    let asked = 0;
+    const fetch: Fetch = async (url) => {
+      asked = Number(new URL(String(url)).searchParams.get('forecast_days'));
+      // As the service answers: whole days from midnight UTC, the value of a row its hour's rank.
+      const ranks = Array.from({ length: asked * 24 }, (_, i) => i);
+      return { ok: true, status: 200, json: async () => ({ hourly: {
+        time: ranks.map((i) => new Date(Date.UTC(2026, 9, 14, i)).toISOString().slice(0, 16)), temperature_2m: ranks, shortwave_radiation: ranks,
+      } }) };
+    };
+    for (const [clock, hours, days] of [['18:20', 24, 2], ['00:00', 24, 2], ['23:59', 1, 2], ['06:00', undefined, 3], ['06:00', 400, 16]] as const) {
+      const now = new Date(`2026-10-14T${clock}:00Z`);
+      const got = await openMeteo({ fetch, now: () => now }).forecast({ lon: 4.35, lat: 50.85 }, hours === undefined ? {} : { hours });
+      const first = now.getUTCHours();
+      expect(asked).toBe(days);
+      for (const [s, shift] of [[got.series[0]!, 0], [got.series[1]!, 1]] as const) {
+        expect(s.values[0]).toEqual({ at: `2026-10-14T${String(first).padStart(2, '0')}:00:00.000Z`, value: first + shift });
+        // Past the sixteen days the service gives, what it gives.
+        expect(s.values).toHaveLength(Math.min(hours ?? 48, 16 * 24 - first - shift));
+      }
+    }
   });
 });
 

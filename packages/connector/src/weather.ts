@@ -28,7 +28,7 @@ export interface CollectedSeries {
 /** Weather observed or forecast at a point: a model, a station, an API. */
 export interface WeatherProvider {
   readonly source_code: string;
-  /** The forecast from now on, at the hourly step the model gives, with the time it was issued. */
+  /** The forecast of the next `hours`, the one running included, at the hourly step the model gives, with the time it was issued. */
   forecast(where: Point, options?: { hours?: number; quantities?: string[] }): Promise<{ issued_at: string; series: CollectedSeries[] }>;
   /**
    * Past weather, when the source has it (an archive, a reanalysis), for the

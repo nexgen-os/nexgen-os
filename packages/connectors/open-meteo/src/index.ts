@@ -51,6 +51,8 @@ interface OpenMeteoHourly {
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
+/** The most days Open-Meteo forecasts, today included. */
+const MAX_FORECAST_DAYS = 16;
 
 export function openMeteo(options: { baseUrl?: string; archiveUrl?: string; fetch?: Fetch; now?: () => Date } = {}): WeatherProvider {
   const base = trimSlash(options.baseUrl ?? 'https://api.open-meteo.com');
@@ -66,29 +68,33 @@ export function openMeteo(options: { baseUrl?: string; archiveUrl?: string; fetc
 
   return {
     source_code: SOURCE_CODE,
+    /** The hours asked (48 by default) from the one running, each quantity over the same hours; 16 days from today at most. */
     async forecast(where: Point, opts = {}) {
       const quantities = (opts.quantities ?? Object.keys(VARIABLES)).filter((q) => q in VARIABLES);
       if (quantities.length === 0) throw new Error('quantity_unknown: Open-Meteo gives temperature and irradiance');
+      // Open-Meteo counts its days from midnight UTC; the hours asked count
+      // from the one running, and the mean of the last one is stamped at its end.
+      const issued = now();
+      const start = Math.floor(issued.getTime() / HOUR_MS) * HOUR_MS;
+      const end = start + (opts.hours ?? 48) * HOUR_MS;
       const params = new URLSearchParams({
         latitude: String(where.lat),
         longitude: String(where.lon),
         hourly: quantities.map((q) => VARIABLES[q].variable).join(','),
-        forecast_days: String(Math.max(1, Math.ceil((opts.hours ?? 48) / 24))),
+        forecast_days: String(Math.min(MAX_FORECAST_DAYS, Math.floor((end - Math.floor(start / DAY_MS) * DAY_MS) / DAY_MS) + 1)),
         timezone: 'UTC',
       });
       const body = await getHourly(`${base}/v1/forecast?${params}`);
-      const issued_at = now().toISOString();
+      const issued_at = issued.toISOString();
       const times = (body.hourly?.time ?? []) as string[];
-      const limit = opts.hours ?? times.length;
       const series = quantities.map((quantity_code) => {
         const spec = VARIABLES[quantity_code];
         const column = (body.hourly?.[spec.variable] ?? []) as (number | null)[];
-        const values = times.slice(0, limit).flatMap((t, i) => {
+        const values = times.flatMap((t, i) => {
           const value = column[i];
-          if (value === null || value === undefined) return [];
-          const stamp = new Date(`${t}Z`);
-          if (spec.precedingHour) stamp.setUTCHours(stamp.getUTCHours() - 1);
-          return [{ at: stamp.toISOString(), value }];
+          const at = Date.parse(`${t}Z`) - (spec.precedingHour ? HOUR_MS : 0);
+          if (value === null || value === undefined || at < start || at >= end) return [];
+          return [{ at: new Date(at).toISOString(), value }];
         });
         return { quantity_code, value_kind: spec.value_kind, step: '1 hour', values };
       });
