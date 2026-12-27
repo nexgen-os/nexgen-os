@@ -220,12 +220,6 @@ describe('every module', () => {
       expect(unread.rows.map((r) => r.reference)).toEqual([
         // Written by the gestures of a key only, which read the participant and the key.
         'api_keys.participant_id', 'api_keys.replaces',
-        // Beside the row, never what it hangs from: read under the row level security of what they name.
-        'charging.profiles.series_id', 'community.consents.given_by_contact_id',
-        // The catalogue of products is shared.
-        'devices.product_id',
-        'flexibility.activations.requested_by', 'flexibility.offers.contact_id', 'forecast.forecasts.forecast_series_id',
-        'kpis.figures.series_id', 'solar.horizons.variant_id', 'solar.pv_arrays.inverter_product_id',
       ]);
     } finally {
       await all.close();

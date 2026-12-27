@@ -45,6 +45,8 @@ async function fill(org: string, project: string, participant: string, owner: st
   const contact = await insert(db, 'contacts', { organisation_id: org, name: `Contact of ${owner}` });
   const product = (type: string) => insert(db, 'products', { organisation_id: org, device_type: type, manufacturer: 'Test', model: `${type} of ${owner}` });
   const offtake = await series(meter, 'meter', 'offtake_energy');
+  await insert(db, 'documents', { organisation_id: org, object_kind: 'participant', object_id: participant, name: 'Signed text', uri: 'files/signed.pdf' });
+  await db.query(`insert into connectors (organisation_id, source_code, name) select $1, min(code), 'Reader' from sources`, [org]);
 
   const action = await insert(db, 'actions.actions', { organisation_id: org, object_kind: 'participant', object_id: participant, phase, name: 'Visit' });
 
@@ -326,6 +328,49 @@ describe('who writes what of the modules', () => {
     expect(await writes({ key: writeKey })).toEqual(every('Home', 'Apart').filter((l) => !consents(l)));
     expect(await writes({ key: homeKey })).toEqual(ofHome(ACCOUNT).filter((l) => !consents(l)));
     await expect(writes({ key: readKey })).rejects.toThrow(/read-only transaction/);
+  });
+
+  it('names nothing of another organisation, in any reference to a row an organisation holds', async () => {
+    const references = (await db.query<{ child: string; col: string; parent: string }>(`
+      with owned as (select a.attrelid from pg_attribute a join pg_class c on c.oid = a.attrelid
+                      where a.attname = 'organisation_id' and not a.attisdropped and c.relkind in ('r', 'p'))
+      select f.conrelid::regclass::text child, a.attname col, f.confrelid::regclass::text parent
+        from pg_constraint f join pg_attribute a on a.attrelid = f.conrelid and a.attnum = f.conkey[1]
+        join pg_class c on c.oid = f.conrelid join pg_namespace n on n.oid = c.relnamespace
+       where f.contype = 'f' and cardinality(f.conkey) = 1 and (n.nspname = any ($1) or a.attname = 'product_id')
+         and f.conrelid in (select attrelid from owned) and f.confrelid in (select attrelid from owned)
+       order by 1, 2`, [shippedModules])).rows;
+    expect(references.map((r) => `${r.child}.${r.col}`)).toEqual(expect.arrayContaining(['devices.product_id', 'flexibility.offers.contact_id', 'solar.pv_arrays.module_product_id']));
+    const named: string[] = [];
+    for (const parent of new Set(references.map((r) => r.parent))) {
+      expect((await db.query(`select 1 from ${parent} where organisation_id = $1`, [other])).rows, parent).not.toEqual([]);
+    }
+    for (const { child, col, parent } of references) {
+      await db.exec('begin');
+      try {
+        await db.query(`update ${child} set ${col} = (select id from ${parent} where organisation_id = $1 limit 1) where organisation_id = $2`, [other, org]);
+        // A row that reads its organisation from what it describes goes with it.
+        const apart = await db.query(`select 1 from ${child} c join ${parent} p on p.id = c.${col} where p.organisation_id <> c.organisation_id`);
+        if (apart.rows.length > 0) named.push(`${child}.${col}`);
+      } catch {
+        // Refused, by this rule or by a narrower one of the table.
+      }
+      await db.exec('rollback');
+    }
+    expect(named).toEqual([]);
+  });
+
+  it('names a product of the shared catalogue, and one of its own', async () => {
+    const named = await as(OWNER, async () => {
+      await db.query(`update devices set product_id = (select id from products where organisation_id = $1 limit 1)`, [org]);
+      return (await db.query<{ n: number }>(`select count(*)::int n from devices where product_id is null`)).rows.map((r) => String(r.n));
+    });
+    expect(named).toEqual(['0']);
+    await db.exec('begin');
+    const shared = await insert(db, 'products', { device_type: 'solar', manufacturer: 'Test', model: 'Shared' });
+    await db.query(`update devices set product_id = $1`, [shared]);
+    await db.query(`update solar.pv_arrays set module_product_id = $1, inverter_product_id = $1`, [shared]);
+    await db.exec('rollback');
   });
 
   it('gives no row to another organisation, whoever asks', async () => {
