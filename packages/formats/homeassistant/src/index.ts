@@ -184,7 +184,11 @@ export function readHomeAssistant(snapshot: HaSnapshot): Home {
     key: id, name: extra.name_by_user ?? extra.name ?? id, manufacturer, model, serialNumber: serial_number, space: area_id, extra,
   }));
   const readings = new Map<string, HomeReading[]>();
-  for (const s of snapshot.states) readings.set(s.entity_id, [...(readings.get(s.entity_id) ?? []), reading(s)]);
+  for (const s of snapshot.states) {
+    const known = readings.get(s.entity_id);
+    if (known) known.push(reading(s));
+    else readings.set(s.entity_id, [reading(s)]);
+  }
   const points = snapshot.entities.map(({ entity_id, device_id, area_id, unit_of_measurement, ...extra }): HomePoint => {
     const domain = domainOf(entity_id);
     return {
