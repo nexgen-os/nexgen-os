@@ -105,7 +105,8 @@ never exceeds the residual.
 it, charges from the surplus, and from the grid while the residual and that
 charge stay under the threshold. **Arbitrage** reads a price for each
 interval, an `energy_price` series of the participant, its project or its
-organisation (nearest first; `prices_required` without one): in each local
+organisation (nearest first, holding values in the period, and of one object
+measured before simulated before forecast; `prices_required` without one): in each local
 day of the participant (`time_zone_required` without one), the battery
 charges from the grid in the cheapest intervals it needs to fill up and
 serves the consumption in the dearest intervals with a consumption that

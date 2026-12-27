@@ -128,13 +128,18 @@ async function seriesOf(db: Db, perimeter: Perimeter, quantity: string, from: st
   return ids;
 }
 
-/** An `energy_price` series of the participant, its project or its organisation holding values over the period, nearest first. */
+/**
+ * An `energy_price` series of the participant, its project or its
+ * organisation holding values in the period, a missing one never counted:
+ * nearest first, and of one object measured, then simulated, then forecast,
+ * the latest of each.
+ */
 async function priceSeriesOf(db: Db, objects: string[], from: string, to: string): Promise<string | null> {
   const r = await db.query<{ id: string }>(
     `select se.id from series se
-      where se.quantity_code = 'energy_price' and se.object_id = any($1::uuid[])
-        and exists (select 1 from series_values v where v.series_id = se.id and v.at >= $2 and v.at < $3)
-      order by array_position($1::uuid[], se.object_id), se.created_at desc
+      where se.quantity_code = 'energy_price' and se.object_id = any($1::uuid[]) and se.kind in ('measured', 'simulated', 'forecast')
+        and exists (select 1 from series_values v where v.series_id = se.id and v.at >= $2 and v.at < $3 and v.quality <> 3)
+      order by array_position($1::uuid[], se.object_id), array_position(array['measured', 'simulated', 'forecast'], se.kind::text), se.created_at desc
       limit 1`,
     [objects, from, to],
   );

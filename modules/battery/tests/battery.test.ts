@@ -327,6 +327,17 @@ describe('dispatch() for arbitrage', () => {
     expect(r.indicators.discharge_kwh).toBeCloseTo(5 * Math.sqrt(0.9), 6);
     const discharge = await db.query<{ at: Date; value: number }>('select at, value from series_values where series_id = $1 and value > 0', [r.series.discharge]);
     expect(discharge.rows.map((v) => v.at.toISOString())).toEqual([at(19)]);
+
+    // Neither a simulated price described since, nor a series whose values are all marked missing, takes the place of the measured one.
+    const described = async (kind: 'measured' | 'simulated', quality: number) => {
+      await store(db, { object_kind: 'participant', object_id: trader, quantity_code: 'energy_price', kind, value_kind: 'interval', step: '1 hour', name: `${kind} ${quality}`, ...(kind === 'simulated' && { source: 'test.estimates' }) },
+        points(hours({})).map((v) => ({ ...v, quality })), { unit: 'EUR-PER-MegaW-HR' });
+    };
+    await described('simulated', 0);
+    await described('measured', 3);
+    await db.query(`update series set created_at = '2030-01-01' where object_id = $1 and quantity_code = 'energy_price' and name is not null`, [trader]);
+    const [again] = await dispatch(db, { perimeter: { kind: 'participant', id: trader }, from: FROM, to: TO });
+    expect(again.indicators.discharge_kwh).toBeCloseTo(5 * Math.sqrt(0.9), 6);
   });
 
   it('is refused for a participant without a time zone', async () => {
