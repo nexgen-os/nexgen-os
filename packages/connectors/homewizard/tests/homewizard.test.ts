@@ -2,11 +2,11 @@
 // fixtures built after the examples of its documentation. Then the whole
 // path on a database: the source registered, two readings a quarter hour
 // apart stored on the meter of the connection and on the gas meter, and the
-// energy of the quarter hour read back by resample().
+// energy of the quarter hour read back for the participant.
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
-import { registerSource, resample, storeSeries, type Db } from '@nexgen-os/core';
+import { aggregate, registerSource, storeSeries, type Db } from '@nexgen-os/core';
 import { decodeIdentifier, homewizard, homewizardSource, readingOfHomeWizard, wallClockOf, type HttpFetch } from '../src/index.js';
 import { freshDatabase, insert, one, organisation } from '../../../../tests/helpers/db.js';
 
@@ -55,10 +55,8 @@ describe('a reading in the core terms', () => {
     const reading = readingOfHomeWizard(json('data-three-phase.json'), { at: AT, timeZone: ZONE });
     expect(reading.meter).toEqual({ identifier: 'Newton 3334', model: 'ISKRA 2M550T-101', smr_version: 50, active_tariff: 2 });
     expect(reading.series.map((s) => [s.quantity_code, s.value_kind, s.step, s.unit, s.name, s.values[0]!.value])).toEqual([
-      ['offtake_energy', 'cumulative', null, 'KiloW-HR', null, 13779.338],
       ['offtake_energy', 'cumulative', null, 'KiloW-HR', 'tariff 1', 10830.511],
       ['offtake_energy', 'cumulative', null, 'KiloW-HR', 'tariff 2', 2948.827],
-      ['injection_energy', 'cumulative', null, 'KiloW-HR', null, 3201.112],
       ['injection_energy', 'cumulative', null, 'KiloW-HR', 'tariff 1', 1285.951],
       ['injection_energy', 'cumulative', null, 'KiloW-HR', 'tariff 2', 1915.161],
       ['offtake_power', 'instant', null, 'W', null, 0],
@@ -75,6 +73,12 @@ describe('a reading in the core terms', () => {
     ]);
     // Every electricity value is dated when it was read.
     expect(new Set(reading.series.map((s) => s.values[0]!.at))).toEqual(new Set(['2026-11-10T21:00:00.000Z']));
+  });
+
+  it('gives the total of a meter without tariffs, and only then', () => {
+    const untariffed = { ...json('data-three-phase.json'), total_power_import_t1_kwh: null, total_power_import_t2_kwh: null };
+    const energy = readingOfHomeWizard(untariffed, { at: AT, timeZone: ZONE }).series.filter((s) => s.value_kind === 'cumulative');
+    expect(energy.map((s) => [s.quantity_code, s.name])).toEqual([['offtake_energy', null], ['injection_energy', 'tariff 1'], ['injection_energy', 'tariff 2']]);
   });
 
   it('gives each meter of the bus at its own stamp, in the participant zone, and skips a unit the core has no quantity for', () => {
@@ -117,7 +121,7 @@ describe('the whole path on a database', () => {
     await db.close();
   });
 
-  it('keeps two readings on the meters of a participant, and resample() gives the energy of the quarter hour', async () => {
+  it('keeps two readings on the meters of a participant, and the participant took the energy of the quarter hour once', async () => {
     await registerSource(db as unknown as Db, homewizardSource);
     expect(await one(db, `select kind, auth, redistributable, countries, published_by from sources where code = 'homewizard'`))
       .toEqual({ kind: 'device', auth: 'none', redistributable: false, countries: [], published_by: '@nexgen-os/homewizard' });
@@ -128,7 +132,7 @@ describe('the whole path on a database', () => {
     const gas = (await one<{ id: string }>(db, `select declare_meter($1, '541448800000000024', 'gs1_gsrn', 'gas', 'offtake') id`, [site])).id;
 
     const first = json('data-three-phase.json');
-    const second = { ...first, total_power_import_kwh: 13779.588, active_power_w: 1000,
+    const second = { ...first, total_power_import_kwh: 13779.588, total_power_import_t1_kwh: 10830.611, total_power_import_t2_kwh: 2948.977, active_power_w: 1000,
       external: [{ ...(first.external as Record<string, unknown>[])[0], timestamp: 261110221500, value: 2569.9 }] };
     const dongle = fakeDongle({ '/api/v1/data': [{ ...first, external: [{ ...(first.external as Record<string, unknown>[])[0], timestamp: 261110220000 }] }, second] });
     let clock = Date.parse('2026-11-10T21:00:00Z');
@@ -148,11 +152,11 @@ describe('the whole path on a database', () => {
       clock += 15 * 60_000;
     }
 
-    expect(await one(db, `select count(*)::int n from series where object_id = $1`, [electricity])).toEqual({ n: 17 });
-    const registers = await db.query(`select at, value from series_values where series_id = $1 order by at`, [stored.offtake_energy]);
+    expect(await one(db, `select count(*)::int n from series where object_id = $1`, [electricity])).toEqual({ n: 15 });
+    const registers = await db.query(`select at, value from series_values where series_id = $1 order by at`, [stored['offtake_energy tariff 1']]);
     expect(registers.rows).toEqual([
-      { at: new Date('2026-11-10T21:00:00Z'), value: 13779.338 },
-      { at: new Date('2026-11-10T21:15:00Z'), value: 13779.588 },
+      { at: new Date('2026-11-10T21:00:00Z'), value: 10830.511 },
+      { at: new Date('2026-11-10T21:15:00Z'), value: 10830.611 },
     ]);
     // The power is kept in the quantity unit, kW.
     const power = await db.query(`select value from series_values where series_id = $1 order by at`, [stored.offtake_power]);
@@ -162,7 +166,9 @@ describe('the whole path on a database', () => {
       { at: new Date('2026-11-10T21:00:00Z'), value: 2569.646 },
       { at: new Date('2026-11-10T21:15:00Z'), value: 2569.9 },
     ]);
-    const quarter = await resample(db as unknown as Db, stored.offtake_energy!, '2026-11-10T21:00:00Z', '2026-11-10T21:30:00Z', '15 minutes');
+    // What every reader of the participant adds up: the energy of the meter, once.
+    const { ids } = await one<{ ids: string[] }>(db, `select array_agg(id) ids from participant_series($1, 'offtake_energy') id`, [site]);
+    const quarter = await aggregate(db as unknown as Db, ids, '2026-11-10T21:00:00Z', '2026-11-10T21:30:00Z', '15 minutes');
     expect(quarter[0]!.value).toBeCloseTo(0.25, 6);
   });
 });

@@ -48,6 +48,16 @@ describe('the readings of a P1 port as the series of a meter', () => {
     expect(series[0]!.values.map((v) => v.at)).toEqual(['2026-10-15T12:00:00.000Z', '2026-10-15T12:15:00.000Z', '2026-10-15T12:30:00.000Z']);
   });
 
+  it('reads the total of a direction that has no tariff, never beside its tariffs', () => {
+    const reading = readP1m5({
+      '0-0:1.0.0': '261015140000S', '1-0:1.8.0': { value: 3579, unit: 'kWh' }, '1-0:1.8.1': { value: 1234, unit: 'kWh' },
+      '1-0:1.8.2': { value: 2345, unit: 'kWh' }, '1-0:2.8.0': { value: 580, unit: 'kWh' },
+    }, zone);
+    expect(meterSeriesOfDsmr([reading]).series.map((s) => [s.quantity_code, s.name, s.values[0]!.value])).toEqual([
+      ['offtake_energy', 'tariff 1', 1234], ['offtake_energy', 'tariff 2', 2345], ['injection_energy', null, 580],
+    ]);
+  });
+
   it('leaves out a telegram whose checksum does not match, and one without a zone, and says which', () => {
     const tampered = readTelegram(telegram.replace('(001234.567*kWh)', '(001234.568*kWh)'), zone);
     const undated = readTelegram(telegram);

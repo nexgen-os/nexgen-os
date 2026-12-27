@@ -7,10 +7,13 @@
  *
  * | Reading | Quantity | Value kind | Name |
  * |---|---|---|---|
- * | energy register, offtake / injection | `offtake_energy` / `injection_energy` | cumulative | `tariff <n>`; none for the total |
+ * | energy register, offtake / injection | `offtake_energy` / `injection_energy` | cumulative | `tariff <n>`; none for the total, read when the reading gives no tariff |
  * | power, offtake / injection | `offtake_power` / `injection_power` | instant | the phase, none for the connection |
  * | voltage | `voltage` | instant | the phase |
  * | volume of a meter of the bus | `volume` | cumulative, at the stamp that meter sent | none |
+ *
+ * The total is the sum of the tariffs: a reading that gives both keeps the
+ * tariffs, or the energy of the meter would count twice.
  *
  * Every value is dated by the meter's clock, never by its reception. A
  * reading that cannot be dated or whose checksum does not match is left out
@@ -56,8 +59,10 @@ export function meterSeriesOfDsmr(readings: DsmrReading[], options: { channel?: 
       skipped.push({ index, problems: blocking });
       return;
     }
+    const byTariff = new Set(reading.values.filter((v) => v.channel === channel && v.measure === 'energy' && v.tariff).map((v) => v.direction));
     for (const v of reading.values) {
       if (v.channel !== channel) continue;
+      if (v.measure === 'energy' && !v.tariff && byTariff.has(v.direction)) continue;
       const shape = shapeOf(v);
       if (!shape) continue;
       const at = v.measure === 'volume' ? v.at : reading.at;

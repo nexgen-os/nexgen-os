@@ -13,8 +13,8 @@
 // What comes back is in the core's terms, ready for `storeSeries()`:
 //
 // - the offtake and injection registers (`offtake_energy`,
-//   `injection_energy`, cumulative, kWh), the total unnamed and each tariff
-//   named `tariff <n>`;
+//   `injection_energy`, cumulative, kWh), one per tariff named
+//   `tariff <n>`, or the total, unnamed, of a meter that gives no tariff;
 // - the power of the connection and of each phase, split by direction
 //   (`offtake_power`, `injection_power`, instant, W): the dongle gives one
 //   signed figure, positive when the place takes from the grid;
@@ -169,14 +169,14 @@ export function readingOfHomeWizard(data: unknown, options: { at: number; timeZo
     series.push({ quantity_code, value_kind, step: null, unit, name, values: [{ at, value }] });
   };
 
-  // Registers: the total, then each tariff the meter gives.
+  // Registers: each tariff the meter gives, or the total when it gives none.
+  // The total is the sum of the tariffs: kept beside them, the energy of the
+  // meter would count twice.
   for (const [direction, quantity] of [['import', 'offtake_energy'], ['export', 'injection_energy']] as const) {
     const total = num(`total_power_${direction}_kwh`);
-    if (total !== null) push(quantity, 'cumulative', 'KiloW-HR', null, total);
-    for (let t = 1; t <= 4; t++) {
-      const v = num(`total_power_${direction}_t${t}_kwh`);
-      if (v !== null) push(quantity, 'cumulative', 'KiloW-HR', `tariff ${t}`, v);
-    }
+    const tariffs = [1, 2, 3, 4].map((t) => ({ t, value: num(`total_power_${direction}_t${t}_kwh`) }));
+    for (const { t, value } of tariffs) if (value !== null) push(quantity, 'cumulative', 'KiloW-HR', `tariff ${t}`, value);
+    if (total !== null && tariffs.every((r) => r.value === null)) push(quantity, 'cumulative', 'KiloW-HR', null, total);
   }
 
   // Power: one signed figure per phase, positive when taking from the grid.

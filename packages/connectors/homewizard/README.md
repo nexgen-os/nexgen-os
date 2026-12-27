@@ -34,12 +34,14 @@ participant's).
 
 | Field of `/api/v1/data` | Quantity | Value kind | Unit | Name |
 |---|---|---|---|---|
-| `total_power_import_kwh`, `…_t1_kwh` to `…_t4_kwh` | `offtake_energy` | cumulative | kWh | none for the total, `tariff <n>` |
-| `total_power_export_kwh`, `…_t1_kwh` to `…_t4_kwh` | `injection_energy` | cumulative | kWh | none for the total, `tariff <n>` |
+| `total_power_import_kwh`, `…_t1_kwh` to `…_t4_kwh` | `offtake_energy` | cumulative | kWh | `tariff <n>`; none for the total, read when the meter gives no tariff |
+| `total_power_export_kwh`, `…_t1_kwh` to `…_t4_kwh` | `injection_energy` | cumulative | kWh | `tariff <n>`; none for the total, read when the meter gives no tariff |
 | `active_power_w`, `active_power_l1_w` to `l3` | `offtake_power` and `injection_power` | instant | W | none for the connection, the phase |
 | `active_voltage_l1_v` to `l3` | `voltage` | instant | V | the phase |
 | `external[]` of unit `m3` (gas, water), or `total_gas_m3` of an older firmware | `volume`, in `bus` | cumulative | m³ | none: one meter each |
 
+- The total is the sum of the tariffs: it is left out when they are given, or
+  the energy of the meter would count twice.
 - The dongle gives one signed power per phase, positive when the place takes
   from the grid: it is split into the two directions, the other one at 0.
 - The electricity values carry no stamp: they are dated when they are read,
