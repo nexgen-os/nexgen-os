@@ -126,6 +126,9 @@ describe('a price signal', () => {
     expect(await price(market, 'energy_price', at(1))).toMatchObject({ price: 0, index: -20 });
     expect(await price(market, 'energy_price', at(2))).toMatchObject({ price: 300, index: 400 });
     await expect(price(market, 'energy_price', at(5))).rejects.toThrow(/index_value_missing/);
+    // An hour the source gave as missing is no price, and never the cap.
+    await store(db, dayAhead, [{ at: at(3), value: null as unknown as number, quality: 3 }], { unit: 'EUR-PER-MegaW-HR' });
+    await expect(price(market, 'energy_price', at(3))).rejects.toThrow(/index_value_missing/);
   });
 
   it('refuses what does not hold, by name', async () => {
