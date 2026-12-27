@@ -131,7 +131,10 @@ select heat.seasonal_performance('<heat pump>', '2026-01-12', '2026-01-15');
 ```
 
 Both reads sum a measured series the same way, through
-`heat.measured_total(device, quantity, from, to)`. An agent reads it as the
+`heat.measured_total(device, quantity, from, to)`: the one that holds values
+in the period, so that a device whose meter was replaced is read before and
+after the change; a period across it finds two and stays unknown
+(`one_heat_energy_series`). An agent reads it as the
 person through the MCP server (`heat_seasonal_performance`).
 
 ## What a data centre gave back as heat

@@ -127,6 +127,14 @@ describe('heat shared on a network, before an engine starts', () => {
     await heat(flatsSubstation, [40]);
   });
 
+  it('reads the meter of the period, whatever meter came before it', async () => {
+    const before = await store(db, { object_kind: 'device', object_id: flatsSubstation, quantity_code: 'heat_energy', name: 'Meter before', step: '1 day' },
+      [{ at: '2025-12-01T00:00:00Z', value: 7 }]);
+    // The refusal is the one of the meter in place, which lacks the second day.
+    await expect(settle()).rejects.toThrow(/^series_incomplete: the heat taken by Block of flats misses 1 of 2 steps/);
+    await db.query('delete from series where id = $1', [before.seriesId]);
+  });
+
   it('reads who takes part by the days of their place, the leave day included', async () => {
     const overseas = await insert(db, 'projects', { organisation_id: org, name: 'Overseas', country: 'ZZ' });
     await db.query(`insert into attributes (object_kind, object_id, attribute_type, value, quality)

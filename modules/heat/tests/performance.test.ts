@@ -94,6 +94,24 @@ describe('the seasonal performance factor of a heat pump', () => {
     expect((await spf(plant, '2026-01-20T06:00:00Z', '2026-01-21T12:00:00Z')).heat_kwh).toBe(300);
   });
 
+  it('reads the meter of its period, once a meter was replaced', async () => {
+    // The heat meter gives way to another on 18 February: 30 kWh a day, then 60; 10 kWh of electricity throughout.
+    const plant = (await one<{ id: string }>(db,
+      `select install_device((select participant_id from devices where id = $1), 'heat_pump', 'Metered twice', null, 50, '2025-01-01') id`, [pump])).id;
+    await db.query(`insert into heat.devices (id, role, carrier) values ($1, 'source', 'water')`, [plant]);
+    const days = (quantity: string, name: string, first: number, n: number, value: number) =>
+      store(db, { object_kind: 'device', object_id: plant, quantity_code: quantity, name, step: '1 day' },
+        Array.from({ length: n }, (_, i) => ({ at: `2026-02-${first + i}T00:00:00Z`, value })));
+    const old = (await days('heat_energy', 'First meter', 16, 2, 30)).seriesId;
+    const next = (await days('heat_energy', 'Second meter', 18, 2, 60)).seriesId;
+    await days('consumption_energy', 'Electricity', 16, 4, 10);
+    expect(await spf(plant, '2026-02-16T00:00:00Z', '2026-02-18T00:00:00Z')).toMatchObject({ spf: 3, heat_series_id: old, missing: [] });
+    expect(await spf(plant, '2026-02-18T00:00:00Z', '2026-02-20T00:00:00Z')).toMatchObject({ spf: 6, heat_series_id: next, missing: [] });
+    // Across the change neither is the heat of the period.
+    expect(await spf(plant, '2026-02-16T00:00:00Z', '2026-02-20T00:00:00Z')).toMatchObject({ spf: null,
+      missing: [{ quantity_code: 'heat_energy', lacks: 'one_heat_energy_series' }] });
+  });
+
   it('is refused by name', async () => {
     expect(await refusal(() => spf(boiler))).toBe('device_not_found');
     expect(await refusal(() => spf(pump, TO, FROM))).toBe('period_invalid');

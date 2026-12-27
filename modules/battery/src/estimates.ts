@@ -110,7 +110,7 @@ async function perimeterOf(db: Db, perimeter: Perimeter): Promise<{ participantI
  * every reader (the consumption curve, the indicators): measured first, its
  * own, else its meters', else its devices', all of that level added up, and
  * a device's consumption never its participant's whole. For a project, its
- * own: measured first, then the latest.
+ * own holding values in the period: measured first, then the latest.
  */
 async function seriesOf(db: Db, perimeter: Perimeter, quantity: string, from: string, to: string): Promise<string[]> {
   const ids = perimeter.kind === 'participant'
@@ -120,9 +120,10 @@ async function seriesOf(db: Db, perimeter: Perimeter, quantity: string, from: st
           group by k.rank order by k.rank limit 1`, [perimeter.id, quantity, from, to])).rows[0]?.ids ?? []
     : (await db.query<{ id: string }>(
         `select se.id from series se
-          where se.quantity_code = $2 and se.object_id = $1 and se.kind in ('measured', 'simulated')
+          where se.quantity_code = $2 and se.object_kind = 'project' and se.object_id = $1 and se.kind in ('measured', 'simulated')
+            and exists (select 1 from series_values v where v.series_id = se.id and v.at >= $3 and v.at < $4 and v.quality <> 3)
           order by se.kind = 'measured' desc, se.created_at desc
-          limit 1`, [perimeter.id, quantity])).rows.map((r) => r.id);
+          limit 1`, [perimeter.id, quantity, from, to])).rows.map((r) => r.id);
   if (ids.length === 0) throw new Error(`series_not_found: the ${perimeter.kind} ${perimeter.id} has no ${quantity} series from ${from} to ${to}; name the series to read`);
   return ids;
 }

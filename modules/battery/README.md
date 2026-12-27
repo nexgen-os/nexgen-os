@@ -130,7 +130,8 @@ devices', added up — two PV
 systems are both read, and a heat pump's sub-meter is never the consumption
 of the place. On a project's sharing it reads the project's
 `injection_energy` (the surplus left once the energy is shared) and
-`offtake_energy` (the residual), measured first, then the latest. The request
+`offtake_energy` (the residual) holding values in the period, measured first,
+then the latest. The request
 may name the series instead. The step is the request's or that of the
 consumption series (the longest of several), under a day, and
 divides the period; a bucket without a value, or with a part of the values

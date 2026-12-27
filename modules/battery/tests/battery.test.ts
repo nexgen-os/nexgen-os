@@ -287,6 +287,18 @@ describe('dispatch() on a project\'s sharing', () => {
     expect(r.indicators.discharge_kwh).toBe(10);
     // 10 kWh at 200 per MWh, less 10 kWh not injected at 50.
     expect(r.savings).toBe(1.5);
+
+    // The sharing of another month, settled since, and a measured one that ended before: neither holds this day.
+    const elsewhere = (day: string, kind: 'measured' | 'simulated', quantity: string) => store(db,
+      { object_kind: 'project', object_id: community, quantity_code: quantity, kind, name: `${kind} ${day}`, value_kind: 'interval', step: '1 hour', source: `community.settlements:${community}` },
+      [{ at: `${day}T00:00:00Z`, value: 1 }]);
+    for (const quantity of ['injection_energy', 'offtake_energy']) {
+      await elsewhere('2020-01-01', 'measured', quantity);
+      await elsewhere('2030-01-01', 'simulated', quantity);
+    }
+    const [again] = await dispatch(db, { perimeter: { kind: 'project', id: community }, from: FROM, to: TO });
+    expect(again.indicators.discharge_kwh).toBe(10);
+    await expect(dispatch(db, { perimeter: { kind: 'project', id: community }, from: '2025-01-01T00:00:00Z', to: '2025-01-02T00:00:00Z' })).rejects.toThrow(/^series_not_found/);
   });
 });
 

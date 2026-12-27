@@ -155,10 +155,12 @@ export async function settleHeat(db: Db, request: HeatSettlementRequest): Promis
       ids[role] = [];
       for (const d of own) {
         const series = (await db.query<{ id: string }>(
-          `select id from series where object_kind = 'device' and object_id = $1 and quantity_code = 'heat_energy' and kind = 'measured'`,
-          [d.device_id])).rows;
+          `select s.id from series s
+            where s.object_kind = 'device' and s.object_id = $1 and s.quantity_code = 'heat_energy' and s.kind = 'measured'
+              and exists (select 1 from series_values v where v.series_id = s.id and v.at >= $2 and v.at < $3 and v.quality <> 3)`,
+          [d.device_id, from, to])).rows;
         if (series.length !== 1) {
-          throw new Error(`series_incomplete: ${d.name} of ${p.name} carries ${series.length} measured heat_energy series, not one`);
+          throw new Error(`series_incomplete: ${d.name} of ${p.name} carries ${series.length} measured heat_energy series from ${from} to ${to}, not one`);
         }
         ids[role].push(series[0].id);
       }
