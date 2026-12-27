@@ -124,7 +124,9 @@ await dispatch(db, { perimeter: { kind: 'participant', id: participantId }, from
 On a participant's place it reads the `production_energy` and
 `consumption_energy` series the core's `participant_series()` gives, the one
 path the consumption curve and the indicators read too: measured first, the
-participant's own, else its meters', else its devices', added up — two PV
+participant's own, else its meters' (one read by two sources counts once,
+`series_sources_overlap` when neither holds the whole of it), else its
+devices', added up — two PV
 systems are both read, and a heat pump's sub-meter is never the consumption
 of the place. On a project's sharing it reads the project's
 `injection_energy` (the surplus left once the energy is shared) and

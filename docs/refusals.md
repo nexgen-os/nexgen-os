@@ -12,13 +12,13 @@ command line, the MCP server and the Python client it is the start of the
 line or of the `error` they report. A named refusal is fixed, never retried
 as it is.
 
-This page lists the 338 names the schema of the core and of the modules raise, from
+This page lists the 339 names the schema of the core and of the modules raise, from
 their migrations. "What it says" is the text after the name, `…` standing
 for the value the database puts in at the time. The refusals of a format
 library, a connector, an engine and the command line are named in their
 own README.
 
-- [Core](#core) — 127
+- [Core](#core) — 128
 - [Module `actions`](#module-actions) — 15
 - [Module `battery`](#module-battery) — 5
 - [Module `billing`](#module-billing) — 18
@@ -144,6 +144,7 @@ own README.
 | `series_not_found` | `nexgen.series_ensure()`, `nexgen.series_for_read()`, `nexgen.store()` | the series of … … and quantity … is not readable<br>… |
 | `series_read_only` | `nexgen.store()` | the caller reads series … but does not write it |
 | `series_required` | `nexgen.aggregate()`, `nexgen.store()` | aggregate() adds up at least one series<br>name a series by its id, or by its object (kind and id) and quantity |
+| `series_sources_overlap` | `nexgen.meter_series_once()` | … of meter … is measured on … steps from … to … by more than one of …, and each lacks steps another holds; keep one of them for these steps |
 | `series_step_mismatch` | `nexgen.series_ensure()`, `nexgen.store()` | series … takes a value every …; an instant falls between<br>the series … has a step of …, not … |
 | `series_step_required` | `nexgen.coverage()` | series … is irregular, its gaps are not defined |
 | `series_unit_mismatch` | `nexgen.store()` | … is not a unit of … (stored in …) |

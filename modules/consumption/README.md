@@ -83,7 +83,9 @@ select * from consumption.curve(:participant, '2026-01-12', '2026-01-19', '1 day
 The curve reads the series the core's `participant_series()` chooses, the
 one path the indicators read too (`kpis.series_of()`), holding values in
 the period: the measured ones first — the participant's own, else its
-meters', added up; a device's sub-meter is that device's consumption,
+meters', added up, a meter two sources read counted once
+(`series_sources_overlap` when neither holds the whole of it); a device's
+sub-meter is that device's consumption,
 never the participant's whole — otherwise the latest estimate, to which
 the simulated consumption of a planned device (a heat pump the
 participant plans) is added: no bill and no reading of the place saw it.

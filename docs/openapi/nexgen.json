@@ -2899,6 +2899,70 @@
         }
       }
     },
+    "/rpc/meter_series_once": {
+      "post": {
+        "operationId": "nexgen.meter_series_once",
+        "summary": "nexgen.meter_series_once()",
+        "description": "Of the measured series of one quantity of a meter, those to add up over a period so that it counts once: all of them when no two sources measured the same step, else those of the source that lacks nothing another holds, the latest described of two equal ones. Refuses series_sources_overlap when each lacks steps another holds. What participant_series() reads the meters of a participant through, and kpis.series_of() a meter.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_series_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_series_ids",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/metric_srid": {
       "post": {
         "operationId": "nexgen.metric_srid",
@@ -3549,7 +3613,7 @@
       "post": {
         "operationId": "nexgen.participant_series",
         "summary": "nexgen.participant_series()",
-        "description": "The series an amount of a participant is read from, for a quantity and a kind, holding values in the period when one is given: its own, else its meters', else its devices' — every measured series of that level, the latest simulated one of each object; a device's consumption is never its participant's whole; a planned device's simulated energy adds to an estimate of the participant or its meters; a figure an indicator wrote back is never read. The one path of consumption.curve() and kpis.series_of(). Under the caller's row level security.",
+        "description": "The series an amount of a participant is read from, for a quantity and a kind, holding values in the period when one is given: its own, else its meters', else its devices' — every measured series of that level, the latest simulated one of each object; over a period, an energy several sources measured on one meter is read from one of them (meter_series_once()); a device's consumption is never its participant's whole; a planned device's simulated energy adds to an estimate of the participant or its meters; a figure an indicator wrote back is never read. The one path of consumption.curve() and kpis.series_of(). Under the caller's row level security. Refuses series_sources_overlap.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

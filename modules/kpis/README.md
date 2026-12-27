@@ -44,7 +44,9 @@ A variable reads one of two things:
   holding values in the period read: for a participant, those the core's
   `participant_series()` chooses, the path the consumption curve reads too
   — its own, else its meters', else its devices', so that a production
-  read by a meter and by its inverter counts once, never a device's
+  read by a meter and by its inverter counts once, and so does a meter read
+  by a dongle and by its operator (`series_sources_overlap` when neither
+  source holds the whole of it), never a device's
   consumption alone, the latest estimate of each object, a planned
   device's simulated energy added to an estimate; for a project, those of
   each of its participants; for a meter or a device, its own
