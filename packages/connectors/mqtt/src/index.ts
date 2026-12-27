@@ -22,8 +22,8 @@
  *
  * A message that cannot be placed is refused by name, never guessed:
  * `identifier_missing`, `identifier_unknown`, `identifier_ambiguous`,
- * `object_not_measured`, `time_zone_required`. A stream is never stopped by
- * one bad message.
+ * `object_not_measured`, `time_zone_required`; so is a telegram damaged on
+ * the way, `crc_mismatch`. A stream is never stopped by one bad message.
  */
 import { meterSeriesOfDsmr, type MeasuredObjects, type MeasuredTarget, type SourceRow } from '@nexgen-os/connector';
 import { readP1m5, readTelegram, type DsmrOptions, type DsmrProblem, type DsmrReading } from '@nexgen-os/dsmr';
@@ -106,7 +106,7 @@ export interface P1Flushed {
   /** The channel of the bus written: 0 the electricity meter, 1 to 4 a gas, water or heat meter of its bus. */
   channel: number;
   readings: number;
-  /** Readings left out whole (undated, checksum), by their index in the batch. */
+  /** Readings left out whole, by their index in the batch. */
   skipped: { index: number; problems: DsmrProblem[] }[];
   series: { quantity_code: string; name: string | null; seriesId: string; inserted: number }[];
   /** The refusal of the caller when the batch could not be written; its readings are dropped. */
@@ -184,6 +184,9 @@ export function p1Stream(objects: MeasuredObjects, options: P1StreamOptions): P1
           problems: unreadable.length > 0 ? unreadable : [problem('identifier_missing', `the message on ${topic} names no dongle`)],
         };
       }
+      // A damaged telegram is refused before its clock is believed: kept, it
+      // would take the place of the good readings that follow it.
+      if (first.crc === 'invalid') return { status: 'refused', identifier, problems: first.problems.filter((p) => p.code === 'crc_mismatch') };
       const { target, problem: refusal } = await find(identifier);
       if (!target) return { status: 'refused', identifier, problems: [refusal!] };
       const reading = readP1Message(payload, { timeZone: target.timeZone });

@@ -152,6 +152,25 @@ describe('a stream of dongles on a database', () => {
     expect(volume.value).toBeCloseTo(872.234, 3);
   });
 
+  it('refuses a damaged telegram, and keeps the good one that follows in its place', async () => {
+    const stream = p1Stream(measuredObjects(db), {
+      scheme: 'p1_dongle', identifierOf: () => 'P1000001', now: () => clock,
+    });
+    // One digit of a register, then the year of the meter's clock, changed on the way.
+    const stamp = /0-0:1\.0\.0\((\d{2})/.exec(telegram)!;
+    const register = telegram.replace(/(1-0:1\.8\.1\()(\d)/, (_, head: string, digit: string) => `${head}${(Number(digit) + 1) % 10}`);
+    const dated = telegram.replace(stamp[0], '0-0:1.0.0(96');
+    for (const damaged of [register, dated]) {
+      expect(damaged).not.toBe(telegram);
+      expect(await stream.receive('p1/x', damaged)).toMatchObject({ status: 'refused', identifier: 'P1000001', problems: [{ code: 'crc_mismatch' }] });
+    }
+    expect((await stream.receive('p1/x', telegram)).status).toBe('queued');
+    // The minute is thinned as ever: the damaged clock was not believed.
+    expect((await stream.receive('p1/x', telegram)).status).toBe('thinned');
+    const [flushed] = await stream.flush();
+    expect(flushed).toMatchObject({ objectId: meter, readings: 1, skipped: [] });
+  });
+
   it('listens to a client on its topics, one message at a time, and writes what is left when stopped', async () => {
     const client = new (class extends EventEmitter {
       subscribed: string[] = [];

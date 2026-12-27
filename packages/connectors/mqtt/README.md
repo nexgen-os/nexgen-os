@@ -83,7 +83,7 @@ select add_identifier('meter', '<meter id>', 'p1_dongle', 'P1000001');
 | a message naming no dongle, or not a message | refused, `identifier_missing`, `telegram_unreadable` |
 | a reading without the meter's time | refused, `time_missing` |
 | a meter of the bus whose identifier no object carries | said, `bus_meter_unknown`, among the problems of the message; the electricity meter is written all the same |
-| a telegram whose checksum does not match | left out at the flush, in `skipped` |
+| a telegram whose checksum does not match | refused, `crc_mismatch`; the next good one is kept in its place |
 | a batch the caller refuses (another value kind on the series) | the flush's `error`, its readings dropped |
 
 A refusal never stops the stream: the next message is read.
