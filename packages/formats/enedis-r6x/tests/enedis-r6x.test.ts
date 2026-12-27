@@ -70,13 +70,23 @@ describe('an R63 load curve', () => {
 });
 
 describe('an R64 index', () => {
-  it('reads each dial of each calendar as readings at their instant', () => {
+  it('reads each dial of each grid and the totaliser, in the context they were read in', () => {
     const file = readR6x(fixture('r64-index.json'), options);
     expect(file.problems).toEqual([]);
-    expect(file.series.map((s) => [s.kind, s.physical, s.unit, s.calendar, s.time_class, s.dial, s.points.length])).toEqual([
-      ['index', 'EA', 'Wh', 'DI000002', 'HP', 'D1', 2], ['index', 'EA', 'Wh', 'DI000002', 'HC', 'D2', 2],
+    expect(file.series.map((s) => [s.kind, s.stage, s.business, s.unit, s.grid, s.calendar, s.time_class, s.dial, s.points.length])).toEqual([
+      ['index', 'BRUT', 'CONS', 'Wh', 'supplier', 'FC000049', 'BASE', 'IDX_EAS_F1', 2],
+      ['index', 'BRUT', 'CONS', 'Wh', 'distributor', 'DI000002', 'HP', 'IDX_EAS_D1', 2],
+      ['index', 'BRUT', 'CONS', 'Wh', 'distributor', 'DI000002', 'HC', 'IDX_EAS_D2', 2],
+      ['index', 'BRUT', 'CONS', 'Wh', null, null, null, 'IDX_EAS_T', 2],
+      ['index', 'BRUT', 'PROD', 'Wh', null, null, null, 'IDX_EAI_T', 2],
     ]);
-    expect(file.series[0]!.points[1]).toMatchObject({ start: '2026-01-15T23:00:00.000Z', value: 1531100, quality: 0 });
+    expect(file.series[1]!.points[1]).toMatchObject({ start: '2026-01-15T23:00:00.000Z', value: 1531100, quality: 0 });
+  });
+
+  it('knows a grid by the code of its calendar when the file does not label it', () => {
+    const calendrier = ['D', 'FC000049', 'X1'].map((idCalendrier) => ({ idCalendrier, classeTemporelle: { idClasseTemporelle: 'BASE', valeur: [] } }));
+    const file = readR6x({ mesures: [{ idPrm: '1', contexte: { grandeur: { grandeurMetier: 'CONS', grandeurPhysique: 'EA', calendrier } } }] }, options);
+    expect(file.series.map((s) => s.grid)).toEqual(['distributor', 'supplier', null]);
   });
 });
 

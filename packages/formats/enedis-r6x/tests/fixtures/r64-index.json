@@ -10,56 +10,123 @@
  "mesures": [
   {
    "idPrm": "00000000000001",
-   "etapeMetier": "BRUT",
    "periode": {
-    "dateDebut": "2026-01-15",
-    "dateFin": "2026-01-17"
+    "dateDebut": "2026-01-15 00:00:00",
+    "dateFin": "2026-01-17 00:00:00"
    },
-   "grandeur": [
+   "contexte": [
     {
-     "grandeurMetier": "CONS",
-     "grandeurPhysique": "EA",
-     "unite": "Wh",
-     "calendrier": [
+     "etapeMetier": "BRUT",
+     "contexteReleve": "COL",
+     "typeReleve": "AQ",
+     "grandeur": [
       {
-       "idCalendrier": "DI000002",
-       "libelleCalendrier": "Distributeur",
-       "classeTemporelle": [
+       "grandeurMetier": "CONS",
+       "grandeurPhysique": "EA",
+       "unite": "Wh",
+       "calendrier": [
         {
-         "idClasseTemporelle": "HP",
-         "libelleClasseTemporelle": "Heures pleines",
-         "codeCadran": "D1",
-         "valeur": [
+         "idCalendrier": "FC000049",
+         "libelleCalendrier": "Base",
+         "libelleGrille": "Fournisseur",
+         "classeTemporelle": [
           {
-           "d": "2026-01-15T00:00:00+01:00",
-           "v": "1520300",
-           "iv": "0"
-          },
-          {
-           "d": "2026-01-16T00:00:00+01:00",
-           "v": "1531100",
-           "iv": "0"
+           "idClasseTemporelle": "BASE",
+           "libelleClasseTemporelle": "Base",
+           "codeCadran": "IDX_EAS_F1",
+           "valeur": [
+            {
+             "d": "2026-01-15 00:00:00",
+             "v": 900000,
+             "iv": 0
+            },
+            {
+             "d": "2026-01-16 00:00:00",
+             "v": 917200,
+             "iv": 0
+            }
+           ]
           }
          ]
         },
         {
-         "idClasseTemporelle": "HC",
-         "libelleClasseTemporelle": "Heures creuses",
-         "codeCadran": "D2",
-         "valeur": [
+         "idCalendrier": "DI000002",
+         "libelleCalendrier": "Avec différenciation temporelle",
+         "libelleGrille": "Distributeur",
+         "classeTemporelle": [
           {
-           "d": "2026-01-15T00:00:00+01:00",
-           "v": "803000",
-           "iv": "0"
+           "idClasseTemporelle": "HP",
+           "libelleClasseTemporelle": "Heures pleines",
+           "codeCadran": "IDX_EAS_D1",
+           "valeur": [
+            {
+             "d": "2026-01-15 00:00:00",
+             "v": 1520300,
+             "iv": 0
+            },
+            {
+             "d": "2026-01-16 00:00:00",
+             "v": 1531100,
+             "iv": 0
+            }
+           ]
           },
           {
-           "d": "2026-01-16T00:00:00+01:00",
-           "v": "809400",
-           "iv": "0"
+           "idClasseTemporelle": "HC",
+           "libelleClasseTemporelle": "Heures creuses",
+           "codeCadran": "IDX_EAS_D2",
+           "valeur": [
+            {
+             "d": "2026-01-15 00:00:00",
+             "v": 803000,
+             "iv": 0
+            },
+            {
+             "d": "2026-01-16 00:00:00",
+             "v": 809400,
+             "iv": 0
+            }
+           ]
           }
          ]
         }
-       ]
+       ],
+       "cadranTotalisateur": {
+        "codeCadran": "IDX_EAS_T",
+        "valeur": [
+         {
+          "d": "2026-01-15 00:00:00",
+          "v": 2323300,
+          "iv": 0
+         },
+         {
+          "d": "2026-01-16 00:00:00",
+          "v": 2340500,
+          "iv": 0
+         }
+        ]
+       }
+      },
+      {
+       "grandeurMetier": "PROD",
+       "grandeurPhysique": "EA",
+       "unite": "Wh",
+       "calendrier": [],
+       "cadranTotalisateur": {
+        "codeCadran": "IDX_EAI_T",
+        "valeur": [
+         {
+          "d": "2026-01-15 00:00:00",
+          "v": 410000,
+          "iv": 0
+         },
+         {
+          "d": "2026-01-16 00:00:00",
+          "v": 412500,
+          "iv": 0
+         }
+        ]
+       }
       }
      ]
     }

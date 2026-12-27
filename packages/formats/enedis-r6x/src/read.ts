@@ -5,7 +5,10 @@
 // its quantities (`grandeur`: `grandeurMetier` CONS or PROD,
 // `grandeurPhysique` PA, PRI, PRC, E or EA, `unite`) and its points: for a
 // load curve `points[] { v, d, p, n, tc, iv, ec }`, for an index the
-// readings of each dial (`calendrier[].classeTemporelle[].valeur[]`).
+// readings of each dial (`calendrier[].classeTemporelle[].valeur[]`) and of
+// the totaliser (`cadranTotalisateur.valeur[]`). An index groups its
+// quantities by the context they were read in (`contexte[]`), a load curve
+// holds them directly.
 //
 // The R63 dates each step at its START, in the legal time of the
 // operator without an offset. The zone is the caller's (never written
@@ -41,10 +44,10 @@ export function readR6x(input: string | Json, options: R6xOptions): R6xFile {
   for (const measure of list(doc.mesures)) {
     const m = measure as Json;
     const prm = str(m.idPrm) ?? '';
-    const stage = str(m.etapeMetier);
     const period = (m.periode ?? null) as Json | null;
-    for (const quantity of list(m.grandeur)) {
-      const g = quantity as Json;
+    const quantities = [m, ...(list(m.contexte) as Json[])]
+      .flatMap((c) => (list(c.grandeur) as Json[]).map((g) => ({ g, stage: str(c.etapeMetier) ?? str(m.etapeMetier) })));
+    for (const { g, stage } of quantities) {
       const base = {
         prm, stage, business: str(g.grandeurMetier) ?? '', physical: str(g.grandeurPhysique) ?? '', unit: str(g.unite),
       };
@@ -56,9 +59,13 @@ export function readR6x(input: string | Json, options: R6xOptions): R6xFile {
         for (const timeClass of list(c.classeTemporelle)) {
           const t = timeClass as Json;
           series.push(index({
-            ...base, calendar: str(c.idCalendrier), time_class: str(t.idClasseTemporelle), dial: str(t.codeCadran),
+            ...base, grid: gridOf(c), calendar: str(c.idCalendrier), time_class: str(t.idClasseTemporelle), dial: str(t.codeCadran),
           }, list(t.valeur) as Json[], options, problems));
         }
+      }
+      for (const totaliser of list(g.cadranTotalisateur)) {
+        const t = totaliser as Json;
+        series.push(index({ ...base, grid: null, calendar: null, time_class: null, dial: str(t.codeCadran) }, list(t.valeur) as Json[], options, problems));
       }
     }
   }
@@ -93,11 +100,11 @@ function loadCurve(
   read.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   const stepMs = step ? durationMs(step) : null;
   const filled = stepMs ? withMissing(read, stepMs, bounds(period, options.timeZone), options) : read;
-  return { ...base, kind: 'load_curve', step, calendar: null, time_class: null, dial: null, points: filled };
+  return { ...base, kind: 'load_curve', step, grid: null, calendar: null, time_class: null, dial: null, points: filled };
 }
 
 function index(
-  base: Pick<R6xSeries, 'prm' | 'stage' | 'business' | 'physical' | 'unit' | 'calendar' | 'time_class' | 'dial'>,
+  base: Pick<R6xSeries, 'prm' | 'stage' | 'business' | 'physical' | 'unit' | 'grid' | 'calendar' | 'time_class' | 'dial'>,
   values: Json[],
   options: R6xOptions,
   problems: R6xProblem[],
@@ -166,6 +173,12 @@ function instant(stamp: string, timeZone: string | undefined, previous: number, 
     return null;
   }
   return candidates.find((c) => c > previous) ?? candidates[candidates.length - 1]!;
+}
+
+/** The grid of a calendar: its label, else the first letter of its code (`DI000001`, `D`; `FC000049`, `F`). */
+function gridOf(calendar: Json): R6xSeries['grid'] {
+  const initial = (str(calendar.libelleGrille) ?? str(calendar.idCalendrier) ?? '').charAt(0).toUpperCase();
+  return initial === 'D' ? 'distributor' : initial === 'F' ? 'supplier' : null;
 }
 
 /** The first and last instants a period of local days covers (`dateFin` excluded). */

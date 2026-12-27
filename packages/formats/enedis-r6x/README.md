@@ -29,8 +29,15 @@ inductive / capacitive, `E` voltage, `EA` active energy; `unite` `W`, `VAr`,
 - for a load curve (R63), `points[] { v, d, p, n, tc, iv, ec }`: the value,
   the date, the step, the nature letter, the correction type, the likelihood
   index and the additional state;
-- for an index (R64), the readings of each dial,
-  `calendrier[].classeTemporelle[].valeur[] { d, v, iv }`.
+- for an index (R64), whose quantities are grouped by the context they were
+  read in (`contexte[]`, with its own `etapeMetier`), the readings of each
+  dial, `calendrier[].classeTemporelle[].valeur[] { d, v, iv }`, and of the
+  totaliser, `cadranTotalisateur.valeur[]`.
+
+**An index file gives the same energy up to three times**: on the dials of the
+distributor's grid, on those of the supplier's, and on the totaliser. Each
+series says its `grid` (`distributor`, `supplier`, null for the totaliser);
+add up the dials of one grid, never the file.
 
 The XML form is read by the same element names as the JSON.
 
@@ -90,7 +97,8 @@ missing step is added). Each says where.
 The files of `tests/fixtures` are built after the structure of the guide,
 with invented metering points and values: a 30-minute day (JSON and the same
 in XML), the two days the clocks change, two hours at five minutes with
-active and reactive power, an outage and a lost step, an R64 index. The
+active and reactive power, an outage and a lost step, an R64 index with both
+grids and the totaliser. The
 examples of the guide itself and anonymised files recorded from the hub are
 to be added beside them; the reader must pass them unchanged.
 

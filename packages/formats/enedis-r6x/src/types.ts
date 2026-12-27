@@ -46,7 +46,13 @@ export interface R6xSeries {
   kind: 'load_curve' | 'index';
   /** The step of a load curve, an ISO 8601 duration (`PT5M`, `PT1H`); null for an index or a curve of several steps. */
   step: string | null;
-  /** The calendar, time class and dial of an index (`idCalendrier`, `idClasseTemporelle`, `codeCadran`). */
+  /**
+   * The grid whose calendar an index follows (`libelleGrille`): a meter counts
+   * the same energy on the distributor's dials, on the supplier's and on its
+   * totaliser, so they are never added up. Null for a totaliser and a load curve.
+   */
+  grid: 'distributor' | 'supplier' | null;
+  /** The calendar, time class and dial of an index (`idCalendrier`, `idClasseTemporelle`, `codeCadran`); a totaliser has its dial only. */
   calendar: string | null;
   time_class: string | null;
   dial: string | null;

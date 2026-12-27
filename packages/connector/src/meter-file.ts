@@ -13,7 +13,12 @@
  * | `PA` `CONS` / `PROD` | `offtake_power` / `injection_power` | interval, the file's step |
  * | `PRI` / `PRC` `CONS` | `reactive_power_inductive` / `_capacitive` | interval |
  * | `E` | `voltage` | interval |
- * | `EA` index `CONS` / `PROD` | `offtake_energy` / `injection_energy` | cumulative, one series per dial named `calendar/time class` |
+ * | `EA` index `CONS` / `PROD` | `offtake_energy` / `injection_energy` | cumulative, one series per dial of one grid, named `calendar/time class`; the totaliser, unnamed, of a meter without dials |
+ *
+ * An index file counts the same energy on the distributor's dials, on the
+ * supplier's and on the totaliser: one of them is kept, in that order, or the
+ * energy of the meter would count several times. The distributor's come first:
+ * their calendar is the operator's, the supplier's follows an offer.
  *
  * Values stay in the file's unit, which `store()` converts. A problem that
  * would make a value wrong (no zone, a letter without a code, a date not
@@ -52,10 +57,15 @@ export function meterSeriesOfR6x(file: R6xFile, prm: string): CollectedSeries[] 
   }
   const ours = file.series.filter((s) => s.prm === prm);
   if (ours.length === 0) throw new GestureError(`meter_file_empty: the file holds no measures of ${prm}`);
+  const kept = new Map<string, number>();
+  for (const s of ours) {
+    const quantity = quantityOf(s);
+    if (quantity && s.kind === 'index' && s.points.some((p) => !Number.isNaN(p.value))) kept.set(quantity, Math.min(rankOf(s), kept.get(quantity) ?? Infinity));
+  }
   const out: CollectedSeries[] = [];
   for (const s of ours) {
     const quantity = quantityOf(s);
-    if (!quantity) continue;
+    if (!quantity || (s.kind === 'index' && rankOf(s) !== kept.get(quantity))) continue;
     out.push({
       quantity_code: quantity,
       value_kind: s.kind === 'index' ? 'cumulative' : 'interval',
@@ -66,6 +76,12 @@ export function meterSeriesOfR6x(file: R6xFile, prm: string): CollectedSeries[] 
     });
   }
   return out;
+}
+
+/** Which count of the same energy an index is: the distributor's dials, the supplier's, dials whose grid the file does not say, the totaliser. */
+function rankOf(s: R6xSeries): number {
+  if (s.grid) return s.grid === 'distributor' ? 0 : 1;
+  return s.time_class ? 2 : 3;
 }
 
 function quantityOf(s: R6xSeries): string | null {
