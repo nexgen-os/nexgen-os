@@ -7,9 +7,9 @@
 -- read whole, so it could only keep an estimate or drop it.
 --
 -- `series_parts()` says which part of the period each series of a set is read
--- for: an estimate, wherever no later estimate of the same object, quantity
--- and kind covers the time, from the first value of that one to the end of
--- its last; any other series, the whole period. A value whose step runs into
+-- for: an estimate that is not alone, from its first value to the end of its
+-- last, wherever no later estimate of the same object, quantity and kind
+-- covers the time; any other series, the whole period. A value whose step runs into
 -- a later estimate is left out, never split: one value for a whole year says
 -- nothing of its months. `resample_once()` reads the set over those parts, on
 -- the buckets `resample()` cuts. `participant_series()` now gives every
@@ -45,16 +45,17 @@ as $$
        and exists (select 1 from given o where o.id <> g.id and o.object_kind = g.object_kind and o.object_id = g.object_id
                                            and o.quantity_code = g.quantity_code and o.kind = g.kind)
   ),
-  -- The later estimates that cover some of the time of each.
-  cut as materialized (
-    select a.id, a.step, a.tz, tstzmultirange(tstzrange(a.first_at, a.last_end)) - range_agg(tstzrange(n.first_at, n.last_end)) as keeps
+  -- Less what the later estimates of the same cover.
+  cut as (
+    select a.id, a.step, a.tz,
+           tstzmultirange(tstzrange(a.first_at, a.last_end)) - coalesce(range_agg(tstzrange(n.first_at, n.last_end)) filter (where n.id is not null), '{}') as keeps
       from covered a
-      join covered n on n.object_kind = a.object_kind and n.object_id = a.object_id and n.quantity_code = a.quantity_code and n.kind = a.kind
+      left join covered n on n.object_kind = a.object_kind and n.object_id = a.object_id and n.quantity_code = a.quantity_code and n.kind = a.kind
                     and (n.created_at, n.id) > (a.created_at, a.id)
                     and n.first_at < a.last_end and a.first_at < n.last_end
      group by a.id, a.step, a.tz, a.first_at, a.last_end
   )
-  select g.id, p_from, p_to from given g where not exists (select 1 from cut c where c.id = g.id)
+  select g.id, p_from, p_to from given g where not exists (select 1 from covered c where c.id = g.id)
   union all
   select c.id, lower(k.part), e.ends
     from cut c
@@ -66,7 +67,7 @@ as $$
 $$;
 
 comment on function series_parts(uuid[], timestamptz, timestamptz) is
-  'The part of a period each series of a set is read for, so that no time of an object counts twice: an estimate wherever no later estimate of the same object, quantity and kind covers the time (from its first value to the end of its last), any other series the whole period. An estimate later ones cover whole has no part, one cut in two has two; a value whose step runs into a later estimate is left out, never split. Under the caller''s row level security.';
+  'The part of a period each series of a set is read for, so that no time of an object counts twice: an estimate that is not alone from its first value to the end of its last, wherever no later estimate of the same object, quantity and kind covers the time, any other series the whole period. An estimate later ones cover whole has no part, one cut in two has two; a value whose step runs into a later estimate is left out, never split. Under the caller''s row level security.';
 
 create function resample_once(
   p_series_ids uuid[],
@@ -78,49 +79,52 @@ create function resample_once(
 returns table (series_id uuid, bucket timestamptz, value double precision)
 language plpgsql
 stable
-security definer
 set search_path = nexgen, extensions, pg_temp
 as $$
 declare
-  id  uuid;
-  s   series%rowtype;
-  agg text;
-  tz  text;
+  calendar boolean := series_step_shape(p_step) <> 'time';
+  seconds  numeric := extract(epoch from p_step);
 begin
   -- Refuses series_not_found for a series the caller may not read.
   perform series_for_read(u) from unnest(p_series_ids) u;
 
   return query
-    select p.series_id, r.bucket, r.value
-      from series_parts(p_series_ids, p_from, p_to) p
-      cross join lateral resample(p.series_id, p_from, p_to, p_step, p_time_zone) r
-     where p.starts = p_from and p.ends = p_to;
-
-  -- An estimate read in parts, on the buckets of the whole period.
-  for id in select distinct p.series_id from series_parts(p_series_ids, p_from, p_to) p where p.starts <> p_from or p.ends <> p_to loop
-    s := series_for_read(id);
-    select q.aggregation into agg from quantities q where q.code = s.quantity_code;
-    tz := coalesce(p_time_zone, series_time_zone(id));
-    if series_step_shape(p_step) <> 'time' and tz is null then
-      raise exception 'time_zone_required: a step of a day or more needs the participant''s time zone' using errcode = 'invalid_parameter_value';
-    end if;
-    return query
-      select id, b.bucket,
-             case when s.value_kind = 'cumulative' then sum(b.delta)
-                  when agg = 'sum'  then sum(b.total)
-                  when agg = 'mean' then sum(b.total) / sum(b.samples)
-                  else (array_agg(b.last_value order by p.starts desc))[1] end
+    with parts as materialized (
+      select p.series_id as id, p.starts, p.ends, p.starts = p_from and p.ends = p_to as whole, z.tz, series_origin(p_from, z.tz) as origin,
+             se.value_kind, q.aggregation
         from series_parts(p_series_ids, p_from, p_to) p
-        cross join lateral series_buckets(s, p.starts, p.ends, p_step, tz, series_origin(p_from, tz)) b
-       where p.series_id = id
-       group by b.bucket
-      having s.value_kind <> 'cumulative' or sum(b.increments) > 0;
-  end loop;
+        join series se on se.id = p.series_id
+        join quantities q on q.code = se.quantity_code
+        cross join lateral (select coalesce(p_time_zone, series_time_zone(p.series_id)) as tz) z
+    ), read as (
+      -- A part is read on a step none of whose buckets falls across two of the
+      -- period's: the day, the hour where midnight falls on one, which the
+      -- rollups answer; else the step itself, or the second.
+      select p.*, r.bucket as at, r.value as v, r.samples as n
+        from parts p
+        cross join lateral resample(p.id, p.starts, p.ends,
+          case when calendar then interval '1 day'
+               when seconds % 3600 = 0 and extract(epoch from p.origin)::numeric % 3600 = 0
+                    and extract(epoch from series_origin(p.starts, p.tz))::numeric % 3600 = 0 then interval '1 hour'
+               when 1800 % seconds = 0 then p_step
+               else interval '1 second' end, p.tz) r
+       where not p.whole
+    )
+    select p.id, r.bucket, r.value
+      from parts p cross join lateral resample(p.id, p_from, p_to, p_step, p.tz) r
+     where p.whole
+    union all
+    select r.id, series_bucket(r.at, p_step, r.origin, r.tz),
+           case when r.value_kind = 'cumulative' or r.aggregation = 'sum' then sum(r.v)
+                when r.aggregation = 'mean' then sum(r.v * r.n) / sum(r.n)
+                else (array_agg(r.v order by r.at desc, r.starts desc))[1] end
+      from read r
+     group by 1, 2, r.value_kind, r.aggregation;
 end;
 $$;
 
 comment on function resample_once(uuid[], timestamptz, timestamptz, interval, text) is
-  'The amount of each bucket of each series of a set, as resample() reads it, each over its part of the period (series_parts()): what participant_series() gives is added up from here, an estimate and the later ones that replace some of its time included, no time of an object counted twice. Refuses series_not_found, time_zone_required, step_unsupported.';
+  'The amount of each bucket of each series of a set, as resample() reads it, each over its part of the period (series_parts()): what participant_series() gives is added up from here, an estimate and the later ones that replace some of its time included, no time of an object counted twice. Under the caller''s row level security. Refuses series_not_found, time_zone_required, step_unsupported.';
 
 grant execute on function series_parts(uuid[], timestamptz, timestamptz),
   resample_once(uuid[], timestamptz, timestamptz, interval, text) to authenticated, service_role;

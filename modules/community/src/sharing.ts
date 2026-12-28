@@ -41,6 +41,7 @@ import {
   isWhole,
   missedSteps,
   runEngine,
+  seriesParts,
   store,
   type Db,
   type EnergySharingRequest,
@@ -284,8 +285,8 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
         const values = new Map(rows.filter((r) => r.value !== null).map((r) => [Date.parse(iso(r.bucket)), Number(r.value)]));
         const series = rows.length === 0 ? null : Object.assign({}, ...rows.map((r) => r.series)) as Record<string, string>;
         // The curve adds its series up: a step one of them misses is no smaller step.
-        for (const id of Object.keys(series ?? {})) {
-          for (const at of await missedSteps(db, id, from, to, request.step, [...values.keys()])) values.delete(at);
+        for (const part of await seriesParts(db, Object.keys(series ?? {}), from, to)) {
+          for (const at of await missedSteps(db, part.seriesId, part.from, part.to, request.step, [...values.keys()])) values.delete(at);
         }
         return { values, series };
       };

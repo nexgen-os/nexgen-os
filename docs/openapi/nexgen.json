@@ -4284,7 +4284,7 @@
       "post": {
         "operationId": "nexgen.resample_once",
         "summary": "nexgen.resample_once()",
-        "description": "The amount of each bucket of each series of a set, as resample() reads it, each over its part of the period (series_parts()): what participant_series() gives is added up from here, an estimate and the later ones that replace some of its time included, no time of an object counted twice. Refuses series_not_found, time_zone_required, step_unsupported.",
+        "description": "The amount of each bucket of each series of a set, as resample() reads it, each over its part of the period (series_parts()): what participant_series() gives is added up from here, an estimate and the later ones that replace some of its time included, no time of an object counted twice. Under the caller's row level security. Refuses series_not_found, time_zone_required, step_unsupported.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -5039,7 +5039,7 @@
       "post": {
         "operationId": "nexgen.series_parts",
         "summary": "nexgen.series_parts()",
-        "description": "The part of a period each series of a set is read for, so that no time of an object counts twice: an estimate wherever no later estimate of the same object, quantity and kind covers the time (from its first value to the end of its last), any other series the whole period. An estimate later ones cover whole has no part, one cut in two has two; a value whose step runs into a later estimate is left out, never split. Under the caller's row level security.",
+        "description": "The part of a period each series of a set is read for, so that no time of an object counts twice: an estimate that is not alone from its first value to the end of its last, wherever no later estimate of the same object, quantity and kind covers the time, any other series the whole period. An estimate later ones cover whole has no part, one cut in two has two; a value whose step runs into a later estimate is left out, never split. Under the caller's row level security.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

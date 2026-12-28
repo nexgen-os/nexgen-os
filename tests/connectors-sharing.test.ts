@@ -378,6 +378,21 @@ describe('a settlement of participants without meters, read from their curves', 
     expect(inputs.participants.find((p) => p.name === 'Plant')!.series).toMatchObject({ offtake_energy: [], injection_energy: [], curves: { production: expect.any(Object) } });
   });
 
+  it.skipIf(!installed)('reads an estimate for the hours a later one leaves it, within an hour too', async () => {
+    // The day by the hour, then half past 10:00 to 12:00 by the quarter hour: each says its own part, and neither misses anything of the other's.
+    const study = (await one<{ id: string }>(db, `select join_project($1, 'Billed school', '{"country": "BE"}', 'consumer') id`, [project])).id;
+    const estimate = (at: string[], kwh: number, step: string, source: string) =>
+      db.query(`select store(null, $1::timestamptz[], $2::float8[], p_series => $3::jsonb)`,
+        [at, at.map(() => kwh), JSON.stringify({ object_kind: 'participant', object_id: study, quantity_code: 'consumption_energy', kind: 'simulated', step, source })]);
+    const quarters = (from: number, to: number) => Array.from({ length: (to - from) * 4 }, (_, q) => new Date(Date.UTC(2026, 5, 1) + from * 3_600_000 + q * 900_000).toISOString());
+    await estimate(quarters(0, 24), 0.25, '15 minutes', 'the day');
+    await estimate(quarters(10.5, 12), 0.5, '15 minutes', 'an hour and a half of it');
+    const r = await settleSharing(db, { projectId: project, from: hours[0], to: '2026-06-02T00:00:00Z', step: '1 hour', engine: spec });
+    const settled = await one<{ v: number }>(db, `select sum(v.value) v from series se join series_values v on v.series_id = se.id where se.source = $1 and se.object_id = $2 and se.quantity_code in ('shared_offtake_energy', 'offtake_energy')`, [`community.settlements:${r.settlementId}`, study]);
+    expect(settled.v).toBeCloseTo(24 - 1.5 + 3, 6);
+    await db.query('delete from participants where id = $1', [study]);
+  });
+
   it.skipIf(!installed)('refuses a curve that misses steps, never taken for zero', async () => {
     // Hourly curves on a grid of quarter hours hold one step in four.
     await expect(settleSharing(db, { projectId: project, from: hours[0], to: '2026-06-02T00:00:00Z', step: '15 minutes', engine: spec }))

@@ -134,7 +134,6 @@ beforeAll(async () => {
     'nexgen.publish': `select publish('${document}', 'CC-BY-4.0')`,
     'nexgen.record_webhook_attempt': `select * from record_webhook_attempt('${webhook}', 'import_job.done', '${home}', 200)`,
     'nexgen.resample': `select * from resample('${series}', ${PERIOD}, '1 hour')`,
-    'nexgen.resample_once': `select * from resample_once(array['${series}']::uuid[], ${PERIOD}, '1 hour')`,
     'nexgen.restrict_api_key': `select 'done' from restrict_api_key('${key}', '{10.0.0.0/8}')`,
     'nexgen.revoke_api_key': `select 'done' from revoke_api_key('${key}')`,
     'nexgen.rotate_api_key': `select * from rotate_api_key('${key}', '1 hour')`,
