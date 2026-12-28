@@ -257,7 +257,7 @@
       "post": {
         "operationId": "kpis.measure",
         "summary": "kpis.measure()",
-        "description": "An indicator for an object over a period, by buckets of a granularity (null: the period), computed and written nowhere: the value and variables of each bucket and of the period, the series, prices and parameters read, and how each quantity variable was had (measured, simulated, or computed from its otherwise formula when the object has no series of it; fallbacks: a variable weighted by a series computed from its without_times formula when there is none, the hourly emission factor of its zone giving way to the monthly default, a parameter chosen by segment read as the variable names it when the participants of a project differ in segment). A bucket of an additive figure in which a parameter changes is the sum of its parts, each at its own values, listed in parts. A parameter variable naming by_segment reads the attribute type parameter_by_segment() chooses. Refuses indicator_unknown, indicator_not_applicable, period_invalid, object_not_found, time_zone_required, quantity_unknown, series_not_found, prices_required, and what parameter_of() and resample() refuse.",
+        "description": "An indicator for an object over a period, by buckets of a granularity (null: the period), computed and written nowhere: the value and variables of each bucket and of the period, the series, prices and parameters read, and how each quantity variable was had (measured, simulated, or computed from its otherwise formula when the object has no series of it; fallbacks: a variable weighted by a series computed from its without_times formula when none holds a value in the period, the hourly emission factor of its zone giving way to the monthly default, a parameter chosen by segment read as the variable names it when the participants of a project differ in segment). A bucket of an additive figure in which a parameter changes is the sum of its parts, each at its own values, listed in parts. A parameter variable naming by_segment reads the attribute type parameter_by_segment() chooses. Refuses indicator_unknown, indicator_not_applicable, period_invalid, object_not_found, time_zone_required, quantity_unknown, series_not_found, prices_required, and what parameter_of() and resample() refuse.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -559,7 +559,7 @@
       "post": {
         "operationId": "kpis.price_series_of",
         "summary": "kpis.price_series_of()",
-        "description": "The price series an energy of an object is weighted by: the object's, its parents' nearest first, its organisation's; measured first unless a kind is named; given a zone, only the series whose bidding_zone attribute is the object's bidding zone (none when the object has no zone).",
+        "description": "The price series an energy of an object is weighted by, holding values in the period when one is given: the object's, its parents' nearest first, its organisation's; measured first unless a kind is named; given a zone, only the series whose bidding_zone attribute is the object's bidding zone (none when the object has no zone).",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -587,6 +587,14 @@
                   },
                   "p_zone": {
                     "type": "boolean"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
                   }
                 },
                 "required": [

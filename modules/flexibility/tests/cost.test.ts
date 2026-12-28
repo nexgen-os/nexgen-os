@@ -115,6 +115,13 @@ describe('the cost of flexibility of a device', () => {
     await db.query(`update attributes set attribute_type = 'energy_price_household' where object_id = $1 and attribute_type = 'electricity_excise'`, [houses[1]]);
   });
 
+  it('reads the energy price of the segment when the price series of the household holds nothing that day', async () => {
+    const own = await store(db, { object_kind: 'participant', object_id: houses[1], quantity_code: 'energy_price', step: '1 hour' },
+      [{ at: hour(-30), value: 90 }, { at: hour(6), value: 0, quality: 3 }]);
+    expect(await deviceCost(batteries[1], 'down')).toEqual([['06:00', 0], ['07:00', 0]]);
+    await db.query('delete from series where id = $1', [own.seriesId]);
+  });
+
   it('refuses by name what it cannot read', async () => {
     expect(await refusal(() => deviceCost(batteries[0], 'sideways'))).toBe('direction_invalid');
     expect(await refusal(() => deviceCost(batteries[0], 'down', hour(8), hour(6)))).toBe('period_invalid');

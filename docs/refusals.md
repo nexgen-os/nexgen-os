@@ -420,7 +420,7 @@ own README.
 | `indicator_unknown` | `kpis.measure()`, `kpis.portfolio()`, `kpis.templates_check()` | …<br>… (template …) |
 | `object_not_found` | `kpis.measure()` | … … |
 | `period_invalid` | `kpis.measure()` | a period ends after it starts |
-| `prices_required` | `kpis.measure()` | no … series of … …, its parents or its organisation (variable … of …) |
+| `prices_required` | `kpis.measure()` | no … series of … …, its parents or its organisation (variable … of …)<br>no … series of … …, its parents or its organisation holds a value in the period (variable … of …) |
 | `quantity_unknown` | `kpis.measure()` | … (variable … of …) |
 | `segment_unknown` | `kpis.indicators_check()` | … of … names a segment that is not a segments code |
 | `series_not_found` | `kpis.measure()` | no … series of … on … … (variable … of …) |

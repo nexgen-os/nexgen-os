@@ -378,6 +378,25 @@ describe('on the full core: self-consumption measured or computed, batteries, pr
     expect(s).toEqual({ quantity_code: 'amount', currency: 'ZZZ' });
   });
 
+  it('weights an energy by a price of its period: a nearer series that holds none there hides nothing', async () => {
+    const value = async () => (await one<{ m: { total: { value: number | null }; prices: { injection: { kind: string; series: string[] } } } }>(
+      db, `select kpis.measure('participant', $1, 'injection_day_ahead_value', $2, $3) m`, [home, ...DAY])).m;
+    const before = await value();
+    expect(before.total.value).toBeCloseTo(0.05, 9);
+    const nearer = async (at: string, quality: number) =>
+      (await one<{ id: string }>(db, `select series_id id from store(null, array[$2]::timestamptz[], '{900}', array[$3]::smallint[], null, null,
+        jsonb_build_object('object_kind', 'participant', 'object_id', $1::uuid, 'quantity_code', 'energy_price', 'step', '1 hour'))`, [home, at, quality])).id;
+    // The household's own price stops the day before, then says its hour is missing.
+    const own = await nearer('2026-01-09T10:00:00Z', 0);
+    expect(await value()).toEqual(before);
+    await nearer(h(0), 3);
+    expect(await value()).toEqual(before);
+    // Once it holds a value of the period, it is the nearest.
+    await nearer(h(0), 0);
+    expect((await value()).prices.injection.series).toEqual([own]);
+    await db.query('delete from series where id = $1', [own]);
+  });
+
   it('gives no total when an hour of energy has no price, day by day as over the period', async () => {
     // The next day injects 2 kWh in an hour the price series does not cover.
     await db.query(`select store((select s.id from series s join meters m on m.id = s.object_id where m.participant_id = $1 and s.quantity_code = 'injection_energy'),
@@ -387,6 +406,8 @@ describe('on the full core: self-consumption measured or computed, batteries, pr
     expect(byDay.results.buckets.map((b) => b.value)).toEqual([expect.closeTo(0.05, 9), null]);
     expect(byDay.results.total.value).toBeNull();
     expect((await two(null)).results.total.value).toBeNull();
+    // That day alone, no series holds a price: refused by name.
+    expect(await refusal(`select kpis.measure('participant', $1, 'injection_day_ahead_value', '2026-01-11T00:00:00Z', '2026-01-12T00:00:00Z')`, [home])).toBe('prices_required');
     // A day without energy asks for no price: the total is that of the days that have some.
     const quiet = await figure(await compute('participant', home, 'injection_day_ahead_value', '2026-01-09T00:00:00Z', DAY[1], '1 day'));
     expect(quiet.results.total.value).toBeCloseTo(0.05, 9);
