@@ -397,6 +397,26 @@ describe('on the full core: self-consumption measured or computed, batteries, pr
     await db.query('delete from series where id = $1', [own]);
   });
 
+  it('never weights an energy by the price of another bidding zone', async () => {
+    const value = async () => (await one<{ v: number }>(
+      db, `select (kpis.measure('participant', $1, 'injection_day_ahead_value', $2, $3)->'total'->>'value')::float8 v`, [home, ...DAY])).v;
+    const zoned = async (zone: string, price: number) => {
+      const { id } = await one<{ id: string }>(db, `select series_id id from store(null, array[$2, $3]::timestamptz[], array[$4, $4]::float8[], null, null, null,
+        jsonb_build_object('object_kind', 'participant', 'object_id', $1::uuid, 'quantity_code', 'energy_price', 'step', '1 hour', 'name', 'Day-ahead ' || $5::text))`, [home, h(0), h(1), price, zone]);
+      await db.query(`select set_attribute('series', $1, 'bidding_zone', to_jsonb($2::text), null, 'zz_statistics', 'the zone of the series', 'published')`, [id, zone]);
+      return id;
+    };
+    const series = [await zoned('10YZZ----------1', 80), await zoned('10YZZ----------9', 400)];
+    await db.query(`select set_attribute('participant', $1, 'bidding_zone', '"10YZZ----------1"', null, 'zz_statistics', 'its place', 'published')`, [home]);
+    // 1 kWh injected, at the 80 per MWh of its zone: never at 240, the average of the two.
+    expect(await value()).toBeCloseTo(0.08, 9);
+    // In a third zone, neither is its price: the project's, which names no zone, is.
+    await db.query(`update attributes set value = '"10YZZ----------5"' where object_kind = 'participant' and object_id = $1 and attribute_type = 'bidding_zone'`, [home]);
+    expect(await value()).toBeCloseTo(0.05, 9);
+    await db.query(`delete from attributes where object_kind = 'participant' and object_id = $1 and attribute_type = 'bidding_zone'`, [home]);
+    await db.query('delete from series where id = any($1::uuid[])', [series]);
+  });
+
   it('gives no total when an hour of energy has no price, day by day as over the period', async () => {
     // The next day injects 2 kWh in an hour the price series does not cover.
     await db.query(`select store((select s.id from series s join meters m on m.id = s.object_id where m.participant_id = $1 and s.quantity_code = 'injection_energy'),

@@ -132,16 +132,19 @@ async function seriesOf(db: Db, perimeter: Perimeter, quantity: string, from: st
  * An `energy_price` series of the participant, its project or its
  * organisation holding values in the period, a missing one never counted:
  * nearest first, and of one object measured, then simulated, then forecast,
- * the latest of each.
+ * the latest of each. Never the price of another bidding zone than the
+ * place's; one that names no zone is a price of the place.
  */
-async function priceSeriesOf(db: Db, objects: string[], from: string, to: string): Promise<string | null> {
+async function priceSeriesOf(db: Db, perimeter: Perimeter, objects: string[], from: string, to: string): Promise<string | null> {
   const r = await db.query<{ id: string }>(
     `select se.id from series se
       where se.quantity_code = 'energy_price' and se.object_id = any($1::uuid[]) and se.kind in ('measured', 'simulated', 'forecast')
         and exists (select 1 from series_values v where v.series_id = se.id and v.at >= $2 and v.at < $3 and v.quality <> 3)
+        and not exists (select 1 from attributes a where a.object_kind = 'series' and a.object_id = se.id and a.attribute_type = 'bidding_zone'
+                          and a.value <> (select nullif(battery.parameter_or_null($4, $5, 'bidding_zone', now())->'value', 'null'::jsonb)))
       order by array_position($1::uuid[], se.object_id), array_position(array['measured', 'simulated', 'forecast'], se.kind::text), se.created_at desc
       limit 1`,
-    [objects, from, to],
+    [objects, from, to, perimeter.kind, perimeter.id],
   );
   return r.rows[0]?.id ?? null;
 }
@@ -182,7 +185,7 @@ async function readFlows(db: Db, request: PeriodRequest, place: Awaited<ReturnTy
   const buckets: string[] = [];
   for (let t = fromMs; t < toMs; t += seconds * 1000) buckets.push(new Date(t).toISOString());
   const prices = request.series?.prices
-    ?? (await priceSeriesOf(db, [place.participantId, place.projectId, place.organisationId].filter((x): x is string => !!x), request.from, request.to));
+    ?? (await priceSeriesOf(db, request.perimeter, [place.participantId, place.projectId, place.organisationId].filter((x): x is string => !!x), request.from, request.to));
   return {
     flows: {
       production: await onGrid(db, production, request.from, request.to, step, buckets),

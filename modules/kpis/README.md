@@ -65,8 +65,9 @@ A variable reads one of two things:
   `"0"` for a battery the place does not have. `times: {"quantity":
   "energy_price"}`: each read bucket weighted by the price of that bucket,
   the nearest price series of the object, its parents (`parents_of()`) or
-  its organisation holding values in the period, measured before simulated
-  (`prices_required` without one); a bucket without a
+  its organisation holding values in the period, measured before simulated,
+  never one whose `bidding_zone` attribute names another zone than the
+  object's (`prices_required` without one); a bucket without a
   price leaves its bucket, and the period, without a value. Which way each variable was had
   — `measured`, `simulated` or `computed` — is in the figure's inputs
   (`read`), with the price series read (`prices`).

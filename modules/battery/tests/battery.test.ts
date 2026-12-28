@@ -340,6 +340,17 @@ describe('dispatch() for arbitrage', () => {
     expect(again.indicators.discharge_kwh).toBeCloseTo(5 * Math.sqrt(0.9), 6);
   });
 
+  it('never runs on the price of another bidding zone', async () => {
+    // Described last, the price of the zone next door, flat: nothing to gain by it.
+    const { seriesId } = await store(db, { object_kind: 'participant', object_id: trader, quantity_code: 'energy_price', kind: 'measured', value_kind: 'interval', step: '1 hour', name: 'the zone next door' },
+      points(hours(Object.fromEntries(Array.from({ length: 24 }, (_, h) => [h, 100])))), { unit: 'EUR-PER-MegaW-HR' });
+    await db.query(`update series set created_at = '2031-01-01' where id = $1`, [seriesId]);
+    await db.query(`insert into attributes (object_kind, object_id, attribute_type, value, source) values ('series', $1, 'bidding_zone', '"10YFR-RTE------C"', 'the exchange')`, [seriesId]);
+    const [r] = await dispatch(db, { perimeter: { kind: 'participant', id: trader }, from: FROM, to: TO });
+    expect(r.indicators.discharge_kwh).toBeCloseTo(5 * Math.sqrt(0.9), 6);
+    await db.query('delete from series where id = $1', [seriesId]);
+  });
+
   it('is refused for a participant without a time zone', async () => {
     await db.query('update participants set time_zone = null where id = $1', [trader]);
     await expect(dispatch(db, { perimeter: { kind: 'participant', id: trader }, from: FROM, to: TO })).rejects.toThrow(/time_zone_required/);

@@ -559,7 +559,7 @@
       "post": {
         "operationId": "kpis.price_series_of",
         "summary": "kpis.price_series_of()",
-        "description": "The price series an energy of an object is weighted by, holding values in the period when one is given: the object's, its parents' nearest first, its organisation's; measured first unless a kind is named; given a zone, only the series whose bidding_zone attribute is the object's bidding zone (none when the object has no zone).",
+        "description": "The price series an energy of an object is weighted by, holding values in the period when one is given: the object's, its parents' nearest first, its organisation's; measured first unless a kind is named; never a series whose bidding_zone attribute is another zone than the object's; given a zone, only the series that name the object's bidding zone (none when the object has no zone).",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
