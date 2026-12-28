@@ -417,6 +417,26 @@ describe('on the full core: self-consumption measured or computed, batteries, pr
     await db.query('delete from series where id = any($1::uuid[])', [series]);
   });
 
+  it('weights each hour by one price, the latest described that holds it, never by the average of two', async () => {
+    const value = async () => (await one<{ v: number | null }>(
+      db, `select (kpis.measure('participant', $1, 'injection_day_ahead_value', $2, $3)->'total'->>'value')::float8 v`, [home, ...DAY])).v;
+    const tariff = async (name: string, created: string, points: [string, number][]) => {
+      const { id } = await one<{ id: string }>(db, `select series_id id from store(null, $2::timestamptz[], $3::float8[], null, null, null,
+        jsonb_build_object('object_kind', 'participant', 'object_id', $1::uuid, 'quantity_code', 'energy_price', 'step', '1 hour', 'name', $4::text))`,
+      [home, points.map((p) => p[0]), points.map((p) => p[1]), name]);
+      await db.query('update series set created_at = $2 where id = $1', [id, created]);
+      return id;
+    };
+    const hours = [h(0), h(1)];
+    const series = [await tariff('the new tariff', '2031-01-01', hours.map((at) => [at, 80])), await tariff('the old tariff', '2030-01-01', hours.map((at) => [at, 400]))];
+    // 1 kWh injected, at the 80 per MWh of the latest: never at 240, the average of the two.
+    expect(await value()).toBeCloseTo(0.08, 9);
+    // An hour the latest does not hold takes the price of the one before it.
+    await db.query('delete from series_values where series_id = $1 and at = $2', [series[0], h(0)]);
+    expect(await value()).toBeCloseTo(0.4, 9);
+    await db.query('delete from series where id = any($1::uuid[])', [series]);
+  });
+
   it('gives no total when an hour of energy has no price, day by day as over the period', async () => {
     // The next day injects 2 kWh in an hour the price series does not cover.
     await db.query(`select store((select s.id from series s join meters m on m.id = s.object_id where m.participant_id = $1 and s.quantity_code = 'injection_energy'),

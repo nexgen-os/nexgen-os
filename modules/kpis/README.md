@@ -67,7 +67,8 @@ A variable reads one of two things:
   the nearest price series of the object, its parents (`parents_of()`) or
   its organisation holding values in the period, measured before simulated,
   never one whose `bidding_zone` attribute names another zone than the
-  object's (`prices_required` without one); a bucket without a
+  object's (`prices_required` without one), and of several of that kind the
+  latest described that holds a price in the bucket, never their average; a bucket without a
   price leaves its bucket, and the period, without a value. Which way each variable was had
   — `measured`, `simulated` or `computed` — is in the figure's inputs
   (`read`), with the price series read (`prices`).

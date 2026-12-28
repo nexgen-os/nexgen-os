@@ -416,7 +416,8 @@ insert into flexibility.offer_devices (offer_id, device_id) values ('<offer>', '
   [`kpis`](../kpis) module reads for the same household, which this module
   requires: its nearest `energy_price` series, of the device, its parents
   or its organisation, holding values in the days read
-  (`kpis.price_series_of()`); without one, the energy
+  (`kpis.price_series_of()`), and of several the latest described that holds
+  a price in the interval; without one, the energy
   price of its segment the savings indicator `self_consumption_savings`
   reads, the same at every hour, hence a cost of zero; with neither, or a
   bucket without a price, undecided (null). Read under row level security,

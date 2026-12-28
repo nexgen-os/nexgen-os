@@ -142,7 +142,7 @@ async function priceSeriesOf(db: Db, perimeter: Perimeter, objects: string[], fr
         and exists (select 1 from series_values v where v.series_id = se.id and v.at >= $2 and v.at < $3 and v.quality <> 3)
         and not exists (select 1 from attributes a where a.object_kind = 'series' and a.object_id = se.id and a.attribute_type = 'bidding_zone'
                           and a.value <> (select nullif(battery.parameter_or_null($4, $5, 'bidding_zone', now())->'value', 'null'::jsonb)))
-      order by array_position($1::uuid[], se.object_id), array_position(array['measured', 'simulated', 'forecast'], se.kind::text), se.created_at desc
+      order by array_position($1::uuid[], se.object_id), array_position(array['measured', 'simulated', 'forecast'], se.kind::text), se.created_at desc, se.id
       limit 1`,
     [objects, from, to, perimeter.kind, perimeter.id],
   );

@@ -122,6 +122,15 @@ describe('the cost of flexibility of a device', () => {
     await db.query('delete from series where id = $1', [own.seriesId]);
   });
 
+  it('reads one price where the household keeps two, the latest described, never their average', async () => {
+    // Described before the price of its day, flat at 400: averaged with it, every spread would be halved.
+    const old = await store(db, { object_kind: 'participant', object_id: houses[0], quantity_code: 'energy_price', step: '1 hour', name: 'the old tariff' },
+      Array.from({ length: 24 }, (_, i) => ({ at: hour(i), value: 400 })));
+    await db.query(`update series set created_at = '2020-01-01' where id = $1`, [old.seriesId]);
+    expect(await deviceCost(batteries[0], 'down')).toEqual([['06:00', 150], ['07:00', 0]]);
+    await db.query('delete from series where id = $1', [old.seriesId]);
+  });
+
   it('refuses by name what it cannot read', async () => {
     expect(await refusal(() => deviceCost(batteries[0], 'sideways'))).toBe('direction_invalid');
     expect(await refusal(() => deviceCost(batteries[0], 'down', hour(8), hour(6)))).toBe('period_invalid');
