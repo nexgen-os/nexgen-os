@@ -318,6 +318,66 @@ describe('a participant known by its bills', () => {
   });
 });
 
+describe('a year estimated, then the bill of one month', () => {
+  const YEAR = ['2023-01-01T00:00:00+01:00', '2024-01-01T00:00:00+01:00'] as const;
+  const curve = async (step: string) => (await db.query<{ bucket: Date; value: number; series: Record<string, string> }>(`select bucket, value, series from consumption.curve($1, $2, $3, $4::interval) order by bucket`, [BLOCK, ...YEAR, step])).rows;
+  const sum = (rows: { value: number }[]) => rows.reduce((total, r) => total + r.value, 0);
+  let year: string;
+  let march: string;
+
+  it('reads the bill for its month and the estimate for the others', async () => {
+    // One kilowatt all year: 744 kWh in March but for the hour the clocks skip.
+    year = (await estimateConsumption(db, { participantId: BLOCK, from: '2023-01-01', to: '2024-01-01', profileCode: 'flat', energy: { kwh: 8760, source: 'the annual consumption' } })).seriesId;
+    march = (await estimateConsumption(db, { participantId: BLOCK, from: '2023-03-01', to: '2023-04-01', profileCode: 'flat', energy: { kwh: 1000, source: 'the bill of March' } })).seriesId;
+    const months = await curve('1 month');
+    expect(months.map((m) => Math.round(m.value))).toEqual([744, 672, 1000, 720, 744, 720, 744, 744, 720, 745, 720, 744]);
+    expect(months.map((m) => Object.keys(m.series))).toEqual(months.map((_, i) => [i === 2 ? march : year]));
+    // March alone is the bill, as before.
+    expect((await db.query<{ s: string }>(`select participant_series($1, 'consumption_energy', 'simulated', '2023-03-01T00:00:00+01:00', '2023-04-01T00:00:00+02:00') s`, [BLOCK])).rows).toEqual([{ s: march }]);
+  });
+
+  it('gives the same year on every step, each bucket where resample() cuts it', async () => {
+    const whole = 8760 - 743 + 1000;
+    for (const step of ['1 hour', '5 hours', '1 day', '7 days', '2 months', '1 year']) {
+      const read = await curve(step);
+      expect(sum(read)).toBeCloseTo(whole, 3);
+      const grid = await db.query<{ bucket: Date }>('select bucket from resample($1, $2, $3, $4::interval) order by bucket', [year, ...YEAR, step]);
+      expect(read.map((r) => +r.bucket)).toEqual(grid.rows.map((r) => +r.bucket));
+    }
+  });
+
+  it('is what an indicator reads, whoever may read the place, and nobody else', async () => {
+    const at = async () => (await one<{ v: number }>(db, `select sum(v) v from kpis.read_amounts(array(select kpis.series_of('participant', $1, 'consumption_energy', 'simulated', $2, $3)), 'sum', $2, $3, '1 day', $4, '0')`, [BLOCK, ...YEAR, TZ])).v;
+    expect(await at()).toBeCloseTo(9017, 3);
+    await asUser(db, USER_A, async () => expect(await at()).toBeCloseTo(9017, 3));
+    await asUser(db, USER_B, async () => {
+      await expect(db.query(`select * from resample_once($1::uuid[], $2, $3, '1 month')`, [[year, march], ...YEAR])).rejects.toThrow(/^series_not_found/);
+      expect((await db.query(`select * from series_parts($1::uuid[], $2, $3)`, [[year, march], ...YEAR])).rows).toEqual([]);
+    });
+  });
+
+  it('keeps what is left of an estimate two later ones replace, and drops it when nothing is', async () => {
+    const half = (from: string, to: string, kwh: number) => estimateConsumption(db, { participantId: BLOCK, from, to, profileCode: 'flat', energy: { kwh, source: `${from}` } });
+    await half('2023-03-16', '2023-07-01', 5000);
+    // The first half of March stays the bill's, its second half goes to the later estimate.
+    const months = (await curve('1 month')).map((m) => m.value);
+    expect(sum(await curve('1 year'))).toBeCloseTo(744 + 672 + (1000 * 360) / 743 + 5000 + 744 + 744 + 720 + 745 + 720 + 744, 2);
+    expect(months[0]).toBeCloseTo(744, 3);
+    await half('2023-01-01', '2024-01-01', 100);
+    expect(sum(await curve('1 year'))).toBeCloseTo(100, 1);
+    expect(Object.keys((await curve('1 year'))[0].series)).toHaveLength(1);
+  });
+
+  it('leaves out a value that runs into a later estimate rather than split it', async () => {
+    const own = { object_kind: 'participant', object_id: BLOCK, quantity_code: 'consumption_energy', kind: 'simulated' as const, source: 'a yearly model' };
+    const month = (m: number) => ({ at: `2022-${String(m).padStart(2, '0')}-01T00:00:00+0${m > 3 && m < 11 ? 2 : 1}:00`, value: 300 });
+    await store(db, { ...own, step: '1 month' }, [5, 6, 7].map(month));
+    await estimateConsumption(db, { participantId: BLOCK, from: '2022-06-16', to: '2022-07-01', profileCode: 'flat', energy: { kwh: 160, source: 'the end of June' } });
+    const read = await db.query<{ value: number }>(`select value from consumption.curve($1, '2022-05-01T00:00:00+02:00', '2022-08-01T00:00:00+02:00', '1 month') order by bucket`, [BLOCK]);
+    expect(read.rows.map((r) => Math.round(r.value))).toEqual([300, 160, 300]);
+  });
+});
+
 describe('activity hours', () => {
   it('belong to the organisation of what is open, and close after they open', async () => {
     const id = await insert(db, 'consumption.activity_hours', { organisation_id: ORG, object_kind: 'project', object_id: PROJECT, weekday: 6, opens: '09:00', closes: '24:00' });

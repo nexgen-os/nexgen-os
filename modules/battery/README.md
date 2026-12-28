@@ -128,7 +128,8 @@ On a participant's place it reads the `production_energy` and
 path the consumption curve and the indicators read too: measured first, the
 participant's own, else its meters' (one read by two sources counts once,
 `series_sources_overlap` when neither holds the whole of it), else its
-devices', added up — two PV
+devices', added up, an estimate read where no later one of the same object
+covers the time — two PV
 systems are both read, and a heat pump's sub-meter is never the consumption
 of the place. On a project's sharing it reads the project's
 `injection_energy` (the surplus left once the energy is shared) and

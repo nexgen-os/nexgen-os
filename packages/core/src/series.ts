@@ -121,6 +121,27 @@ export async function resample(
   return r.rows.map((b) => ({ ...b, bucket: iso(b.bucket) }));
 }
 
+/** A part of a period a series is read for. */
+export interface SeriesPart {
+  seriesId: string;
+  /** Included. */
+  from: string;
+  /** Excluded. */
+  to: string;
+}
+
+/**
+ * The parts of a period each series of a set is read for (`series_parts()`):
+ * an estimate where no later one of the same object covers the time, any
+ * other series the whole period. Read so, what `participant_series()` gives
+ * adds up without counting a time twice.
+ */
+export async function seriesParts(db: Db, seriesIds: string[], from: string, to: string): Promise<SeriesPart[]> {
+  const r = await db.query<{ series_id: string; starts: string | Date; ends: string | Date }>(
+    'select series_id, starts, ends from series_parts($1::uuid[], $2::timestamptz, $3::timestamptz) order by series_id, starts', [seriesIds, from, to]);
+  return r.rows.map((p) => ({ seriesId: p.series_id, from: iso(p.starts), to: iso(p.ends) }));
+}
+
 /**
  * Whether a bucket holds every value its series expect: one measured in part
  * gives a part of its energy. A cumulative register counts what passed between

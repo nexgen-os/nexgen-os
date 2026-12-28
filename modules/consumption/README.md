@@ -88,13 +88,15 @@ meters', added up, a meter two sources read counted once
 sub-meter is that device's consumption,
 never the participant's whole — otherwise the latest estimate, with the
 earlier ones that cover another part of the period (one estimate a bill:
-a year of bills is their sum, a period estimated twice counts once), to which
+a year of bills is their sum, a period estimated twice counts once; a year
+estimated, then the bill of March, is the bill in March and the estimate in
+the other months), to which
 the simulated consumption of a planned device (a heat pump the
 participant plans) is added: no bill and no reading of the place saw it.
 A device in service is in the estimate already. The curve is the sum of
 these series, and names each with its kind; `consumption.curve_series()`
 lists them. Both read under the caller's row level security, through
-`resample()`.
+`resample_once()`, which cuts the buckets of `resample()`.
 
 ## A device recognised by disaggregation
 

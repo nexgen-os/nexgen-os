@@ -100,7 +100,7 @@
       "post": {
         "operationId": "consumption.curve_series",
         "summary": "consumption.curve_series()",
-        "description": "The series the consumption of a participant is read from over a period, with their kind: measured first (its own, else its meters', added up; never a device's alone), otherwise the latest estimate with the simulated consumption of its planned devices; participant_series() chooses them.",
+        "description": "The series the consumption of a participant is read from over a period, with their kind: measured first (its own, else its meters', added up; never a device's alone), otherwise the latest estimate, the earlier ones that cover another part of the period and the simulated consumption of its planned devices; participant_series() chooses them, resample_once() reads them.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

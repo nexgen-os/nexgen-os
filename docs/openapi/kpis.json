@@ -695,7 +695,7 @@
       "post": {
         "operationId": "kpis.read_amounts",
         "summary": "kpis.read_amounts()",
-        "description": "The amount of a set of series in each read bucket of a period, summed, averaged for a mean quantity, or of the latest described series holding a value there (latest: a price an energy is weighted by), read shifted and dated back; buckets without a value are absent.",
+        "description": "The amount of a set of series in each read bucket of a period, summed, averaged for a mean quantity, each estimate over the time no later one of the same object covers (resample_once()), or of the latest described series holding a value there (latest: a price an energy is weighted by), read shifted and dated back; buckets without a value are absent.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

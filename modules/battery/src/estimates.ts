@@ -16,7 +16,7 @@
 // a price series of the perimeter or from `parameter_of()`. Nothing is a
 // constant of this file.
 
-import { missedSteps, resample, store, type Db } from '@nexgen-os/core';
+import { missedSteps, resample, seriesParts, store, type Db } from '@nexgen-os/core';
 import {
   OBJECTIVES, BATTERY_ENGINE_VERSION, dispatchChain, indicators, round,
   type Battery, type Dispatch, type Flows, type Indicators, type Objective,
@@ -149,14 +149,14 @@ async function priceSeriesOf(db: Db, perimeter: Perimeter, objects: string[], fr
   return r.rows[0]?.id ?? null;
 }
 
-/** The values of the series added up on every bucket of the period; refuses a bucket without a value, or that one of them misses or holds in part. */
+/** The values of the series added up on every bucket of the period, each over its part of it (`seriesParts()`); refuses a bucket without a value, or that one of them misses or holds in part. */
 async function onGrid(db: Db, seriesIds: string[], from: string, to: string, step: string, buckets: string[]): Promise<number[]> {
   const grid = buckets.map((b) => Date.parse(b));
   const sum = new Map<number, number>();
   const missed = new Set<number>();
-  for (const id of seriesIds) {
-    for (const b of await resample(db, id, from, to, step)) if (b.value !== null) sum.set(Date.parse(b.bucket), (sum.get(Date.parse(b.bucket)) ?? 0) + Number(b.value));
-    for (const at of await missedSteps(db, id, from, to, step, grid)) missed.add(at);
+  for (const { seriesId: id, from: starts, to: ends } of await seriesParts(db, seriesIds, from, to)) {
+    for (const b of await resample(db, id, starts, ends, step)) if (b.value !== null) sum.set(Date.parse(b.bucket), (sum.get(Date.parse(b.bucket)) ?? 0) + Number(b.value));
+    for (const at of await missedSteps(db, id, starts, ends, step, grid)) missed.add(at);
   }
   const missing = grid.filter((at) => missed.has(at) || !sum.has(at)).length;
   if (missing > 0) throw new Error(`series_incomplete: series ${seriesIds.join(', ')} ${seriesIds.length === 1 ? 'has' : 'have'} no value for ${missing} of the ${buckets.length} intervals of the period`);

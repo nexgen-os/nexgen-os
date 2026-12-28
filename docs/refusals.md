@@ -153,7 +153,7 @@ own README.
 | `source_not_redistributable` | `nexgen.publish()` | the licence of … does not allow passing on what it gives |
 | `source_unknown` | `nexgen.publish()` | … |
 | `step_unsupported` | `nexgen.coverage()`, `nexgen.series_step_shape()` | a step is a positive duration<br>coverage() reads series of a step under a day<br>… mixes calendar units; give a duration under a day, a number of days or a number of months |
-| `time_zone_required` | `nexgen.aggregate()`, `nexgen.resample()` | a step of a day or more needs the participant's time zone<br>the series are read in … time zones (…); give the one to cut buckets in |
+| `time_zone_required` | `nexgen.aggregate()`, `nexgen.resample()`, `nexgen.resample_once()` | a step of a day or more needs the participant's time zone<br>the series are read in … time zones (…); give the one to cut buckets in |
 | `time_zone_unknown` | `nexgen.participants_check()` | … |
 | `unit_incompatible` | `nexgen.convert_unit()` | … measures …, … measures … |
 | `unit_unknown` | `nexgen.quantity_unit()`, `nexgen.unit_code()` | no unit … for the currency …; a country declaring it brings its units<br>… is not in the units vocabulary |

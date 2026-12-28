@@ -192,6 +192,21 @@ describe('dispatch() on a participant\'s place', () => {
     await expect(dispatch(db, { perimeter: { kind: 'participant', id: twoRoofs }, from: FROM, to: TO })).rejects.toThrow(/^series_incomplete: .* 1 of the 24/);
   });
 
+  it('reads an estimated day around the hours a later estimate covers', async () => {
+    const project = await insert(db, 'projects', { organisation_id: org, name: 'A billed home', country: 'BE' });
+    const billed = await place(project, 'Billed home');
+    await series('participant', billed, 'production_energy', SUN);
+    const estimate = async (source: string, values: { at: string; value: number }[]) =>
+      (await store(db, { object_kind: 'participant', object_id: billed, quantity_code: 'consumption_energy', kind: 'simulated', value_kind: 'interval', step: '1 hour', source }, values)).seriesId;
+    const day = await estimate('the day', points(hours({ 6: 1, 18: 9, 19: 9, 20: 3, 21: 3 })));
+    const evening = await estimate('two hours of it', points(EVENING).slice(18, 20));
+    await newBattery(billed, 'Its battery', { usable_capacity_kwh: 10, round_trip_efficiency: 1 });
+    const [r] = await dispatch(db, { perimeter: { kind: 'participant', id: billed }, from: FROM, to: TO });
+    expect(r.indicators).toMatchObject({ production_kwh: 16, consumption_kwh: 13, discharge_kwh: 10 });
+    const inputs = (await one<{ inputs: any }>(db, 'select inputs from battery.estimates where id = $1', [r.estimateId])).inputs;
+    expect(inputs.series.consumption).toEqual([day, evening].sort());
+  });
+
   it('values each interval at the prices of its day when they change within the period', async () => {
     const project = await insert(db, 'projects', { organisation_id: org, name: 'New contract', country: 'BE' });
     const moved = await place(project, 'New contract');
