@@ -399,6 +399,37 @@ describe('a settlement of participants without meters, read from their curves', 
       .rejects.toThrow(/^series_incomplete: the production curve of Plant misses 72 of 96 steps/);
   });
 
+  it('reads a system whose source changed whole, and one two sources measured once', async () => {
+    const roof = (await one<{ id: string }>(db, `select join_project($1, 'Monitored roof', '{"country": "BE"}', 'producer') id`, [project])).id;
+    const pv = (await one<{ id: string }>(db, `select install_device($1, 'solar', 'Its array') id`, [roof])).id;
+    await db.query(`insert into sources (code, name) values ('first_portal', 'First portal'), ('second_portal', 'Second portal')`);
+    const write = async (fields: Record<string, unknown>, at: string[], kwh: number) =>
+      (await one<{ series_id: string }>(db, `select series_id from store(null, $1::timestamptz[], $2::float8[], p_series => $3::jsonb)`,
+        [at, at.map(() => kwh), JSON.stringify({ object_kind: 'device', object_id: pv, quantity_code: 'production_energy', step: '1 hour', ...fields })])).series_id;
+    const curve = async () => {
+      const rows = (await db.query<{ value: number; series: Record<string, string> }>(`select value, series from solar.curve($1, '2026-06-01T00:00:00Z', '2026-06-02T00:00:00Z', '1 hour')`, [roof])).rows;
+      return { kwh: rows.reduce((sum, r) => sum + r.value, 0), hours: rows.length, series: Object.assign({}, ...rows.map((r) => r.series)) as Record<string, string> };
+    };
+    // Estimated: the day at 1 kWh an hour, then its afternoon at 2.
+    const estimated: string[] = [];
+    for (const [at, kwh] of [[hours, 1], [hours.slice(12), 2]] as const) {
+      const estimate = (await one<{ id: string }>(db, `insert into solar.estimates (device_id, provenance, inputs, results) values ($1, 'a yield engine 1.0', '{}', '{}') returning id`, [pv])).id;
+      estimated.push(await write({ kind: 'simulated', source: `solar.estimates:${estimate}` }, [...at], kwh));
+    }
+    expect(await curve()).toEqual({ kwh: 36, hours: 24, series: Object.fromEntries(estimated.map((id) => [id, 'simulated'])) });
+    // Measured by one portal until noon, by another after it: the whole day, and no estimate.
+    const first = await write({ source_code: 'first_portal' }, hours.slice(0, 12), 3);
+    const second = await write({ source_code: 'second_portal' }, hours.slice(12), 5);
+    expect(await curve()).toEqual({ kwh: 96, hours: 24, series: { [first]: 'measured', [second]: 'measured' } });
+    // Each measured hours the other lacks and some of the same: neither is the whole.
+    await write({ source_code: 'second_portal' }, hours.slice(10, 12), 3);
+    await expect(curve()).rejects.toThrow(new RegExp(`^series_sources_overlap: production_energy of device ${pv} is measured on 2 steps .* first_portal, second_portal`));
+    // The second then gives the whole day: it is read alone.
+    await write({ source_code: 'second_portal' }, hours.slice(0, 10), 3);
+    expect(await curve()).toEqual({ kwh: 96, hours: 24, series: { [second]: 'measured' } });
+    await db.query('delete from participants where id = $1', [roof]);
+  });
+
   it.skipIf(!installed)('refuses a curve one system of which falls silent or is measured in part, never settled on what is left', async () => {
     // A second array of the plant, measured by the quarter hour: 1 kWh from 8 to 16 UTC.
     const second = (await one<{ id: string }>(db, `select install_device($1, 'solar', 'Second array') id`, [plant])).id;

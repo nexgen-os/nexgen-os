@@ -30,9 +30,13 @@ consumed on the spot is a `simulated` series naming the estimate it comes
 from.
 
 - `solar.curve_series(participant, from, to)` — for each PV system of a
-  participant, the series its production is read from: measured first,
-  otherwise the latest yield this module estimated for it, holding values
-  in the period; on the model of `consumption.curve_series()`.
+  participant, the series its production is read from: its measured ones
+  first — two sources that follow each other (an inverter replaced, another
+  connector) add up, two that measured the same steps count once
+  (`meter_series_once()`; `series_sources_overlap` when each lacks steps the
+  other holds) — otherwise the yields this module estimated for it, each
+  where no later one covers the time; on the model of
+  `consumption.curve_series()`.
 - `solar.curve(participant, from, to, step)` — the production of a
   participant on a step, the sum of its systems, with the series read and
   their kind. The sharing of `community` reads it for a participant without

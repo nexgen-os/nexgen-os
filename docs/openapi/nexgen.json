@@ -2903,7 +2903,7 @@
       "post": {
         "operationId": "nexgen.meter_series_once",
         "summary": "nexgen.meter_series_once()",
-        "description": "Of the measured series of one quantity of a meter, those to add up over a period so that it counts once: all of them when no two sources measured the same step, else those of the source that lacks nothing another holds, the latest described of two equal ones. Refuses series_sources_overlap when each lacks steps another holds. What participant_series() reads the meters of a participant through, and kpis.series_of() a meter.",
+        "description": "Of the measured series of one quantity of a meter, or of a PV system, those to add up over a period so that it counts once: all of them when no two sources measured the same step, else those of the source that lacks nothing another holds, the latest described of two equal ones. Refuses series_sources_overlap when each lacks steps another holds. What participant_series() reads the meters of a participant through, kpis.series_of() a meter, and solar.curve_series() a system.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

@@ -159,7 +159,7 @@
       "post": {
         "operationId": "solar.curve_series",
         "summary": "solar.curve_series()",
-        "description": "For each PV system of a participant, the series its production is read from over a period: measured first, otherwise the latest yield this module estimated for it holding values in the period. Production is a device's, never a meter's injection.",
+        "description": "For each PV system of a participant, the series its production is read from over a period: its measured ones, two sources of the same steps counted once (meter_series_once()); without any, the yields this module estimated for it, each where no later one covers the time. Production is a device's, never a meter's injection. Refuses series_sources_overlap when two sources each lack steps the other measured.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
