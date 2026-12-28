@@ -487,7 +487,7 @@
       "post": {
         "operationId": "kpis.portfolio",
         "summary": "kpis.portfolio()",
-        "description": "An indicator over the projects the caller may read, without a table: the projects' figures added for an additive indicator, the formula over their added amounts for a rate; amounts of money by currency. Lists the projects it could not measure with their refusal.",
+        "description": "An indicator over the projects the caller may read, without a table: the projects' figures added for an additive indicator, the formula over their added amounts for a rate; amounts of money by currency. Lists the projects it could not measure with their refusal, and those whose figure has no value over the period (value_missing), which are neither counted nor added.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

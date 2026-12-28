@@ -121,7 +121,9 @@ the weighting series does not cover leaves its bucket without a value.
   the caller may read, with no table: the projects' figures added for an
   additive indicator, the formula over their added amounts for a rate;
   amounts of money by currency, never across. A project it could not
-  measure is listed with its refusal.
+  measure is listed with its refusal, and one whose figure has no value over
+  the period with `value_missing` and what it lacks: neither is counted, nor
+  added as zero.
 - `kpis.report(template, object_kind, object_id, from, to)`: the rows of a
   template from the figures already computed at its granularity; an
   indicator without a figure is `not_computed`, an empty cell.

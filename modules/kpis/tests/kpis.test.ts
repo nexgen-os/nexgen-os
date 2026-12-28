@@ -446,6 +446,15 @@ describe('on the full core: self-consumption measured or computed, batteries, pr
     expect(byDay.results.buckets.map((b) => b.value)).toEqual([expect.closeTo(0.05, 9), null]);
     expect(byDay.results.total.value).toBeNull();
     expect((await two(null)).results.total.value).toBeNull();
+    // A portfolio leaves the project out and says what it lacks, rather than count it for zero.
+    const home2 = await one<{ project_id: string }>(db, 'select project_id from participants where id = $1', [home]);
+    const over = (to: string) => q<{ projects: number; value: number | null; skipped: { project_id: string; refusal: string }[] }>(
+      `select projects, value, skipped from kpis.portfolio('injection_day_ahead_value', $1, $2)`, [DAY[0], to]);
+    const [known] = await over('2026-01-11T00:00:00Z');
+    expect(known.skipped.map((s) => s.project_id)).not.toContain(home2.project_id);
+    const [unknown] = await over('2026-01-12T00:00:00Z');
+    expect(unknown.projects).toBe(known.projects - 1);
+    expect(unknown.skipped.find((s) => s.project_id === home2.project_id)?.refusal).toMatch(/^value_missing: injection_day_ahead_value has no value over the period, which lacks /);
     // That day alone, no series holds a price: refused by name.
     expect(await refusal(`select kpis.measure('participant', $1, 'injection_day_ahead_value', '2026-01-11T00:00:00Z', '2026-01-12T00:00:00Z')`, [home])).toBe('prices_required');
     // A day without energy asks for no price: the total is that of the days that have some.

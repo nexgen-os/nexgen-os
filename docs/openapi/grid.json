@@ -264,7 +264,7 @@
       "post": {
         "operationId": "grid.injection_revenue",
         "summary": "grid.injection_revenue()",
-        "description": "The revenue of a device's injection under its support contract over a period, hour by hour: kWh of each hour (resample of the injection series) at the tariff (feed-in tariff) or the strike (contract for difference: market revenue plus premium), none in an hour of negative price when the scheme obliges it to stop (read from the price series). {injected_kwh, paid_kwh, stopped_kwh, revenue, currency, provenance}. One contract holds over the period, its first and its last day the ones of the place. Refuses support_not_found, support_changes_in_period, support_formula_not_priced, price_series_required, and series_incomplete when an hour of injection has no price and a negative one would stop it.",
+        "description": "The revenue of a device's injection under its support contract over a period, hour by hour: kWh of each hour (resample of the injection series) at the tariff (feed-in tariff) or the strike (contract for difference: market revenue plus premium), none in an hour of negative price when the scheme obliges it to stop (read from the price series). {injected_kwh, paid_kwh, stopped_kwh, revenue, currency, provenance}. One contract holds over the period, its first and its last day the ones of the place. Refuses support_not_found, support_changes_in_period, support_formula_not_priced, rated_power_required when the scheme stops at negative prices from a power and the device's is unknown, price_series_required, and series_incomplete when an hour of injection has no price and a negative one would stop it.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -655,7 +655,7 @@
       "post": {
         "operationId": "grid.support_of",
         "summary": "grid.support_of()",
-        "description": "The support contract a device is under on a day, today where it is when none is given: scheme, kind and formula, tariff in the currency of its country, period, references; and negative_price_stop — whether the scheme's rule holding that day obliges a device of its rated power to stop while the price is negative, with the threshold and its legal reference. Null when the device has no contract that day.",
+        "description": "The support contract a device is under on a day, today where it is when none is given: scheme, kind and formula, tariff in the currency of its country, period, references; and negative_price_stop — whether the scheme's rule holding that day obliges a device of its rated power to stop while the price is negative, with the threshold and its legal reference; null when the rated power is unknown and the rule has a threshold. Null when the device has no contract that day.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

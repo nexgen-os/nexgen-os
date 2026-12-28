@@ -240,6 +240,12 @@ describe('support schemes', () => {
     await expect(revenue('2027-06-01 10:00+00', true)).rejects.toThrow(/^series_incomplete: price series .* has no value in 1 of the hours/);
     await db.query(`update series_values set value = 0 where series_id = $1 and at = '2027-06-01 12:00+00'`, [injection]);
     expect(await revenue('2027-06-01 10:00+00', true)).toMatchObject({ injected_kwh: 250, paid_kwh: 100, stopped_kwh: 150, revenue: 10 });
+    // A device whose power is unknown is neither under the threshold nor over it.
+    await db.query(`update grid.support_schemes set max_power_kw = null where code = 'zz_tariff'`);
+    await db.query('update devices set rated_power_kw = null where id = $1', [pv]);
+    expect(await support('2027-06-01')).toMatchObject({ negative_price_stop: { required: null, threshold_kw: 100 } });
+    await expect(revenue('2027-06-01 10:00+00', true)).rejects.toThrow(/^rated_power_required: zz_tariff stops at negative prices from 100 kW/);
+    await db.query('update devices set rated_power_kw = 250 where id = $1', [pv]);
     // The rule that obliges it to stop starts on 1 January 2027: a period that crosses it is priced in two.
     await expect(revenue('2026-12-31 23:00+00', true)).rejects.toThrow(/^support_changes_in_period: .* on 2026-12-31 and on 2027-06-01/);
 
