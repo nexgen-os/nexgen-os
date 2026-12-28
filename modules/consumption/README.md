@@ -86,7 +86,9 @@ the period: the measured ones first — the participant's own, else its
 meters', added up, a meter two sources read counted once
 (`series_sources_overlap` when neither holds the whole of it); a device's
 sub-meter is that device's consumption,
-never the participant's whole — otherwise the latest estimate, to which
+never the participant's whole — otherwise the latest estimate, with the
+earlier ones that cover another part of the period (one estimate a bill:
+a year of bills is their sum, a period estimated twice counts once), to which
 the simulated consumption of a planned device (a heat pump the
 participant plans) is added: no bill and no reading of the place saw it.
 A device in service is in the estimate already. The curve is the sum of

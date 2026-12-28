@@ -289,6 +289,35 @@ describe('the curve of a participant', () => {
   });
 });
 
+describe('a participant known by its bills', () => {
+  const billed = [{ from: '2025-03-01', to: '2025-04-01', kwh: 3100 }, { from: '2025-04-01', to: '2025-05-01', kwh: 1500 }, { from: '2025-05-01', to: '2025-06-01', kwh: 310 }];
+  const spring = ['2025-03-01T00:00:00+01:00', '2025-06-01T00:00:00+02:00'] as const;
+  const months = async () => (await db.query<{ value: number }>(`select value from consumption.curve($1, $2, $3, '1 month') order by bucket`, [BLOCK, ...spring])).rows.map((r) => Math.round(r.value));
+
+  it('consumes the sum of its bills, one estimate each, in the curve and in the indicators', async () => {
+    const estimates: string[] = [];
+    for (const { from, to, kwh } of billed) {
+      estimates.push((await estimateConsumption(db, { participantId: BLOCK, from, to, profileCode: 'flat', energy: { kwh, source: `bill from ${from}` } })).seriesId);
+    }
+    expect(await months()).toEqual([3100, 1500, 310]);
+    const read = await db.query<{ s: string }>(`select s from kpis.series_of('participant', $1, 'consumption_energy', 'simulated', $2, $3) s`, [BLOCK, ...spring]);
+    expect(read.rows.map((r) => r.s).sort()).toEqual([...estimates].sort());
+  });
+
+  it('counts a month estimated twice once, by the latest, and leaves the others', async () => {
+    await estimateConsumption(db, { participantId: BLOCK, from: '2025-04-01', to: '2025-05-01', profileCode: 'flat', energy: { kwh: 1800, source: 'the corrected bill of April' } });
+    expect(await months()).toEqual([3100, 1800, 310]);
+  });
+
+  it('never adds a coarse estimate to a finer one of the same time', async () => {
+    // One value for the whole of May, dated at its start, then an estimate of its second half: they overlap.
+    await store(db, { object_kind: 'participant', object_id: BLOCK, quantity_code: 'consumption_energy', kind: 'simulated', step: '1 month', source: 'a yearly model' }, [{ at: '2025-05-01T00:00:00+02:00', value: 400 }]);
+    expect(await months()).toEqual([3100, 1800, 400]);
+    await estimateConsumption(db, { participantId: BLOCK, from: '2025-05-16', to: '2025-06-01', profileCode: 'flat', energy: { kwh: 160, source: 'the end of May' } });
+    expect(await months()).toEqual([3100, 1800, 160]);
+  });
+});
+
 describe('activity hours', () => {
   it('belong to the organisation of what is open, and close after they open', async () => {
     const id = await insert(db, 'consumption.activity_hours', { organisation_id: ORG, object_kind: 'project', object_id: PROJECT, weekday: 6, opens: '09:00', closes: '24:00' });

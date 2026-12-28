@@ -47,7 +47,8 @@ A variable reads one of two things:
   read by a meter and by its inverter counts once, and so does a meter read
   by a dongle and by its operator (`series_sources_overlap` when neither
   source holds the whole of it), never a device's
-  consumption alone, the latest estimate of each object, a planned
+  consumption alone, the latest estimate of each object with the earlier
+  ones that cover another part of the period, a planned
   device's simulated energy added to an estimate; for a project, those of
   each of its participants; for a meter or a device, its own
   (`kpis.series_of()`). Several series of an energy add up, several of a
