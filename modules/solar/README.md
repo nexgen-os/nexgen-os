@@ -42,8 +42,9 @@ from.
   their kind. The sharing of `community` reads it for a participant without
   a metered series.
 - The performance indicators read the measured production of the system
-  only, and say so when there is none; when its meter was replaced, the
-  series that holds values in the period.
+  only, and say so when there is none; when its meter was
+  replaced, or each inverter keeps its series, they are read through all of
+  them, an energy two sources measured counted once.
 
 ## Sizing: `size()`
 
@@ -369,11 +370,11 @@ is read over. The in-plane irradiance is
 a `measured` `poa_irradiance` on the system, or on its one array; without
 a sensor, the yield estimate's simulated irradiance of each array, weighted by
 power, and the answer says `irradiance: 'simulated'`. The result is an estimate
-of `solar` (`solar-iec61724-0.4.0`) whose inputs name each series read with
+of `solar` (`solar-iec61724-0.5.0`) whose inputs name each series read with
 its number of hours and its total: it says which readings it rests on, and a
 new computation that names it (`replaces`) replaces it. Named errors: `device_not_found`,
 `time_zone_required`, `series_not_found`, `irradiance_required`,
-`estimate_not_of_system`, `period_not_covered`.
+`estimate_not_of_system`, `period_not_covered`, `series_sources_overlap`.
 
 ## Not here yet
 

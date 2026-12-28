@@ -129,6 +129,27 @@ describe('the IEC 61724-1 indicators', () => {
     const ratio = async (from: string, to: string) => (await performanceIndicators(db, { deviceId: id, from, to })).total;
     expect(await ratio('2025-05-01', '2025-05-03')).toMatchObject({ hours: 72, performance_ratio: 0.5 });
     expect(await ratio('2025-06-01', '2025-06-03')).toMatchObject({ hours: 72, performance_ratio: 1 });
+    // Over both, each is read for its days: 72 hours at 0.5 and 72 at 1.
+    expect(await ratio('2025-05-01', '2025-06-03')).toMatchObject({ hours: 144, energy_kwh: 72 * 12, performance_ratio: 0.75 });
+  });
+
+  it('adds up the inverters of a system, and leaves out an hour one of them misses', async () => {
+    const p = await participant(db, { organisation_id: org, name: 'Two inverters', country: 'BE', time_zone: 'UTC', geometry: { type: 'Point', coordinates: [4.35, 50.85] } });
+    const id = await insert(db, 'devices', { organisation_id: org, participant_id: p, name: 'Two inverters', device_type: 'solar', rated_power_kw: 10 });
+    await db.query('insert into solar.devices (id, kwp_dc) values ($1, 10)', [id]);
+    const store = (name: string, quantity_code: string, value: number, missing = -1, sourceCode = 'pvgis') =>
+      storeSeries(db, { ...target('device', id, 'measured', name), sourceCode }, { quantity_code, value_kind: 'interval', step: '1 hour', values: hourly('2025-06-01T00:00:00Z', 72, () => value).filter((_, i) => i !== missing) });
+    const east = await store('east', 'production_energy', 4);
+    const west = await store('west', 'production_energy', 4, 30);
+    await store('sensor', 'poa_irradiance', 800);
+    const both = await performanceIndicators(db, { deviceId: id, from: '2025-06-01', to: '2025-06-03' });
+    expect(both.total).toMatchObject({ hours: 71, energy_kwh: 71 * 8, performance_ratio: 1 });
+    const { inputs } = await one<{ inputs: Record<string, any> }>(db, 'select inputs from solar.estimates where id = $1', [both.estimateId]);
+    expect(inputs.measured.map((s: { series_id: string }) => s.series_id)).toEqual([east.seriesId, west.seriesId]);
+    // Another source measures the whole of it: the energy counts once, and nothing is missing.
+    await db.query(`insert into sources (code, name) values ('a_portal', 'A portal') on conflict do nothing`);
+    await store('whole', 'production_energy', 8, -1, 'a_portal');
+    expect((await performanceIndicators(db, { deviceId: id, from: '2025-06-01', to: '2025-06-03' })).total).toMatchObject({ hours: 72, energy_kwh: 72 * 8, performance_ratio: 1 });
   });
 
   it('needs the time zone of the participant', async () => {

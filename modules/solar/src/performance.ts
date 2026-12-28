@@ -10,7 +10,10 @@
 // The measured energy is the measured production of the PV system itself, a
 // `production_energy` series of the device: a meter's injection is net of
 // what was consumed on the spot, and a production rebuilt from it is a
-// simulation, so neither is read here (`series_not_found` says so).
+// simulation, so neither is read here (`series_not_found` says so). A system
+// whose meter was replaced, or that keeps a series per inverter, is read
+// through all of them, as its curve is: an energy two sources measured counts
+// once (`meter_series_once()`).
 //
 // They are computed on the hours where every series read has a value, so
 // that a missing reading never counts as a dark hour; an hour of energy
@@ -25,7 +28,7 @@
 import type { Db } from '@nexgen-os/core';
 import { writeEstimate } from './estimates.js';
 
-export const PERFORMANCE_ENGINE_VERSION = 'solar-iec61724-0.4.0';
+export const PERFORMANCE_ENGINE_VERSION = 'solar-iec61724-0.5.0';
 const G_REF_W_M2 = 1000;
 
 export interface PerformanceRequest {
@@ -66,6 +69,8 @@ interface SeriesRead {
   samples: number;
   total: number;
   values: Map<number, number>;
+  /** The first and the last hour it holds anything of, whole or not; null when it holds nothing. */
+  spoke: [number, number] | null;
 }
 
 /**
@@ -73,7 +78,8 @@ interface SeriesRead {
  * estimate. Named errors: `device_not_found`, `time_zone_required`,
  * `series_not_found` (no measured production), `irradiance_required` (no
  * sensor and no yield estimate to read it from), `estimate_not_of_system`,
- * `period_not_covered` (no hour where every series has a value).
+ * `period_not_covered` (no hour where every series has a value),
+ * `series_sources_overlap` (two sources each lack steps the other measured).
  */
 export async function performanceIndicators(db: Db, request: PerformanceRequest): Promise<PerformanceResult> {
   const device = (
@@ -94,19 +100,23 @@ export async function performanceIndicators(db: Db, request: PerformanceRequest)
   const kwp = Number(device.kwp_dc);
   const read = (seriesId: string) => readHourly(db, seriesId, device.start, device.end);
 
-  // The measured series of a quantity on the system: one that holds values in the period before one that does not, since a meter or a sensor is replaced.
-  const measured = async (quantity: string) => (
-    await db.query<{ id: string }>(
-      `select s.id from series s where s.object_kind = 'device' and s.object_id = $1 and s.quantity_code = $2 and s.kind = 'measured'
-        order by exists (select 1 from series_values v where v.series_id = s.id and v.at >= $3 and v.at < $4 and v.quality <> 3) desc, s.created_at, s.id
-        limit 1`,
+  // The measured series of a quantity on the system that hold values in the period, the first described first; null when it has none at all.
+  const measured = async (quantity: string): Promise<SeriesRead[] | null> => {
+    const all = (await db.query<{ id: string; holds: boolean }>(
+      `select s.id, exists (select 1 from series_values v where v.series_id = s.id and v.at >= $3 and v.at < $4 and v.quality <> 3) holds
+         from series s where s.object_kind = 'device' and s.object_id = $1 and s.quantity_code = $2 and s.kind = 'measured'
+        order by s.created_at, s.id`,
       [request.deviceId, quantity, device.start, device.end],
-    )
-  ).rows[0]?.id;
+    )).rows;
+    if (all.length === 0) return null;
+    // An energy two sources measured is read from one of them; a mean quantity comes back as it is.
+    const once = (await db.query<{ ids: string[] }>('select meter_series_once($1::uuid[], $2, $3)::text[] ids', [all.filter((s) => s.holds).map((s) => s.id), device.start, device.end])).rows[0].ids;
+    return Promise.all(all.filter((s) => once.includes(s.id)).map((s) => read(s.id)));
+  };
 
-  const measuredId = await measured('production_energy');
-  if (!measuredId) throw new Error('series_not_found: no measured production on the PV system; a meter\'s injection is not production, and is not read');
-  const energy = await read(measuredId);
+  const meters = await measured('production_energy');
+  if (!meters) throw new Error('series_not_found: no measured production on the PV system; a meter\'s injection is not production, and is not read');
+  const energy = addedUp(meters);
 
   let estimate: { id: string; results: { series_id?: string; array_series?: Record<string, Record<string, string>> } } | undefined;
   if (request.yieldEstimateId) {
@@ -115,14 +125,14 @@ export async function performanceIndicators(db: Db, request: PerformanceRequest)
   }
 
   // The plane's irradiance: a sensor on the system, else the estimate's arrays weighted by power.
-  const sensorId = await measured('poa_irradiance');
+  const sensors = await measured('poa_irradiance');
   let irradiance: Map<number, number>;
   let irradianceInputs: unknown;
   let source: PerformanceResult['irradiance'];
-  if (sensorId) {
-    const sensor = await read(sensorId);
-    irradiance = sensor.values;
-    irradianceInputs = { source: 'measured', series: [summaryOf(sensor)] };
+  if (sensors) {
+    // One sensor an hour, the first described that says it: another takes over where it was replaced.
+    irradiance = new Map([...sensors].reverse().flatMap((s) => [...s.values]));
+    irradianceInputs = { source: 'measured', series: sensors.map(summaryOf) };
     source = 'measured';
   } else if (estimate?.results.array_series) {
     const arrays = (await db.query<{ name: string; kwp_dc: string }>(`select name, kwp_dc from solar.pv_arrays where device_id = $1`, [request.deviceId])).rows;
@@ -144,7 +154,7 @@ export async function performanceIndicators(db: Db, request: PerformanceRequest)
   // The hours every series has; months in the participant's time zone.
   const month = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit' });
   const sums = new Map<string, { hours: number; e: number; h: number; x: number }>();
-  for (const [at, e] of energy.values) {
+  for (const [at, e] of energy) {
     const g = irradiance.get(at);
     const x = expected ? expected.values.get(at) : 0;
     if (g === undefined || x === undefined) continue;
@@ -182,7 +192,7 @@ export async function performanceIndicators(db: Db, request: PerformanceRequest)
     standard: 'IEC 61724-1',
     period: { from: request.from, to: request.to, time_zone: timeZone },
     kwp,
-    measured: summaryOf(energy),
+    measured: meters.map(summaryOf),
     irradiance: irradianceInputs,
     expected: expected ? { estimate_id: estimate!.id, ...summaryOf(expected) } : null,
     conventions: {
@@ -204,16 +214,32 @@ export async function performanceIndicators(db: Db, request: PerformanceRequest)
  * register falls silent in, whose increment is that of the whole silence.
  */
 async function readHourly(db: Db, seriesId: string, start: string, end: string): Promise<SeriesRead> {
-  const rows = (await db.query<{ bucket: string | Date; value: number }>(
-    `select r.bucket, r.value
+  const spoken = (await db.query<{ bucket: string | Date; value: number; whole: boolean }>(
+    `select r.bucket, r.value,
+            case when s.value_kind = 'cumulative' then r.next_bucket is null or r.next_bucket = r.bucket + interval '1 hour'
+                 else q.aggregation <> 'sum' or r.expected is null or r.samples >= r.expected end whole
        from (select *, lead(bucket) over (order by bucket) next_bucket from resample($1, $2, $3, '1 hour')) r
        join series s on s.id = $1
        join quantities q on q.code = s.quantity_code
-      where case when s.value_kind = 'cumulative' then r.next_bucket is null or r.next_bucket = r.bucket + interval '1 hour'
-                 else q.aggregation <> 'sum' or r.expected is null or r.samples >= r.expected end
       order by r.bucket`, [seriesId, start, end])).rows;
-  const values = new Map(rows.map((r) => [new Date(r.bucket).getTime(), r.value]));
-  return { id: seriesId, samples: rows.length, total: round(rows.reduce((s, r) => s + r.value, 0)), values };
+  const rows = spoken.filter((r) => r.whole);
+  const at = (r: { bucket: string | Date }) => new Date(r.bucket).getTime();
+  const values = new Map(rows.map((r) => [at(r), r.value]));
+  return { id: seriesId, samples: rows.length, total: round(rows.reduce((s, r) => s + r.value, 0)), values, spoke: spoken.length === 0 ? null : [at(spoken[0]), at(spoken.at(-1)!)] };
+}
+
+/**
+ * The energy of several series added up, hour by hour, on the hours each of
+ * them says whole: before its first hour and after its last a series says
+ * nothing and misses nothing, since a meter is replaced.
+ */
+function addedUp(series: SeriesRead[]): Map<number, number> {
+  const sum = new Map<number, number>();
+  for (const s of series) for (const [at, v] of s.values) sum.set(at, (sum.get(at) ?? 0) + v);
+  for (const at of [...sum.keys()]) {
+    if (series.some((s) => s.spoke !== null && s.spoke[0] <= at && at <= s.spoke[1] && !s.values.has(at))) sum.delete(at);
+  }
+  return sum;
 }
 
 /** What an estimate says of a series it read: enough for a new reading to make a new estimate. */
