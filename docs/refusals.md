@@ -12,7 +12,7 @@ command line, the MCP server and the Python client it is the start of the
 line or of the `error` they report. A named refusal is fixed, never retried
 as it is.
 
-This page lists the 342 names the schema of the core and of the modules raise, from
+This page lists the 343 names the schema of the core and of the modules raise, from
 their migrations. "What it says" is the text after the name, `…` standing
 for the value the database puts in at the time. The refusals of a format
 library, a connector, an engine and the command line are named in their
@@ -29,7 +29,7 @@ own README.
 - [Module `energy_contracts`](#module-energy_contracts) — 18
 - [Module `flexibility`](#module-flexibility) — 35
 - [Module `forecast`](#module-forecast) — 11
-- [Module `grid`](#module-grid) — 27
+- [Module `grid`](#module-grid) — 28
 - [Module `heat`](#module-heat) — 12
 - [Module `kpis`](#module-kpis) — 17
 - [Module `solar`](#module-solar) — 6
@@ -385,6 +385,7 @@ own README.
 | `price_series_required` | `grid.injection_revenue()` | … stops at negative prices; give the market price series of its zone |
 | `rated_power_required` | `grid.injection_revenue()` | … stops at negative prices from … kW, and the rated power of device … is not known |
 | `series_incomplete` | `grid.injection_revenue()` | price series … has no value in … of the hours device … injects in; whether it must stop then is not known |
+| `series_step_too_long` | `grid.injection_revenue()` | injection series … is kept by …, which says nothing of its hours; whether device … injects at a negative price is not known |
 | `substation_not_found` | `grid.connect_to_operator()` | … |
 | `substation_of_other_operator` | `grid.connect_to_operator()` | … is run by …, not … |
 | `substations_differ` | `grid.substation_of()` | the meters of participant … sit downstream of … substations |

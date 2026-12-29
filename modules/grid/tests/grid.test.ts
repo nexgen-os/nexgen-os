@@ -240,6 +240,19 @@ describe('support schemes', () => {
     await expect(revenue('2027-06-01 10:00+00', true)).rejects.toThrow(/^series_incomplete: price series .* has no value in 1 of the hours/);
     await db.query(`update series_values set value = 0 where series_id = $1 and at = '2027-06-01 12:00+00'`, [injection]);
     expect(await revenue('2027-06-01 10:00+00', true)).toMatchObject({ injected_kwh: 250, paid_kwh: 100, stopped_kwh: 150, revenue: 10 });
+    // An injection kept by day says nothing of the hours the price is negative in, unless the price is kept by day too.
+    const daily = async (kind: string, id: string, quantity: string, value: number, unit: string | null = null) =>
+      (await one<{ id: string }>(db, `select series_id id from store(null, array['2027-06-02 00:00+00'::timestamptz], array[$1::float8], null, $5, null,
+         jsonb_build_object('object_kind', $2::text, 'object_id', $3::uuid, 'quantity_code', $4::text, 'step', '1 day', 'name', 'by day'))`, [value, kind, id, quantity, unit])).id;
+    const byDay = await daily('meter', meter, 'energy', 500);
+    const byHour = (await one<{ id: string }>(db, `select series_id id from store(null,
+         array(select generate_series('2027-06-02 00:00+00'::timestamptz, '2027-06-02 23:00+00', '1 hour')),
+         array(select case when h between 10 and 15 then -20 else 60 end::float8 from generate_series(0, 23) h), null, 'ZZD-PER-MegaW-HR', null,
+         jsonb_build_object('object_kind', 'organisation', 'object_id', $1::uuid, 'quantity_code', 'energy_price', 'step', '1 hour', 'name', 'by hour'))`, [org])).id;
+    const paid = async (priced: string) => (await one<{ r: Record<string, unknown> }>(db,
+      `select grid.injection_revenue($1, $2, '2027-06-02 00:00+00', '2027-06-03 00:00+00', $3) r`, [pv, byDay, priced])).r;
+    await expect(paid(byHour)).rejects.toThrow(/^series_step_too_long: injection series .* is kept by 1 day/);
+    expect(await paid(await daily('organisation', org, 'energy_price', -5, 'ZZD-PER-MegaW-HR'))).toMatchObject({ injected_kwh: 500, paid_kwh: 0, stopped_kwh: 500, revenue: 0 });
     // A device whose power is unknown is neither under the threshold nor over it.
     await db.query(`update grid.support_schemes set max_power_kw = null where code = 'zz_tariff'`);
     await db.query('update devices set rated_power_kw = null where id = $1', [pv]);
