@@ -146,3 +146,84 @@ describe('a meter read by two sources', () => {
     });
   });
 });
+
+describe('a meter one source gives at several steps', () => {
+  const kept = async (objectId: string, step: string, values: [string, number | null][], name: string | null = null) =>
+    storeSeries(
+      db as unknown as Db,
+      { organisationId: org, objectKind: 'meter', objectId, kind: 'measured', sourceCode: 'operator' },
+      { quantity_code: 'offtake_energy', name: name ?? step, value_kind: 'interval', step, values: values.map(([at, value]) => ({ at: new Date(at).toISOString(), value, quality: value === null ? 3 : 0 })) } as never,
+    );
+  /** One value a day from a local day of the year to another, excluded. */
+  const days = (from: string, to: string, kwh: number): [string, number][] => {
+    const out: [string, number][] = [];
+    for (let d = Date.parse(`${from}T00:00:00Z`); d < Date.parse(`${to}T00:00:00Z`); d += 86_400_000) {
+      const day = new Date(d).toISOString().slice(0, 10);
+      out.push([local(day), kwh]);
+    }
+    return out;
+  };
+  /** Midnight in Paris. */
+  const local = (day: string) => `${day}T00:00:00${day >= '2026-03-30' && day <= '2026-10-25' ? '+02:00' : '+01:00'}`;
+  const months = (from: number, to: number, kwh: number): [string, number][] =>
+    Array.from({ length: to - from + 1 }, (_, i) => [local(`2026-${String(from + i).padStart(2, '0')}-01`), kwh]);
+  const curve = async (home: string, from: string, to: string, step: string) =>
+    (await db.query<{ v: number }>(
+      `select sum(value) v from resample_once(array(select participant_series($1, 'offtake_energy', 'measured', $2, $3)), $2, $3, $4) group by bucket order by bucket`,
+      [home, local(from), local(to), step])).rows.map((r) => Number(r.v));
+
+  it('counts a year held by day and by month once, the registers of a tariff added up', async () => {
+    const home = await participant();
+    const meter = await meterOf(home);
+    for (const register of ['high', 'low']) {
+      await kept(meter, '1 day', days('2026-01-01', '2027-01-01', 1), `${register} by day`);
+      await kept(meter, '1 month', months(1, 12, 30), `${register} by month`);
+    }
+    expect((await curve(home, '2026-01-01', '2027-01-01', '1 month'))).toEqual([62, 56, 62, 60, 62, 60, 62, 62, 60, 62, 60, 62]);
+    expect(await db.query(`select participant_series($1, 'offtake_energy', 'measured', $2, $3)`, [home, local('2026-01-01'), local('2027-01-01')]).then((r) => r.rows)).toHaveLength(2);
+    // Asked of the meter itself, and as an indicator reads the place.
+    const own = await one<{ n: number }>(db, `select count(*)::int n from kpis.series_of('meter', $1, 'offtake_energy', 'measured', $2, $3)`, [meter, local('2026-01-01'), local('2027-01-01')]);
+    expect(own.n).toBe(2);
+  });
+
+  it('keeps the months held before the days began, and the days before the quarter hours', async () => {
+    const home = await participant();
+    const meter = await meterOf(home);
+    await kept(meter, '1 month', months(1, 12, 300));
+    await kept(meter, '1 day', days('2026-10-01', '2027-01-01', 10));
+    const quarters = days('2026-12-01', '2027-01-01', 0).flatMap(([at]) => Array.from({ length: 96 }, (_, i): [string, number] => [new Date(Date.parse(at) + i * QUARTER).toISOString(), 0.1]));
+    await kept(meter, '15 minutes', quarters);
+    const read = await curve(home, '2026-01-01', '2027-01-01', '1 month');
+    expect(read.slice(0, 11)).toEqual([...Array.from({ length: 9 }, () => 300), 310, 300]);
+    expect(read[11]).toBeCloseTo(297.6, 6);
+    // A month cut by the end of the period is read as it was.
+    expect(await curve(home, '2026-02-01', '2026-05-15', '1 month')).toEqual([300, 300, 300, 300]);
+  });
+
+  it('reads the day where the quarter hours are missing, and leaves out the month they are a part of', async () => {
+    const home = await participant();
+    const meter = await meterOf(home);
+    await kept(meter, '1 month', months(6, 6, 300));
+    await kept(meter, '1 day', days('2026-06-01', '2026-07-01', 10));
+    const quarters = days('2026-06-01', '2026-07-01', 0).flatMap(([at], day) =>
+      Array.from({ length: 96 }, (_, i): [string, number | null] => [new Date(Date.parse(at) + i * QUARTER).toISOString(), day >= 9 && day < 12 ? null : 0.1]));
+    await kept(meter, '15 minutes', quarters);
+    const read = await curve(home, '2026-06-01', '2026-07-01', '1 day');
+    expect(read).toHaveLength(30);
+    expect(read.reduce((sum, v) => sum + v, 0)).toBeCloseTo(27 * 9.6 + 3 * 10, 6);
+    expect(read[10]).toBeCloseTo(10, 6);
+  });
+
+  it('is still told apart from another source, which reads it once', async () => {
+    const home = await participant();
+    const meter = await meterOf(home);
+    await kept(meter, '1 month', months(6, 6, 300));
+    await kept(meter, '1 day', days('2026-06-01', '2026-07-01', 10));
+    await storeSeries(
+      db as unknown as Db,
+      { organisationId: org, objectKind: 'meter', objectId: meter, kind: 'measured', sourceCode: 'dongle' },
+      { quantity_code: 'offtake_energy', name: null, value_kind: 'interval', step: '1 day', values: days('2026-06-01', '2026-06-20', 10).map(([at, value]) => ({ at, value, quality: 0 })) } as never,
+    );
+    expect((await curve(home, '2026-06-01', '2026-07-01', '1 month'))[0]).toBeCloseTo(300, 6);
+  });
+});

@@ -133,7 +133,8 @@ export interface SeriesPart {
 /**
  * The parts of a period each series of a set is read for (`series_parts()`):
  * an estimate that is not alone over what it covers, where no later one of the
- * same object covers the time, any other series the whole period. Read so, what `participant_series()` gives
+ * same object covers the time, a measured energy of a meter where its source holds
+ * it at no shorter step, any other series the whole period. Read so, what `participant_series()` gives
  * adds up without counting a time twice.
  */
 export async function seriesParts(db: Db, seriesIds: string[], from: string, to: string): Promise<SeriesPart[]> {

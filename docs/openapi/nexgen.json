@@ -2903,7 +2903,7 @@
       "post": {
         "operationId": "nexgen.meter_series_once",
         "summary": "nexgen.meter_series_once()",
-        "description": "Of the measured series of one quantity of a meter, or of a PV system, those to add up over a period so that it counts once: all of them when no two sources measured the same step, else those of the source that lacks nothing another holds, the latest described of two equal ones. Refuses series_sources_overlap when each lacks steps another holds. What participant_series() reads the meters of a participant through, kpis.series_of() a meter, and solar.curve_series() a system.",
+        "description": "Of the measured series of one quantity of a meter, or of a PV system, those to add up over a period so that it counts once, each over its part of it (series_parts()): of a source that gives a meter several steps, never one its shorter steps cover whole; all of them when no two sources measured the same step, else those of the source that lacks nothing another holds, the latest described of two equal ones. Refuses series_sources_overlap when each lacks steps another holds. What participant_series() reads the meters of a participant through, kpis.series_of() a meter, and solar.curve_series() a system.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -5039,7 +5039,7 @@
       "post": {
         "operationId": "nexgen.series_parts",
         "summary": "nexgen.series_parts()",
-        "description": "The part of a period each series of a set is read for, so that no time of an object counts twice: an estimate that is not alone from its first value to the end of its last, wherever no later estimate of the same object, quantity and kind covers the time, any other series the whole period. An estimate later ones cover whole has no part, one cut in two has two; a value whose step runs into a later estimate is left out, never split. Under the caller's row level security.",
+        "description": "The part of a period each series of a set is read for, so that no time of an object counts twice: an estimate that is not alone from its first value to the end of its last, wherever no later estimate of the same object, quantity and kind covers the time; a measured energy of a meter that its source also gives at a shorter step, wherever the shorter one holds no value; any other series the whole period. A series others cover whole has no part, one cut in two has two; a value whose step runs into what replaces it is left out, never split. Under the caller's row level security.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
