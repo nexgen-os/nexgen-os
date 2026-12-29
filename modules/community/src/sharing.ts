@@ -107,6 +107,9 @@ interface SeriesRow {
   object_id: string;
   source_code: string | null;
   value_kind: string;
+  /** Its step and the one the sharing is read at, in seconds; null when it has no regular one. */
+  step: number | null;
+  asked: number;
   opens: string | Date | null;
   closes: string | Date | null;
 }
@@ -226,20 +229,20 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
     for (const quantity of SHARING_INPUTS) {
       const series = (
         await db.query<SeriesRow>(
-          `select se.id, se.object_id, se.source_code, se.value_kind, day_start('meter', m.id, m.valid_from) opens, day_start('meter', m.id, m.valid_to) closes
+          `select se.id, se.object_id, se.source_code, se.value_kind, extract(epoch from se.step)::float8 step, extract(epoch from $3::interval)::float8 asked, day_start('meter', m.id, m.valid_from) opens, day_start('meter', m.id, m.valid_to) closes
              from series se left join meters m on se.object_kind = 'meter' and m.id = se.object_id
             where se.quantity_code = $2 and se.kind = 'measured'
               and (se.object_id = $1 or se.object_id in (select meter_id from participant_meters($1)))
             order by se.id`,
-          [p.id, quantity],
+          [p.id, quantity, request.step],
         )
       ).rows;
       // Its own series say the whole of the participant; its meters', added up, otherwise.
       const own = series.filter((s) => s.object_id === p.id);
       const chosen = own.length > 0 ? own : series;
-      ids[quantity] = chosen.map((s) => s.id);
       const sum = new Map<number, number>();
       const silent = new Set<number>();
+      const spoke = new Set<string>();
       // Meter by meter: one that is open and says nothing is never hidden by another that speaks.
       for (const object of new Set(chosen.map((s) => s.object_id))) {
         const of = chosen.filter((s) => s.object_id === object);
@@ -250,11 +253,23 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
         for (const source of sources) {
           const its = of.filter((s) => s.source_code === source);
           const kind = its.some((s) => s.value_kind === 'cumulative') ? 'cumulative' : 'interval';
-          for (const b of await aggregate(db, its.map((s) => s.id), from, to, request.step)) {
-            if (b.value === null || !isWhole(b, kind)) continue;
-            const at = Date.parse(b.bucket);
+          // Two steps of a source are one energy of the meter: the shortest that says the whole of a
+          // bucket gives it, and one longer than the step asked says nothing of it.
+          const stepped = object !== p.id && its.every((s) => s.value_kind === 'interval' && s.step !== null);
+          const steps = stepped ? [...new Set(its.map((s) => s.step!))].filter((step) => step <= its[0].asked).sort((a, b) => a - b) : [null];
+          const once = new Map<number, number>();
+          for (const step of steps) {
+            const registers = its.filter((s) => step === null || s.step === step);
+            for (const b of await aggregate(db, registers.map((s) => s.id), from, to, request.step)) {
+              const at = Date.parse(b.bucket);
+              if (b.value === null || !isWhole(b, kind) || once.has(at)) continue;
+              once.set(at, Number(b.value));
+              for (const s of registers) spoke.add(s.id);
+            }
+          }
+          for (const [at, value] of once) {
             if (values.has(at)) twice += 1;
-            values.set(at, Number(b.value));
+            values.set(at, value);
           }
         }
         if (twice > 0) {
@@ -272,6 +287,7 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
       }
       const missing = chosen.length === 0 ? 0 : grid.filter((g) => silent.has(Date.parse(g.at)) || !sum.has(Date.parse(g.at))).length;
       if (missing > 0) throw new Error(`series_incomplete: ${quantity} of ${p.name} misses ${missing} of ${grid.length} steps from ${from} to ${to}`);
+      ids[quantity] = chosen.map((s) => s.id).filter((id) => spoke.has(id));
       metered[quantity] = sum;
     }
     read[p.id] = { ...ids };

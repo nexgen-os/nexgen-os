@@ -29,7 +29,8 @@ The module keeps the model and an engine shares:
   `aggregate()` — a step one of its meters misses, or holds in part, while it is open is
   refused, `series_incomplete`, whatever the others say, and a step two sources
   measured on one meter is refused, `series_sources_overlap`, never counted
-  twice — and hands them with the key, the
+  twice; an energy one source gives a meter at several steps is read at the
+  shortest, and never at one longer than the grid's — and hands them with the key, the
   participants' attributes and the caller's `rules` to an engine of the
   `energy_sharing` kind ([packages/connectors/README.md](../../packages/connectors/README.md#programs-in-any-language));
 - a participant with no metered series of its own (a study, a scenario)

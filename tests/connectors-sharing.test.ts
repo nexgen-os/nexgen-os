@@ -323,6 +323,12 @@ describe('a settlement of a participant with several meters', () => {
     await read('an_operator', 'whole', hours.slice(18), 3);
     expect(await offtakeOf(1)).toBeCloseTo(24 * 3, 6);
     expect(await offtakeOf(2)).toBeCloseTo(24 * 3, 6);
+    // The operator also gives its days: the same energy, read once, and a day says nothing of its hours.
+    const day = (at: string, kwh: number) =>
+      db.query(`select store(null, $1::timestamptz[], $2::float8[], p_series => $3::jsonb)`,
+        [[at], [kwh], JSON.stringify({ object_kind: 'meter', object_id: stable, quantity_code: 'offtake_energy', step: '1 day', source_code: 'an_operator', name: 'whole by day' })]);
+    await day(hours[24], 72);
+    expect(await offtakeOf(2)).toBeCloseTo(24 * 3, 6);
     // The operator then gives six of the hours the dongle had read.
     await read('an_operator', 'whole', hours.slice(12, 18), 3);
     await expect(offtakeOf(1)).rejects.toThrow(/^series_sources_overlap: offtake_energy of Farm is measured on 6 of 24 steps .* by more than one of (a_dongle, an_operator|an_operator, a_dongle); keep one/);
