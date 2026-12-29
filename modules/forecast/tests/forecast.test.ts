@@ -118,7 +118,7 @@ describe('an issue', () => {
   it('says where it comes from: what it read, as of when, and what it wrote', async () => {
     const f = await one<{ provenance: string; inputs: Record<string, any>; results: Record<string, any>; forecast_series_id: string }>(
       db, 'select provenance, inputs, results, forecast_series_id from forecast.forecasts where id = $1', [seasonal]);
-    expect(f.provenance).toBe('forecast.issue 0.6.0');
+    expect(f.provenance).toBe('forecast.issue 0.8.0');
     expect(f.forecast_series_id).toBe(seasonalSeries);
     expect(f.inputs).toMatchObject({ series_id: series, method: 'seasonal_naive', season: '1 day', horizon: '1 day', history: '28 days', last_observed: { value: 24 } });
     expect(new Date(f.inputs.last_observed.at).toISOString()).toBe(at(47));
@@ -212,5 +212,44 @@ describe('a series every ten seconds', () => {
     const forecast = await createForecast(db, { seriesId: fast, method: 'naive', horizon: '13 days' });
     await issueForecast(db, forecast, '2026-03-02T00:00:10Z');
     expect((await forecastAccuracy(db, forecast, DAY1, END)).pairs).toBe(107_999);
+  });
+});
+
+describe('a series kept by day, where the clock changes', () => {
+  // The days of Brussels around 29 March 2026, dated at local midnight: 23:00 UTC before the change, 22:00 after. Each weighs its weekday.
+  const midnight = (day: number) => new Date(Date.UTC(2026, 2, day) - (day <= 29 ? 1 : 2) * HOUR_MS).toISOString();
+  const weekday = (day: number) => new Date(Date.UTC(2026, 2, day)).getUTCDay() + 1;
+  const days = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => ({ at: midnight(from + i), value: weekday(from + i) }));
+  let house: string;
+  let weekly: string;
+
+  beforeAll(async () => {
+    const org = (await one<{ id: string }>(db, 'select organisation_id id from participants where id = $1', [home])).id;
+    house = await participant(db, { organisation_id: org, name: 'A house', country: 'ZZ', time_zone: 'Europe/Brussels' });
+    const { seriesId: daily } = await store(db, { object_kind: 'participant', object_id: house, quantity_code: 'consumption_energy', step: '1 day' }, days(1, 40));
+    weekly = await createForecast(db, { seriesId: daily, method: 'seasonal_naive', horizon: '7 days', season: '7 days' });
+  });
+
+  it('dates the days ahead at the midnight of the place across the change, each measured against its own day', async () => {
+    const id = await issueForecast(db, weekly, midnight(27));
+    const ahead = await forecastAt(db, id, midnight(27), midnight(40));
+    expect(ahead.slice(0, 7).map((v) => ({ at: v.at, value: v.value }))).toEqual(days(27, 34));
+    expect(await forecastAccuracy(db, weekly, midnight(27), midnight(34))).toMatchObject({ pairs: 7, mae: 0, bias: 0 });
+  });
+
+  it('repeats the week before though the clock changed within it', async () => {
+    const id = await issueForecast(db, weekly, midnight(32));
+    const ahead = await forecastAt(db, id, midnight(32), midnight(39));
+    expect(ahead.map((v) => ({ at: v.at, value: v.value }))).toEqual(days(32, 39));
+    const f = await one<{ inputs: Record<string, any>; results: Record<string, any> }>(db, 'select inputs, results from forecast.forecasts where id = $1', [weekly]);
+    expect(f.inputs.conventions.season).toBe('days of Europe/Brussels');
+    expect(new Date(f.results.to).toISOString()).toBe(midnight(39));
+  });
+
+  it('counts a day of 24 hours where the days are dated at the midnight of UTC', async () => {
+    const { seriesId } = await store(db, { object_kind: 'participant', object_id: house, quantity_code: 'consumption_energy', step: '1 day', name: 'days of UTC' },
+      Array.from({ length: 26 }, (_, i) => ({ at: new Date(Date.UTC(2026, 2, 1 + i)).toISOString(), value: i })));
+    const id = await issueForecast(db, await createForecast(db, { seriesId, method: 'naive', horizon: '4 days' }), '2026-03-27T00:00:00Z');
+    expect((await forecastAt(db, id, '2026-03-27T00:00:00Z', '2026-04-05T00:00:00Z')).map((v) => v.at)).toEqual([27, 28, 29, 30].map((d) => new Date(Date.UTC(2026, 2, d)).toISOString()));
   });
 });

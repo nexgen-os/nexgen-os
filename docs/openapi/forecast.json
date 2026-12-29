@@ -84,7 +84,7 @@
       "post": {
         "operationId": "forecast.issue",
         "summary": "forecast.issue()",
-        "description": "Issues a forecast as known at p_issued_at (now by default): every step after the last value observed until the horizon, by its method, written into its forecast series with that issue time; the same time gives the same values (a backtest). Returns the forecast series. Refuses forecast_not_found, series_kind_unsupported, value_kind_unsupported, step_required, history_required.",
+        "description": "Issues a forecast as known at p_issued_at (now by default): every step after the last value observed until the horizon, by its method, written into its forecast series with that issue time; the same time gives the same values (a backtest). A series kept by whole days dated at the midnight of its place is counted in the days of that place, any other in elapsed time. Returns the forecast series. Refuses forecast_not_found, series_kind_unsupported, value_kind_unsupported, step_required, history_required.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

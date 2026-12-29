@@ -60,7 +60,10 @@ From TypeScript, `createForecast()`, `issueForecast()` and
 A value is dated at the start of its interval, in UTC, in the unit of its
 quantity. A season, a horizon and a history are elapsed time: a daily
 season is 24 hours, so a change of daylight-saving time shifts a local
-pattern by an hour for the days after it. A forecast continues a measured
+pattern by an hour for the days after it. A series kept by whole days, dated
+at the midnight of its place, is counted in the days of that place, 23 or 25
+hours long when the clock changes; the inputs of an issue say which
+(`conventions.season`). A forecast continues a measured
 or simulated series of values per interval or at an instant, with a step
 of fixed length; a cumulative register is forecast through its amount per
 interval.
