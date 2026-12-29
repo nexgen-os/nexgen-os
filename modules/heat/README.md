@@ -163,9 +163,12 @@ Every total is the sum of one series over local days,
 `heat.series_total(series, participant, from, to)`, which
 `heat.measured_total()` reads too. A day counts when it is whole: a series
 of a regular step (hourly, by the quarter hour) that lacks a part of the
-values of a day lacks that day. A cumulative register, whose increment
-spans a silence, and a series without a regular step count a day with a
-value. An agent reads the factor as the person through the MCP server
+values of a day lacks that day. A series without a regular step counts a
+day with a value, and so does a cumulative register, which forgets no
+energy over a silence within the period; one that runs past an edge of the
+period leaves a day out, since a part of its energy belongs elsewhere: the
+register is read at an edge when a reading follows it within its step (an
+hour at least, a day for one without a step). An agent reads the factor as the person through the MCP server
 (`heat_energy_reuse_factor`).
 
 ## What a site recovered against what it could

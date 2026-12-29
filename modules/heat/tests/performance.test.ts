@@ -94,6 +94,35 @@ describe('the seasonal performance factor of a heat pump', () => {
     expect((await spf(plant, '2026-01-20T06:00:00Z', '2026-01-21T12:00:00Z')).heat_kwh).toBe(300);
   });
 
+  it('never counts in a period the energy a register gives of a silence that runs past its edges', async () => {
+    // 10 kWh of heat an hour, metered hourly; 4 kWh of electricity an hour, on a register read hourly.
+    const plant = (await one<{ id: string }>(db,
+      `select install_device((select participant_id from devices where id = $1), 'heat_pump', 'On a register', null, 50, '2025-01-01') id`, [pump])).id;
+    await db.query(`insert into heat.devices (id, role, carrier) values ($1, 'source', 'water')`, [plant]);
+    const at = (h: number) => new Date(Date.parse('2026-03-02T00:00:00Z') + h * 3_600_000).toISOString();
+    await store(db, { object_kind: 'device', object_id: plant, quantity_code: 'heat_energy', step: '1 hour' },
+      Array.from({ length: 120 }, (_, h) => ({ at: at(h), value: 10 })));
+    const read = (from: number, to: number) => store(db,
+      { object_kind: 'device', object_id: plant, quantity_code: 'consumption_energy', value_kind: 'cumulative', step: '1 hour' },
+      Array.from({ length: to - from }, (_, i) => ({ at: at(from + i), value: 500 + 4 * (from + i) })));
+    // Silent from 22:00 on the 3rd to 10:00 on the 4th: the last reading of the 3rd holds twelve hours.
+    await read(0, 47);
+    await read(58, 97);
+    const lacks = (days: number, expected: number) => ({ spf: null, electricity_kwh: null,
+      missing: [{ quantity_code: 'consumption_energy', lacks: 'days', days, days_expected: expected }] });
+    expect(await spf(plant, at(0), at(48))).toMatchObject(lacks(1, 2));
+    // From the 4th on, ten hours of it are in the reading of the day before.
+    expect(await spf(plant, at(48), at(96))).toMatchObject(lacks(1, 2));
+    // Over the four days the register forgets nothing: 960 / 384 = 2.5.
+    expect(await spf(plant, at(0), at(96))).toMatchObject({ spf: 2.5, heat_kwh: 960, electricity_kwh: 384, missing: [] });
+    expect(await spf(plant, at(72), at(96))).toMatchObject({ spf: 2.5, electricity_kwh: 96, missing: [] });
+    // The raw readings gone, their rollups say as much.
+    await db.query(`insert into attributes (object_kind, object_id, attribute_type, value, quality) values ('device', $1, 'series_retention', '"P1D"', 'published')`, [plant]);
+    await db.query(`select * from series_retain(null, '2027-01-01T00:00:00Z')`);
+    expect(await spf(plant, at(0), at(48))).toMatchObject(lacks(1, 2));
+    expect(await spf(plant, at(0), at(96))).toMatchObject({ spf: 2.5, electricity_kwh: 384, missing: [] });
+  });
+
   it('reads the meter of its period, once a meter was replaced', async () => {
     // The heat meter gives way to another on 18 February: 30 kWh a day, then 60; 10 kWh of electricity throughout.
     const plant = (await one<{ id: string }>(db,
