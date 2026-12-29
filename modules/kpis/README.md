@@ -109,6 +109,13 @@ by an hourly price, it is refused, `series_step_too_long`; with a formula
 that stands in for the price, that formula is used. Added up, or weighted by
 a price kept on the same step or a longer one, it is read as any other.
 
+A cumulative register that falls silent gives the energy of its whole
+silence at the reading before it. A variable that reads the heaviest or the
+lightest hour leaves out the hours an edge of which falls within one
+(`silent_buckets()` of the core): eight hours without a reading are not a
+peak. Added up, the register is read whole. Weighted by a price, the energy
+of a silence still takes the price of the hour it began in.
+
 ## Gestures
 
 - `kpis.compute(object_kind, object_id, indicator, from, to, granularity)`

@@ -171,31 +171,10 @@ export async function missedSteps(db: Db, seriesId: string, from: string, to: st
   return [...steps].filter((at) => at >= read[0].at && at <= read.at(-1)!.at && !whole.has(at));
 }
 
-/**
- * The steps (milliseconds) of a regular cumulative register an edge of which
- * falls within a silence: two readings that follow each other by more than
- * one and a half of its steps, the last before the period and the first after
- * it included.
- */
+/** The steps (milliseconds) of a cumulative register an edge of which falls within a silence (`silent_buckets()`). */
 async function silentSteps(db: Db, seriesId: string, from: string, to: string, step: string): Promise<number[]> {
   const r = await db.query<{ bucket: string | Date }>(
-    `with readings as (
-       (select v.at from series_values v where v.series_id = $1 and v.quality <> 3 and v.at < $2::timestamptz order by v.at desc limit 1)
-       union all
-       select v.at from series_values v where v.series_id = $1 and v.quality <> 3 and v.at >= $2::timestamptz and v.at < $3::timestamptz
-       union all
-       (select v.at from series_values v where v.series_id = $1 and v.quality <> 3 and v.at >= $3::timestamptz order by v.at limit 1)
-     ), silences as materialized (
-       select r.at, r.next from (select at, lead(at) over (order by at) as next from readings) r join series s on s.id = $1
-        where r.next > r.at + s.step * 1.5
-     )
-     select b.bucket
-       from (select x.bucket, case when series_step_shape($4::interval) = 'time' then x.bucket + $4::interval
-                                   else ((x.bucket at time zone series_time_zone($1)) + $4::interval) at time zone series_time_zone($1) end ends
-               from resample($1, $2::timestamptz, $3::timestamptz, $4::interval) x
-              where exists (select 1 from silences)) b
-      where exists (select 1 from silences g where g.at < b.bucket and g.next > b.bucket or g.at < b.ends and g.next > b.ends)`,
-    [seriesId, from, to, step]);
+    'select bucket from silent_buckets($1::uuid, $2::timestamptz, $3::timestamptz, $4::interval) bucket', [seriesId, from, to, step]);
   return r.rows.map((b) => Date.parse(iso(b.bucket)));
 }
 

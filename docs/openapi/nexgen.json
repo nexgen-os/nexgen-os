@@ -5435,6 +5435,75 @@
         }
       }
     },
+    "/rpc/silent_buckets": {
+      "post": {
+        "operationId": "nexgen.silent_buckets",
+        "summary": "nexgen.silent_buckets()",
+        "description": "The buckets of resample() of a cumulative register an edge of which falls within a silence: two readings that follow each other by more than one and a half of its steps, or by more than the step asked for a register without one. The increment of such a bucket holds the energy of a silence, or lacks a part of its own. None for a series of another kind, nor where series_retain() removed the readings. Read by missedSteps() of @nexgen-os/core and by the indicators that ask a register its heaviest hour. Under the caller's row level security.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_series_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_step": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  },
+                  "p_time_zone": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_series_id",
+                  "p_from",
+                  "p_to",
+                  "p_step"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/store": {
       "post": {
         "operationId": "nexgen.store",

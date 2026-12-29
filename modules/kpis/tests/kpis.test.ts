@@ -586,6 +586,41 @@ describe('an energy price chosen by the segment of the participant', () => {
   });
 });
 
+describe('a register that falls silent', () => {
+  const START = Date.parse('2026-02-01T00:00:00Z');
+  const at = (h: number) => new Date(START + h * 3_600_000).toISOString();
+
+  it('is no peak, by the hour or read when it is read, and its energy is counted whole', async () => {
+    const site = await insert(db, 'projects', { organisation_id: org, name: 'Registers', country: 'ZZ' });
+    // 1 kWh an hour, 3 kWh from 18:00 to 19:00; silent from 02:00 to 10:00.
+    const index = (h: number) => 100 + h + (h >= 19 ? 2 : 0);
+    const peak = async (kind: string, id: string) =>
+      (await one<{ v: number | null }>(db, `select (kpis.measure($1, $2, 'peak_offtake_power', $3, $4)->'total'->>'value')::float8 v`, [kind, id, at(0), at(24)])).v;
+    const register = async (name: string, step: string | null, hours: number[]) => {
+      const home = await insert(db, 'participants', { organisation_id: org, project_id: site, name, country: 'ZZ', time_zone: 'UTC' });
+      await db.query(`select store(null, $1::timestamptz[], $2::float8[], p_series => $3::jsonb)`,
+        [hours.map(at), hours.map(index), JSON.stringify({ object_kind: 'participant', object_id: home, quantity_code: 'offtake_energy', value_kind: 'cumulative', step })]);
+      return home;
+    };
+    const spoken = Array.from({ length: 25 }, (_, h) => h).filter((h) => h <= 2 || h >= 10);
+    const regular = await register('By the hour', '1 hour', spoken);
+    const irregular = await register('Read when it is read', null, spoken);
+    for (const home of [regular, irregular]) {
+      // The hour of 02:00 held 8 kWh.
+      expect(await peak('participant', home)).toBeCloseTo(3, 9);
+      const offtake = await one<{ v: number }>(db, `select sum(v)::float8 v from kpis.read_amounts(array(select id from series where object_id = $1), 'sum', $2, $3, '1 hour', 'UTC', '0')`, [home, at(0), at(24)]);
+      expect(offtake.v).toBeCloseTo(26, 9);
+    }
+    // Both homes together at 18:00.
+    expect(await peak('project', site)).toBeCloseTo(6, 9);
+    // The missing readings come in: the same peak, now with every hour.
+    await db.query(`select store((select id from series where object_id = $1), $2::timestamptz[], $3::float8[])`,
+      [regular, [3, 4, 5, 6, 7, 8, 9].map(at), [3, 4, 5, 6, 7, 8, 9].map(index)]);
+    expect(await peak('participant', regular)).toBeCloseTo(3, 9);
+    await db.query('delete from projects where id = $1', [site]);
+  });
+});
+
 describe('an energy kept by day', () => {
   const PERIOD = ['2026-02-01T00:00:00Z', '2026-02-03T00:00:00Z'] as const;
   const hours = Array.from({ length: 48 }, (_, i) => new Date(Date.parse(PERIOD[0]) + i * 3_600_000).toISOString());
