@@ -141,7 +141,7 @@ describe('dispatch() on a participant\'s place', () => {
     expect(r.savings).toBe(2.5);
     const e = await one<{ device_id: string; participant_id: string | null; provenance: string; inputs: any; results: any; organisation_id: string }>(
       db, 'select * from battery.estimates where id = $1', [r.estimateId]);
-    expect([e.device_id, e.participant_id, e.organisation_id, e.provenance]).toEqual([battery, null, org, 'battery-dispatch-0.3.3']);
+    expect([e.device_id, e.participant_id, e.organisation_id, e.provenance]).toEqual([battery, null, org, 'battery-dispatch-0.3.4']);
     expect(e.inputs.period).toEqual({ from: FROM, to: TO, step: '01:00:00', intervals: 24 });
     expect(e.inputs.battery.usable_capacity_kwh).toEqual({ value: 10, level: 'device' });
     expect(e.inputs.prices.read.energy_price_household).toMatchObject({ value: 200, level: 'organisation' });
@@ -353,6 +353,58 @@ describe('dispatch() for arbitrage', () => {
     await db.query(`update series set created_at = '2030-01-01' where object_id = $1 and quantity_code = 'energy_price' and name is not null`, [trader]);
     const [again] = await dispatch(db, { perimeter: { kind: 'participant', id: trader }, from: FROM, to: TO });
     expect(again.indicators.discharge_kwh).toBeCloseTo(5 * Math.sqrt(0.9), 6);
+  });
+
+  it('holds an hourly or a daily price over each quarter hour within it', async () => {
+    const project = await insert(db, 'projects', { organisation_id: org, name: 'Quarter hours', country: 'BE' });
+    const quarters = (values: number[]) => values.flatMap((v, h) => [0, 15, 30, 45].map((m) => ({ at: new Date(Date.parse(at(h)) + m * 60_000).toISOString(), value: v / 4 })));
+    const prices = hours(Object.fromEntries(Array.from({ length: 24 }, (_, h) => [h, h < 6 ? 50 : h >= 17 && h < 21 ? 300 : 100])));
+    const kept = async (name: string, objective: string, sun = hours({}), load = hours({ 3: 5, 19: 5 })) => {
+      const id = await place(project, name);
+      for (const [quantity, values] of [['production_energy', sun], ['consumption_energy', load]] as const) {
+        await store(db, { object_kind: 'participant', object_id: id, quantity_code: quantity, kind: 'measured', value_kind: 'interval', step: '15 minutes' }, quarters(values));
+      }
+      await newBattery(id, name, { usable_capacity_kwh: 5, round_trip_efficiency: 0.9, objective });
+      return id;
+    };
+    const price = (id: string, step: string, values: { at: string; value: number; quality?: number }[]) =>
+      store(db, { object_kind: 'participant', object_id: id, quantity_code: 'energy_price', kind: 'measured', value_kind: 'interval', step }, values, { unit: 'EUR-PER-MegaW-HR' });
+    const run = (id: string, request = {}) => dispatch(db, { perimeter: { kind: 'participant', id }, from: FROM, to: TO, ...request });
+
+    // The same energy at the same prices as by the hour: the same figures, the discharge within the hour of the load.
+    const fine = await kept('By the quarter hour', 'arbitrage');
+    await price(fine, '1 hour', points(prices));
+    const [byHour] = await run(trader);
+    const [r] = await run(fine);
+    expect(r.indicators.charge_from_grid_kwh).toBeCloseTo(byHour.indicators.charge_from_grid_kwh, 6);
+    expect(r.indicators.discharge_kwh).toBeCloseTo(5 * Math.sqrt(0.9), 6);
+    expect(r.savings).toBe(byHour.savings);
+    const served = await db.query<{ at: Date }>('select at from series_values where series_id = $1 and value > 0', [r.series.discharge]);
+    expect(served.rows.every((v) => v.at.toISOString() >= at(19) && v.at.toISOString() < at(20))).toBe(true);
+
+    // An hour without its price is refused, never read at that of the hour before.
+    const holed = await kept('An hour without a price', 'arbitrage');
+    await price(holed, '1 hour', points(prices).map((v, h) => ({ ...v, quality: h === 9 ? 3 : 0 })));
+    await expect(run(holed)).rejects.toThrow(/^series_incomplete: .* no price for 4 of the 96 intervals/);
+
+    // By the day of the place, 22:00 UTC to 22:00 UTC in summer: a day of UTC reads two of them, the first begun the day before.
+    const daily = await kept('By the day', 'self_consumption', SUN, hours({ 23: 5 }));
+    await price(daily, '1 day', [{ at: '2026-05-31T22:00:00Z', value: 100 }, { at: '2026-06-01T22:00:00Z', value: 200 }]);
+    // Served at 23:00 UTC, in the second: 5 × √0.9 kWh at 200 and 100 of fees, less 5 / √0.9 kWh not injected at 50.
+    expect((await run(daily))[0].savings).toBeCloseTo((5 * Math.sqrt(0.9) * 300 - (5 / Math.sqrt(0.9)) * 50) / 1000, 2);
+  });
+
+  it('runs on the longest step of what it reads', async () => {
+    const project = await insert(db, 'projects', { organisation_id: org, name: 'Two steps', country: 'BE' });
+    const id = await place(project, 'A meter by the quarter hour, an inverter by the hour');
+    await series('participant', id, 'production_energy', SUN);
+    await store(db, { object_kind: 'participant', object_id: id, quantity_code: 'consumption_energy', kind: 'measured', value_kind: 'interval', step: '15 minutes' },
+      EVENING.flatMap((v, h) => [0, 15, 30, 45].map((m) => ({ at: new Date(Date.parse(at(h)) + m * 60_000).toISOString(), value: v / 4 }))));
+    await newBattery(id, 'Battery', { usable_capacity_kwh: 10, round_trip_efficiency: 1 });
+    const [r] = await dispatch(db, { perimeter: { kind: 'participant', id }, from: FROM, to: TO });
+    const [byHour] = await dispatch(db, { perimeter: { kind: 'participant', id: home }, from: FROM, to: TO });
+    expect(r.indicators).toEqual(byHour.indicators);
+    expect(r.savings).toBe(byHour.savings);
   });
 
   it('never runs on the price of another bidding zone', async () => {

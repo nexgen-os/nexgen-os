@@ -44,7 +44,7 @@ export interface PeriodRequest {
   /** The period, as instants: `from` included, `to` excluded. */
   from: string;
   to: string;
-  /** The step of the dispatch, a Postgres interval under a day; the step of the consumption series when absent. */
+  /** The step of the dispatch, a Postgres interval under a day; the longest step of the consumption and production series when absent. */
   step?: string;
   /**
    * The series to read, by id. Absent: for a participant, the
@@ -163,6 +163,39 @@ async function onGrid(db: Db, seriesIds: string[], from: string, to: string, ste
   return grid.map((at) => sum.get(at)!);
 }
 
+/**
+ * The price of every bucket of the period. A price holds over its own
+ * interval: one kept by the hour, or by the day in the time zone of the
+ * place, is that of each shorter bucket within it; one kept at the step of
+ * the dispatch or a shorter one is read as any series, by its mean. Refuses a
+ * bucket no price holds over whole.
+ */
+async function pricesOnGrid(db: Db, seriesId: string, from: string, to: string, step: string, buckets: string[], timeZone: string | null): Promise<number[]> {
+  const longer = (await db.query<{ longer: boolean | null }>('select step > $2::interval longer from series where id = $1', [seriesId, step])).rows[0]?.longer;
+  if (!longer) return onGrid(db, [seriesId], from, to, step, buckets);
+  const held = (await db.query<{ starts: number; ends: number; value: number }>(
+    `select extract(epoch from w.at)::float8 * 1000 starts, w.value,
+            extract(epoch from case when series_step_shape(s.step) = 'time' then w.at + s.step
+                                    else ((w.at at time zone z.tz) + s.step) at time zone z.tz end)::float8 * 1000 ends
+       from series s
+       cross join lateral (select coalesce(series_time_zone(s.id), $4, 'UTC') tz) z
+       cross join lateral nexgen.window(s.id, $2::timestamptz - s.step - interval '1 day', $3::timestamptz, 2147483647) w
+      where s.id = $1 and w.quality <> 3
+      order by w.at`, [seriesId, from, to, timeZone])).rows;
+  const width = buckets.length > 1 ? Date.parse(buckets[1]) - Date.parse(buckets[0]) : Date.parse(to) - Date.parse(from);
+  let n = -1;
+  let missing = 0;
+  const prices = buckets.map((b) => {
+    const at = Date.parse(b);
+    while (n + 1 < held.length && Number(held[n + 1].starts) <= at) n++;
+    if (n >= 0 && at + width <= Number(held[n].ends)) return Number(held[n].value);
+    missing++;
+    return NaN;
+  });
+  if (missing > 0) throw new Error(`series_incomplete: series ${seriesId} has no price for ${missing} of the ${buckets.length} intervals of the period`);
+  return prices;
+}
+
 /** The series a figure read, as its inputs keep them: the id, or the ids of those added up. */
 const named = (ids: string[]): string | string[] => (ids.length === 1 ? ids[0] : ids);
 
@@ -176,8 +209,8 @@ async function readFlows(db: Db, request: PeriodRequest, place: Awaited<ReturnTy
   const production = await chosen(request.series?.production, project ? 'injection_energy' : 'production_energy');
   const consumption = await chosen(request.series?.consumption, project ? 'offtake_energy' : 'consumption_energy');
   const step = request.step ?? (await db.query<{ step: string }>(
-    'select step::text step from series where id = any($1::uuid[]) and step is not null order by series.step desc limit 1', [consumption])).rows[0]?.step;
-  if (!step) throw new Error(`step_required: series ${consumption.join(', ')} has no regular step; name the step of the dispatch`);
+    'select step::text step from series where id = any($1::uuid[]) and step is not null order by series.step desc limit 1', [[...consumption, ...production]])).rows[0]?.step;
+  if (!step) throw new Error(`step_required: series ${[...consumption, ...production].join(', ')} has no regular step; name the step of the dispatch`);
   const seconds = Number((await db.query<{ s: number }>('select extract(epoch from $1::interval)::float8 s', [step])).rows[0].s);
   if (!(seconds > 0 && seconds < 86400 && (toMs - fromMs) % (seconds * 1000) === 0)) {
     throw new Error(`step_invalid: ${step}; a dispatch runs on a step under a day that divides the period`);
@@ -192,7 +225,7 @@ async function readFlows(db: Db, request: PeriodRequest, place: Awaited<ReturnTy
       consumption: await onGrid(db, consumption, request.from, request.to, step, buckets),
       stepHours: seconds / 3600,
       // A price is kept per MWh (energy_price): per kWh here.
-      prices: prices ? (await onGrid(db, [prices], request.from, request.to, step, buckets)).map((p) => p / 1000) : null,
+      prices: prices ? (await pricesOnGrid(db, prices, request.from, request.to, step, buckets, place.timeZone)).map((p) => p / 1000) : null,
     },
     buckets,
     step,

@@ -107,7 +107,9 @@ charge stay under the threshold. **Arbitrage** reads a price for each
 interval, an `energy_price` series of the participant, its project or its
 organisation (nearest first, holding values in the period, and of one object
 measured before simulated before forecast, never one whose `bidding_zone`
-attribute names another zone than the place's; `prices_required` without one): in each local
+attribute names another zone than the place's; `prices_required` without one;
+a price holds over its own interval, an hourly one over each quarter hour of
+the hour): in each local
 day of the participant (`time_zone_required` without one), the battery
 charges from the grid in the cheapest intervals it needs to fill up and
 serves the consumption in the dearest intervals with a consumption that
@@ -135,8 +137,9 @@ of the place. On a project's sharing it reads the project's
 `injection_energy` (the surplus left once the energy is shared) and
 `offtake_energy` (the residual) holding values in the period, measured first,
 then the latest. The request
-may name the series instead. The step is the request's or that of the
-consumption series (the longest of several), under a day, and
+may name the series instead. The step is the request's or the longest of
+the consumption and production series read, a meter by the quarter hour and
+an inverter by the hour being compared hour by hour, under a day, and
 divides the period; a bucket without a value, or with a part of the values
 its series expects, is refused (`series_incomplete`), never taken for zero
 nor for a smaller one.
