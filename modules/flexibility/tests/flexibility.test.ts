@@ -94,6 +94,18 @@ describe('the power a generator can give up', () => {
     ]);
   });
 
+  it('is not read from an energy kept by a longer step, nor from a part of one', async () => {
+    const kept = async (name: string, step: string, values: { at: string; value: number }[]) =>
+      (await store(db, { object_kind: 'device', object_id: pv, quantity_code: 'production_energy', step, name }, values)).seriesId;
+    // 4 kWh in an hour is 4 kW, never 16 in its first quarter hour.
+    const hours = await kept('by hour', '1 hour', [{ at: at(0), value: 4 }, { at: at(60), value: 4 }]);
+    expect(await refusal(() => available(hours, '15 minutes'))).toBe('series_step_too_long');
+    expect((await available(hours)).map((r) => r[1])).toEqual([4, 4]);
+    // The second hour lacks one of its quarter hours.
+    const gap = await kept('a gap', '15 minutes', [0, 1, 2, 3, 4, 5, 7].map((i) => ({ at: at(15 * i), value: 1 })));
+    expect((await available(gap)).map((r) => [r[0], r[1]])).toEqual([[at(0), 4]]);
+  });
+
   it('is refused by name on a series that is not the production of a device', async () => {
     const { seriesId: setpoint } = await store(db, { object_kind: 'device', object_id: pv, quantity_code: 'production_power', kind: 'setpoint', value_kind: 'instant', name: 'setpoint' },
       [{ at: at(0), value: 3 }]);
@@ -270,6 +282,19 @@ describe('what an activation delivered', () => {
     const { seriesId: short } = await store(db, { object_kind: 'device', object_id: field, quantity_code: 'production_power', step: '15 minutes', name: 'short' },
       [{ at: at(-15), value: 6 }, { at: at(0), value: 3 }]);
     expect(await refusal(() => settle(activation, short))).toBe('delivery_values_required');
+  });
+
+  it('is never read from a part of the energy of a step, nor from a longer one', async () => {
+    const activation = await activate(field, 'down', 1);
+    const kept = async (name: string, step: string, values: { at: string; value: number }[]) =>
+      (await store(db, { object_kind: 'device', object_id: field, quantity_code: 'production_energy', step, name }, values)).seriesId;
+    // 6 kW before and 5 kW during, as energy every 5 minutes from 05:45 to 06:30.
+    const fives = Array.from({ length: 9 }, (_, i) => ({ at: at(5 * i - 15), value: (i < 3 ? 6 : 5) / 12 }));
+    expect((await results(await settle(activation, await kept('whole', '5 minutes', fives)))).delivered_kw).toBe(1);
+    // 06:05 missing: 3.33 kW in its quarter hour, 2.67 kW that nobody gave up.
+    expect(await refusal(async () => settle(activation, await kept('a gap', '5 minutes', fives.filter((_, i) => i !== 4))))).toBe('delivery_values_required');
+    expect(await refusal(async () => settle(activation, await kept('a gap before', '5 minutes', fives.filter((_, i) => i !== 1))))).toBe('baseline_values_required');
+    expect(await refusal(async () => settle(activation, await kept('by hour', '1 hour', [{ at: at(-60), value: 6 }, { at: at(0), value: 5 }])))).toBe('series_step_too_long');
   });
 
   it('is read against the power the device could reach at the ramp it declares', async () => {

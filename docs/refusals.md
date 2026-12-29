@@ -12,7 +12,7 @@ command line, the MCP server and the Python client it is the start of the
 line or of the `error` they report. A named refusal is fixed, never retried
 as it is.
 
-This page lists the 341 names the schema of the core and of the modules raise, from
+This page lists the 342 names the schema of the core and of the modules raise, from
 their migrations. "What it says" is the text after the name, `…` standing
 for the value the database puts in at the time. The refusals of a format
 library, a connector, an engine and the command line are named in their
@@ -27,7 +27,7 @@ own README.
 - [Module `community`](#module-community) — 13
 - [Module `consumption`](#module-consumption) — 6
 - [Module `energy_contracts`](#module-energy_contracts) — 18
-- [Module `flexibility`](#module-flexibility) — 34
+- [Module `flexibility`](#module-flexibility) — 35
 - [Module `forecast`](#module-forecast) — 11
 - [Module `grid`](#module-grid) — 27
 - [Module `heat`](#module-heat) — 12
@@ -319,9 +319,9 @@ own README.
 | `activation_power_invalid` | `flexibility.activate()`, `flexibility.activate_offer()`, `flexibility.activations_offer()`, `flexibility.activations_power()` | … kW asked … of … from … to …, … kW already asked of the … kW it can give<br>… kW asked, the devices of offer … that take part can give … kW …<br>… kW asked, the offer … allows … kW of …<br>… kW asked, … kW … at most |
 | `activation_step_invalid` | `flexibility.activate()`, `flexibility.activate_offer()` | … kW is not a multiple of … kW<br>… kW of the … kW asked of offer … fall between the steps of its devices |
 | `baseline_method_unknown` | `flexibility.monthly()`, `flexibility.offer_delivery()`, `flexibility.offer_delivery_intervals()`, `flexibility.offer_shares()`, `flexibility.offers_monthly()`, `flexibility.offers_monthly_shares()`, `flexibility.settle()` | … |
-| `baseline_values_required` | `flexibility.settle()` | no value of … from … to … |
+| `baseline_values_required` | `flexibility.settle()` | no value of … from … to …<br>no whole value of … from … to … |
 | `delivery_series_required` | `flexibility.settle()` | … is a … … series of a …, not a measured power or energy of the device or of a meter of its participant |
-| `delivery_values_required` | `flexibility.settle()` | … of … intervals of … have a value from … to … |
+| `delivery_values_required` | `flexibility.settle()` | … of … intervals of … have a value from … to …<br>… of … intervals of … have a whole value from … to … |
 | `device_not_flexible` | `flexibility.activate()`, `flexibility.device_asked_kwh()`, `flexibility.monthly()` | … has no row in flexibility.devices |
 | `device_not_found` | `flexibility.device_cost()`, `flexibility.devices_organisation()` | … |
 | `direction_invalid` | `flexibility.activate()`, `flexibility.device_asked_kwh()`, `flexibility.device_cost()` | … |
@@ -341,6 +341,7 @@ own README.
 | `period_invalid` | `flexibility.device_cost()`, `flexibility.monthly()`, `flexibility.offers_monthly()`, `flexibility.offers_monthly_intervals()`, `flexibility.offers_monthly_shares()` | from … to … |
 | `production_series_required` | `flexibility.power_down_available()` | … is a … series<br>… is … of a … |
 | `series_not_found` | `flexibility.power_down_available()`, `flexibility.settle()` | … |
+| `series_step_too_long` | `flexibility.power_down_available()`, `flexibility.settle()` | series … is kept by …, which says nothing of the power within; ask a step of … or more<br>series … is kept by …, which says nothing of the power within; settle by a step of … or more |
 | `split_method_unknown` | `flexibility.activate_offer()` | …, an order is split pro_rata or by merit_order<br>…, an order is split pro_rata, by merit_order or least_asked |
 | `step_unsupported` | `flexibility.device_cost()`, `flexibility.offer_cost()`, `flexibility.offer_device_buckets()`, `flexibility.offer_forecast()`, `flexibility.offer_intervals_by_type()`, `flexibility.power_down_available()`, `flexibility.settle()` | …<br>… does not divide the activation from … to …<br>… does not divide the period from … to …<br>… does not divide the window of offer … from … to … |
 | `time_zone_required` | `flexibility.activations_offer()`, `flexibility.device_cost()`, `flexibility.monthly()`, `flexibility.offers_monthly()`, `flexibility.offers_monthly_intervals()`, `flexibility.offers_monthly_shares()`, `flexibility.participation_gaps()` | the day the cost of device … is read over is cut in the time zone of its participant<br>the months of … are cut in the time zone of its participant<br>… has a period and no time zone |

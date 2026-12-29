@@ -84,7 +84,7 @@ describe('the MIT boundary of @nexgen-os/flexibility', () => {
   });
 
   it('quotes the SQL of flexibility.power_down_available() it reproduces, as the migration still writes it', () => {
-    const sql = read('modules/flexibility/supabase/migrations/0001_flexibility.sql').replace(/\s+/g, ' ');
+    const sql = read('modules/flexibility/supabase/migrations/0041_the_power_of_a_whole_step.sql').replace(/\s+/g, ' ');
     const code = read('packages/flexibility/src/indicators.ts');
     for (const expression of [
       "case when q.aggregation = 'sum' then x.value / (extract(epoch from p_step) / 3600.0) else x.value end",
