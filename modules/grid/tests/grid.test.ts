@@ -253,6 +253,27 @@ describe('support schemes', () => {
       `select grid.injection_revenue($1, $2, '2027-06-02 00:00+00', '2027-06-03 00:00+00', $3) r`, [pv, byDay, priced])).r;
     await expect(paid(byHour)).rejects.toThrow(/^series_step_too_long: injection series .* is kept by 1 day/);
     expect(await paid(await daily('organisation', org, 'energy_price', -5, 'ZZD-PER-MegaW-HR'))).toMatchObject({ injected_kwh: 500, paid_kwh: 0, stopped_kwh: 500, revenue: 0 });
+    // A register silent from 08:00 to 12:00 on the 2nd, 10 kWh an hour: the price goes below zero at 10:00.
+    const register = async (name: string, hours: number[], index = (h: number) => 1000 + 10 * h) => (await one<{ id: string }>(db, `select series_id id from store(null,
+         array(select '2027-06-02 00:00+00'::timestamptz + h * interval '1 hour' from unnest($1::int[]) h), $2::float8[], null, null, null,
+         jsonb_build_object('object_kind', 'meter', 'object_id', $3::uuid, 'quantity_code', 'energy', 'value_kind', 'cumulative', 'step', '1 hour', 'name', $4::text))`,
+      [hours, hours.map(index), meter, name])).id;
+    const all = Array.from({ length: 31 }, (_, h) => h);
+    const injected = async (series: string, from = '2027-06-02 00:00+00', to = '2027-06-03 00:00+00') => (await one<{ r: Record<string, unknown> }>(db,
+      'select grid.injection_revenue($1, $2, $3, $4, $5) r', [pv, series, from, to, byHour])).r;
+    // Every hour read: 24 hours less the six of negative price.
+    expect(await injected(await register('whole', all))).toMatchObject({ injected_kwh: 240, paid_kwh: 180, stopped_kwh: 60, revenue: 18 });
+    await expect(injected(await register('silent at 08:00', all.filter((h) => h <= 8 || h >= 12))))
+      .rejects.toThrow(/^series_incomplete: injection register .* was not read from .* to .*, and the price is negative, or unknown, in a part of it/);
+    // Silent over hours of one sign, or over hours nothing was injected in: the figure stands.
+    for (const [name, first, last] of [['silent by night', 1, 6], ['silent while it stops', 10, 16]] as const) {
+      expect(await injected(await register(name, all.filter((h) => h <= first || h >= last)))).toMatchObject({ paid_kwh: 180, stopped_kwh: 60, revenue: 18 });
+    }
+    expect(await injected(await register('nothing injected', all.filter((h) => h <= 8 || h >= 12), (h) => 1000 + 10 * (h <= 8 ? h : Math.max(8, h - 4)))))
+      .toMatchObject({ injected_kwh: 200, paid_kwh: 160, stopped_kwh: 40 });
+    // Silent across midnight, four hours of the 3rd stood in the 2nd.
+    const across = await register('across midnight', all.filter((h) => h <= 22 || h >= 28));
+    await expect(injected(across)).rejects.toThrow(/^series_incomplete: injection register .*, past an edge of the period/);
     // A device whose power is unknown is neither under the threshold nor over it.
     await db.query(`update grid.support_schemes set max_power_kw = null where code = 'zz_tariff'`);
     await db.query('update devices set rated_power_kw = null where id = $1', [pv]);

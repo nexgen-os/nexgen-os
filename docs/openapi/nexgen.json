@@ -4076,6 +4076,84 @@
         }
       }
     },
+    "/rpc/register_silences": {
+      "post": {
+        "operationId": "nexgen.register_silences",
+        "summary": "nexgen.register_silences()",
+        "description": "The silences of a cumulative register over [from, to), those that run past an edge included: two readings that follow each other by more than one and a half of its steps, or by more than p_longest for a register without one, and what the register counted between them. None for a series of another kind, before the first reading, after the last, nor where series_retain() removed the readings. Read by silent_buckets() and by grid.injection_revenue(). Under the caller's row level security.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_series_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_longest": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  }
+                },
+                "required": [
+                  "p_series_id",
+                  "p_from",
+                  "p_to",
+                  "p_longest"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "starts": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "ends": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/remove_member": {
       "post": {
         "operationId": "nexgen.remove_member",

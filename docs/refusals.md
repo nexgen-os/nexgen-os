@@ -384,7 +384,7 @@ own README.
 | `participant_not_found` | `grid.substation_of()` | … |
 | `price_series_required` | `grid.injection_revenue()` | … stops at negative prices; give the market price series of its zone |
 | `rated_power_required` | `grid.injection_revenue()` | … stops at negative prices from … kW, and the rated power of device … is not known |
-| `series_incomplete` | `grid.injection_revenue()` | price series … has no value in … of the hours device … injects in; whether it must stop then is not known |
+| `series_incomplete` | `grid.injection_revenue()` | injection register … was not read from … to …, and the price is negative, or unknown, in a part of it; whether device … injected then is not known<br>injection register … was not read from … to …, past an edge of the period; what device … injected within it is not known<br>price series … has no value in … of the hours device … injects in; whether it must stop then is not known |
 | `series_step_too_long` | `grid.injection_revenue()` | injection series … is kept by …, which says nothing of its hours; whether device … injects at a negative price is not known |
 | `substation_not_found` | `grid.connect_to_operator()` | … |
 | `substation_of_other_operator` | `grid.connect_to_operator()` | … is run by …, not … |
