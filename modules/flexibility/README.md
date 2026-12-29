@@ -38,7 +38,11 @@ whoever reads the device, its participant's account included.
   `production_power` as it is, `production_energy` turned into its mean
   power (the energy of the bucket divided by its length in hours) — and
   capped by the `power_down_kw` the device declares, never below zero. A
-  bucket without a value, or whose energy was measured in part, is left out;
+  bucket without a value, or whose energy was measured in part, is left out,
+  and so is that of a cumulative register not read at both its edges
+  (`flexibility.register_whole()`: a reading less than one step of the
+  register after each, or within a tenth of the bucket for a register without
+  a step), whose increment is that of a silence;
   an energy kept by a longer step than the bucket is refused; the quality of each bucket is the
   worst of the values it read.
 
@@ -609,8 +613,9 @@ of an offer: `offer_product_country`, `offer_direction_invalid`,
 of its participant), `step_unsupported` (a step of a day or more, or one
 that does not divide the activation), `series_step_too_long` (an energy kept
 by a longer step than the one it is settled by), `baseline_values_required`,
-`delivery_values_required` (an interval of the activation without a value, or
-whose energy was measured in part),
+`delivery_values_required` (an interval of the activation without a value,
+whose energy was measured in part, or whose register was not read at both its
+edges),
 and what `resample()` refuses. Refusals of `offer_read()`, `offer_capacity()`, `offer_capacity_by_type()` and `offer_orders()`: `offer_not_found` (also for an offer the person cannot read). Refusals of `offer_forecast()` and `offer_intervals_by_type()`: `offer_not_found` (also for an offer the person cannot read), `step_unsupported` (a step of a day or more, or one that does not divide the window of the offer), `time_zone_required` (a participant with a period and no time zone). Refusals of `activate_offer()`: `split_method_unknown` (a split other than `pro_rata` or `merit_order`), `offer_not_found` (also for an offer the person cannot read), `not_allowed` (an offer the person reads and may not order on), `offer_not_accepted`,
 `activation_period_invalid`, `offer_capacity_undecided` (a device that says
 neither what it can give in the direction of the offer, nor what the offer

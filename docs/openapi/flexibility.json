@@ -2058,6 +2058,63 @@
         }
       }
     },
+    "/rpc/register_whole": {
+      "post": {
+        "operationId": "flexibility.register_whole",
+        "summary": "flexibility.register_whole()",
+        "description": "Whether a cumulative register was read at both edges of [from, to): a reading that is not missing less than one step of the series after each, or within a tenth of the period for a series without a step. Otherwise the increment resample() gives of the period holds the energy of a silence, or lacks a part of its own. Read by power_down_available() and settle() under the caller's row level security; false for a series the caller cannot read, and for readings series_retain() removed.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_series_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_series_id",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/settle": {
       "post": {
         "operationId": "flexibility.settle",

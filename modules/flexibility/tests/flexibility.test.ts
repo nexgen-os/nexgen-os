@@ -106,6 +106,23 @@ describe('the power a generator can give up', () => {
     expect((await available(gap)).map((r) => [r[0], r[1]])).toEqual([[at(0), 4]]);
   });
 
+  it('is not read from a register in the step it falls silent', async () => {
+    const register = async (name: string, step: string | null, values: { at: string; value: number }[]) =>
+      (await store(db, { object_kind: 'device', object_id: pv, quantity_code: 'production_energy', value_kind: 'cumulative', step, name }, values)).seriesId;
+    // 4 kW throughout, 1 kWh a quarter hour, read at 06:00, 06:15, 06:30, then not before 07:30.
+    const silent = await register('silent', '15 minutes', [0, 1, 2, 6, 7, 8].map((i) => ({ at: at(15 * i), value: 100 + i })));
+    // The quarter hour of 06:30 holds the 4 kWh of an hour: 16 kW nobody produced.
+    expect((await available(silent, '15 minutes')).map((r) => [r[0], r[1]])).toEqual([[at(0), 4], [at(15), 4], [at(90), 4], [at(105), 4]]);
+    // Neither hour was read at 07:00.
+    expect(await available(silent)).toEqual([]);
+    // Read at both edges, a register forgets nothing of what is between them.
+    const edges = await register('edges', '15 minutes', [0, 4, 8].map((i) => ({ at: at(15 * i), value: 100 + i })));
+    expect((await available(edges)).map((r) => [r[0], r[1]])).toEqual([[at(0), 4], [at(60), 4]]);
+    // Without a step, a minute after the edge is at the edge, seven are not.
+    const free = await register('free', null, [0, 16, 31, 52, 61].map((m) => ({ at: at(m), value: 100 + m / 15 })));
+    expect((await available(free, '15 minutes')).map((r) => r[0])).toEqual([at(0), at(15)]);
+  });
+
   it('is refused by name on a series that is not the production of a device', async () => {
     const { seriesId: setpoint } = await store(db, { object_kind: 'device', object_id: pv, quantity_code: 'production_power', kind: 'setpoint', value_kind: 'instant', name: 'setpoint' },
       [{ at: at(0), value: 3 }]);
@@ -284,7 +301,7 @@ describe('what an activation delivered', () => {
     expect(await refusal(() => settle(activation, short))).toBe('delivery_values_required');
   });
 
-  it('is never read from a part of the energy of a step, nor from a longer one', async () => {
+  it('is never read from a part of the energy of a step, nor from a longer one, nor from the silence of a register', async () => {
     const activation = await activate(field, 'down', 1);
     const kept = async (name: string, step: string, values: { at: string; value: number }[]) =>
       (await store(db, { object_kind: 'device', object_id: field, quantity_code: 'production_energy', step, name }, values)).seriesId;
@@ -295,6 +312,16 @@ describe('what an activation delivered', () => {
     expect(await refusal(async () => settle(activation, await kept('a gap', '5 minutes', fives.filter((_, i) => i !== 4))))).toBe('delivery_values_required');
     expect(await refusal(async () => settle(activation, await kept('a gap before', '5 minutes', fives.filter((_, i) => i !== 1))))).toBe('baseline_values_required');
     expect(await refusal(async () => settle(activation, await kept('by hour', '1 hour', [{ at: at(-60), value: 6 }, { at: at(0), value: 5 }])))).toBe('series_step_too_long');
+    // 6 kW until 06:00 and 5 kW after, on a register read every 15 minutes from 05:45.
+    const index = (i: number) => 1000 + (i < 1 ? 0 : 1.5 + (i - 1) * 1.25);
+    const register = async (name: string, read: number[]) =>
+      (await store(db, { object_kind: 'device', object_id: field, quantity_code: 'production_energy', value_kind: 'cumulative', step: '15 minutes', name },
+        read.map((i) => ({ at: at(15 * (i - 1)), value: index(i) })))).seriesId;
+    expect((await results(await settle(activation, await register('register', [0, 1, 2, 3])))).delivered_kw).toBe(1);
+    // Silent from 06:15 to 07:30: 6.25 kWh in the last quarter hour, 25 kW.
+    expect(await refusal(async () => settle(activation, await register('silent after', [0, 1, 2, 7])))).toBe('delivery_values_required');
+    // Silent from 05:45 to 06:15: 2.75 kWh in the quarter hour before, a baseline of 11 kW.
+    expect(await refusal(async () => settle(activation, await register('silent before', [0, 2, 3])))).toBe('baseline_values_required');
   });
 
   it('is read against the power the device could reach at the ramp it declares', async () => {
