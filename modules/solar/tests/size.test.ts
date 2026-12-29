@@ -45,7 +45,7 @@ describe('solar.size()', () => {
     expect(r.limit).toEqual({ maxKwp: 10, by: 'stated', source: 'the owner' });
     const row = await one<{ kind: string; participant_id: string; device_id: string | null; provenance: string; inputs: Record<string, any> }>(db,
       'select kind, participant_id, device_id, provenance, inputs from solar.estimates where id = $1', [r.estimateId]);
-    expect(row).toMatchObject({ kind: 'sizing', participant_id: home, device_id: null, provenance: 'solar-size-0.5.0' });
+    expect(row).toMatchObject({ kind: 'sizing', participant_id: home, device_id: null, provenance: 'solar-size-0.5.1' });
     expect(row.inputs).toMatchObject({ criterion: { code: 'self_consumption_rate', aim: 'target', target: 0.8 }, production_shape: { series_id: shapeSeries, kwp: 1 }, consumption: { series: { [consumptionSeries]: 'measured' }, kwh: 48 } });
   });
 
@@ -133,6 +133,19 @@ describe('solar.size()', () => {
     expect(row.inputs.period).toMatchObject({ steps: 22, steps_missing: 2 });
     expect(row.inputs.consumption.kwh).toBe(22);
     expect(Object.keys(row.inputs.consumption.series)).toHaveLength(2);
+  });
+
+  it('refuses a curve kept by a longer step than the one asked, which says nothing of what is within', async () => {
+    const asked = { ...base, criterion: 'payback', economics };
+    // Hourly curves by the quarter hour: one step in four would be read, and its gains scaled to a year four times over.
+    await expect(size(db, { ...asked, step: '15 minutes' })).rejects.toThrow(/^series_step_too_long: .* is kept by 01:00:00/);
+    // A consumption kept by day, by the hour: the day would stand whole at midnight, against no sun.
+    const daily = (await one<{ id: string }>(db, `select join_project((select project_id from participants where id = $1), 'Read by day', '{"country": "BE"}') id`, [home])).id;
+    await one(db, `select series_id from store(null, $1::timestamptz[], $2::float8[], p_series => $3::jsonb)`,
+      [[hours[0], hours[24]], [24, 24], JSON.stringify({ object_kind: 'participant', object_id: daily, quantity_code: 'consumption_energy', step: '1 day' })]);
+    await expect(size(db, { ...asked, participantId: daily })).rejects.toThrow(/^series_step_too_long: the consumption series .* is kept by 1 day/);
+    // By a longer step than its series, a sizing reads the whole of each.
+    expect((await size(db, { ...asked, step: '2 hours' })).recommended.paybackYears).toBeCloseTo(2.74, 2);
   });
 
   it('refuses by name what it cannot size', async () => {

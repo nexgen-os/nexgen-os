@@ -66,7 +66,9 @@ answers the PV power that best meets a criterion of the core's
 - only the steps where every series of both curves has its whole value are
   read (an hour that lacks one of its quarter hours is left out), and a gain is
   scaled to a year by the time they cover, never by the whole period;
-  `warnings` says how many steps are missing (`steps_missing`);
+  `warnings` says how many steps are missing (`steps_missing`); a curve kept
+  by a longer step than the one asked is refused (`series_step_too_long`): a
+  day of consumption says nothing of its sunny hours;
 - `self_consumption_rate` and `self_sufficiency` take the power closest to
   their target, `net_present_value` the largest value (prices, cost per kWp,
   horizon and discount rate from the caller, in the currency of the place),
@@ -84,8 +86,8 @@ answers the PV power that best meets a criterion of the core's
 
 Refusals: `participant_not_found`, `sizing_criterion_unknown`,
 `target_required`, `economics_required`, `degradation_out_of_range`, `shape_invalid`, `bounds_invalid`,
-`max_power_required`, `consumption_curve_missing`, `series_incomplete`,
-`parameter_missing`.
+`max_power_required`, `consumption_curve_missing`, `series_step_too_long`,
+`series_incomplete`, `parameter_missing`.
 
 ## Conventions
 

@@ -31,7 +31,9 @@
 // read: one measured in part would pass for a smaller one. A gain is scaled
 // to a year by the time those steps cover, never by the whole period: a
 // curve that misses a quarter of the year does not earn a quarter less. The
-// sizing says how many steps it did without (`steps_missing`).
+// sizing says how many steps it did without (`steps_missing`). A curve kept by
+// a longer step than the one asked says nothing of what is within: a day of
+// consumption would stand whole at midnight, against no sun. It is refused.
 //
 // The answer is a row of `solar.estimates` about the participant, kind
 // `sizing`: its inputs (the criterion, the bounds and where the limit came
@@ -42,7 +44,7 @@ import type { Db } from '@nexgen-os/core';
 import { missedSteps, resample } from '@nexgen-os/core';
 import { writeEstimate } from './estimates.js';
 
-export const SIZING_ENGINE_VERSION = 'solar-size-0.5.0';
+export const SIZING_ENGINE_VERSION = 'solar-size-0.5.1';
 const SWEEP_POINTS = 100;
 const YEAR_MS = 365.25 * 86_400_000;
 /** The longest payback a sweep looks for, in years: beyond it, a power does not pay back. */
@@ -149,8 +151,18 @@ export async function size(db: Db, request: SizingRequest): Promise<SizingResult
       .filter((b) => b.value !== null && b.samples > 0)
       .map((b) => [Date.parse(b.bucket), Number(b.value) / request.shape.kwp]),
   );
+  const consumptionSeries = new Set(consumptionRows.flatMap((r) => Object.keys(r.series)));
+  const longer = (
+    await db.query<{ id: string; kept: string }>(
+      'select id, step::text kept from series where id = any ($1::uuid[]) and step > $2::interval order by step desc, id limit 1',
+      [[...consumptionSeries, request.shape.seriesId], request.step],
+    )
+  ).rows[0];
+  if (longer) {
+    throw new Error(`series_step_too_long: the ${longer.id === request.shape.seriesId ? 'production' : 'consumption'} series ${longer.id} is kept by ${longer.kept}, which says nothing of what is within; size by a step of ${longer.kept} or more`);
+  }
   // A step one of the series misses, or holds in part, is left out: the curve adds up what is there.
-  for (const id of new Set(consumptionRows.flatMap((r) => Object.keys(r.series)))) {
+  for (const id of consumptionSeries) {
     for (const at of await missedSteps(db, id, request.from, request.to, request.step, [...consumption.keys()])) consumption.delete(at);
   }
   for (const at of await missedSteps(db, request.shape.seriesId, request.from, request.to, request.step, [...shape.keys()])) shape.delete(at);
