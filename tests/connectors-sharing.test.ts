@@ -226,6 +226,26 @@ describe('a settlement where the rules require a consent to sharing', () => {
     await expect(settleSharing(db, { projectId: PROJECT, ...day, engine: fake })).rejects.not.toThrow(/consent_missing/);
   });
 
+  it('refuses the step a register falls silent in, its energy that of the whole silence', async () => {
+    const greedy: EngineSpec = { name: 'fake', command: [process.execPath, join(repoRoot, 'tests', 'fixtures', 'connectors', 'fake.mjs'), 'greedy'] };
+    const { organisation_id } = await one<{ organisation_id: string }>(db, 'select organisation_id from projects where id = $1', [PROJECT]);
+    const project = (await one<{ id: string }>(db, `insert into projects (organisation_id, name, kind, country) values ($1, 'Registers', 'energy_community', 'NL') returning id`, [organisation_id])).id;
+    await db.query(`insert into attributes (object_kind, object_id, attribute_type, value, source) values ('project', $1, 'allocation_key', '{"method": "proportional", "parameters": {}}', 'statutes')`, [project]);
+    const member = (await one<{ id: string }>(db, `select join_project($1, 'Member', '{"country": "NL"}', 'producer', p_time_zone => 'Europe/Brussels') id`, [project])).id;
+    const meter = (await one<{ id: string }>(db, `select declare_meter($1, '541448000000000901', 'gs1_gsrn') id`, [member])).id;
+    // 1 kWh an hour from midnight UTC, read every hour; the index of 04:00 is the end of the period.
+    const read = (hours: number[]) => db.query(`select store(null, $1::timestamptz[], $2::float8[], p_series => $3::jsonb)`,
+      [hours.map((h) => new Date(Date.UTC(2026, 5, 1, h)).toISOString()), hours.map((h) => 100 + h),
+        JSON.stringify({ object_kind: 'meter', object_id: meter, quantity_code: 'offtake_energy', value_kind: 'cumulative', step: '1 hour' })]);
+    const settle = () => settleSharing(db, { projectId: project, from: '2026-06-01T00:00:00Z', to: '2026-06-01T04:00:00Z', step: '1 hour', engine: greedy })
+      .then(() => 'settled', (e: Error) => e.message);
+    // Silent from 03:00 to 09:00: the last hour would take the 6 kWh of six.
+    await read([0, 1, 2, 3, 9]);
+    expect(await settle()).toMatch(/^series_incomplete: offtake_energy of Member misses 1 of 4 steps/);
+    await read([4]);
+    expect(await settle()).not.toMatch(/^series_incomplete/);
+  });
+
   it('reads who takes part by the days of their place, the leave day included', async () => {
     const greedy: EngineSpec = { name: 'fake', command: [process.execPath, join(repoRoot, 'tests', 'fixtures', 'connectors', 'fake.mjs'), 'greedy'] };
     const { organisation_id } = await one<{ organisation_id: string }>(db, 'select organisation_id from projects where id = $1', [PROJECT]);

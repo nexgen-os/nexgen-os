@@ -260,9 +260,14 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
           const once = new Map<number, number>();
           for (const step of steps) {
             const registers = its.filter((s) => step === null || s.step === step);
+            // A cumulative register puts the energy of a silence in the step it falls silent in.
+            const silence = new Set<number>();
+            for (const s of registers.filter((s) => s.value_kind === 'cumulative')) {
+              for (const at of await missedSteps(db, s.id, from, to, request.step, grid.map((g) => Date.parse(g.at)))) silence.add(at);
+            }
             for (const b of await aggregate(db, registers.map((s) => s.id), from, to, request.step)) {
               const at = Date.parse(b.bucket);
-              if (b.value === null || !isWhole(b, kind) || once.has(at)) continue;
+              if (b.value === null || !isWhole(b, kind) || silence.has(at) || once.has(at)) continue;
               once.set(at, Number(b.value));
               for (const s of registers) spoke.add(s.id);
             }

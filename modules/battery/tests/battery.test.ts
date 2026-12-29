@@ -272,6 +272,10 @@ describe('dispatch() on a participant\'s place', () => {
     const quarters = await store(db, { object_kind: 'participant', object_id: nobody, quantity_code: 'consumption_energy', kind: 'measured', value_kind: 'interval', step: '15 minutes', name: 'by the quarter hour' },
       Array.from({ length: 96 }, (_, q) => ({ at: new Date(Date.parse(FROM) + q * 900_000).toISOString(), value: 0.25 })).filter((_, q) => q !== 21));
     await expect(dispatch(db, { perimeter: { kind: 'participant', id: nobody }, from: FROM, to: TO, step: '1 hour', series: { consumption: quarters.seriesId } })).rejects.toThrow(/series_incomplete: .* 1 of the 24/);
+    // A register silent from 23:00 to 05:00 the next day: the last hour would hold the energy of six.
+    const register = await store(db, { object_kind: 'participant', object_id: nobody, quantity_code: 'consumption_energy', kind: 'measured', value_kind: 'cumulative', step: '1 hour', name: 'a register' },
+      Array.from({ length: 30 }, (_, h) => ({ at: at(h), value: 100 + h })).filter((_, h) => h <= 23 || h === 29));
+    await expect(dispatch(db, { perimeter: { kind: 'participant', id: nobody }, from: FROM, to: TO, step: '1 hour', series: { consumption: register.seriesId } })).rejects.toThrow(/series_incomplete: .* 1 of the 24/);
     await expect(dispatch(db, { perimeter: { kind: 'participant', id: '00000000-0000-4000-8000-0000000000ff' }, from: FROM, to: TO })).rejects.toThrow(/participant_not_found/);
   });
 

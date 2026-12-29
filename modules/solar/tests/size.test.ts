@@ -135,6 +135,21 @@ describe('solar.size()', () => {
     expect(Object.keys(row.inputs.consumption.series)).toHaveLength(2);
   });
 
+  it('leaves out the step a register falls silent in, whose increment is that of the whole silence', async () => {
+    // 1 kWh an hour on a register read every quarter hour, silent from 09:45 to 13:00.
+    const place = (await one<{ id: string }>(db, `select join_project((select project_id from participants where id = $1), 'A register', '{"country": "BE"}') id`, [home])).id;
+    const meter = (await one<{ id: string }>(db, `select declare_meter($1, '541448000000000503', 'gs1_gsrn') id`, [place])).id;
+    const read = Array.from({ length: 97 }, (_, q) => q).filter((q) => q <= 39 || q >= 52);
+    await one(db, `select series_id from store(null, $1::timestamptz[], $2::float8[], p_series => $3::jsonb)`,
+      [read.map((q) => new Date(Date.UTC(2026, 5, 1, 0, 15 * q)).toISOString()), read.map((q) => 500 + q / 4),
+        JSON.stringify({ object_kind: 'meter', object_id: meter, quantity_code: 'consumption_energy', value_kind: 'cumulative', step: '15 minutes' })]);
+    const r = await size(db, { ...base, to: hours[24], participantId: place, criterion: 'max_power' });
+    const row = await one<{ inputs: Record<string, any> }>(db, 'select inputs from solar.estimates where id = $1', [r.estimateId]);
+    // 09:00 held the 4 kWh of 09:00 to 13:00; it is left out with 10:00, 11:00 and 12:00.
+    expect(row.inputs.period).toMatchObject({ steps: 20, steps_missing: 4 });
+    expect(row.inputs.consumption.kwh).toBe(20);
+  });
+
   it('refuses a curve kept by a longer step than the one asked, which says nothing of what is within', async () => {
     const asked = { ...base, criterion: 'payback', economics };
     // Hourly curves by the quarter hour: one step in four would be read, and its gains scaled to a year four times over.
