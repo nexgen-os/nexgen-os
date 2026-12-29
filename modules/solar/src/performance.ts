@@ -18,7 +18,9 @@
 // They are computed on the hours where every series read has a value, so
 // that a missing reading never counts as a dark hour; an hour of energy
 // measured in part is left out too, its irradiance being that of the whole
-// hour. How many hours that is, is part of the answer. Months are cut in the participant's time zone. The
+// hour. A system whose energy is kept by a longer step than an hour, as many
+// inverter portals give it, is read by whole days of its participant instead:
+// a day of energy against the light of that day. How many hours that is, is part of the answer. Months are cut in the participant's time zone. The
 // in-plane irradiance is measured when a sensor on the system (or on its one
 // array) gives it, else the yield estimate's simulated irradiance of each array,
 // weighted by the arrays' power, and the answer says which. The result is an
@@ -28,7 +30,7 @@
 import type { Db } from '@nexgen-os/core';
 import { writeEstimate } from './estimates.js';
 
-export const PERFORMANCE_ENGINE_VERSION = 'solar-iec61724-0.5.0';
+export const PERFORMANCE_ENGINE_VERSION = 'solar-iec61724-0.6.0';
 const G_REF_W_M2 = 1000;
 
 export interface PerformanceRequest {
@@ -45,7 +47,7 @@ export interface PerformanceRequest {
 export interface PeriodIndicators {
   /** `YYYY-MM` in the participant's time zone, or `total`. */
   period: string;
-  /** Hours where every series read has a value. */
+  /** Hours where every series read has a value: those of its whole days when the energy is kept by day. */
   hours: number;
   energy_kwh: number;
   irradiation_kwh_m2: number;
@@ -69,7 +71,7 @@ interface SeriesRead {
   samples: number;
   total: number;
   values: Map<number, number>;
-  /** The first and the last hour it holds anything of, whole or not; null when it holds nothing. */
+  /** The first and the last hour (or day) it holds anything of, whole or not; null when it holds nothing. */
   spoke: [number, number] | null;
 }
 
@@ -78,7 +80,8 @@ interface SeriesRead {
  * estimate. Named errors: `device_not_found`, `time_zone_required`,
  * `series_not_found` (no measured production), `irradiance_required` (no
  * sensor and no yield estimate to read it from), `estimate_not_of_system`,
- * `period_not_covered` (no hour where every series has a value),
+ * `period_not_covered` (no hour, or no day, where every series has a value),
+ * `series_step_too_long` (an energy kept by more than a day),
  * `series_sources_overlap` (two sources each lack steps the other measured).
  */
 export async function performanceIndicators(db: Db, request: PerformanceRequest): Promise<PerformanceResult> {
@@ -98,24 +101,28 @@ export async function performanceIndicators(db: Db, request: PerformanceRequest)
   if (!device.time_zone) throw new Error('time_zone_required: the participant of the PV system has no time zone; the indicators are given by month in it');
   const timeZone = device.time_zone;
   const kwp = Number(device.kwp_dc);
-  const read = (seriesId: string) => readHourly(db, seriesId, device.start, device.end);
 
   // The measured series of a quantity on the system that hold values in the period, the first described first; null when it has none at all.
-  const measured = async (quantity: string): Promise<SeriesRead[] | null> => {
-    const all = (await db.query<{ id: string; holds: boolean }>(
-      `select s.id, exists (select 1 from series_values v where v.series_id = s.id and v.at >= $3 and v.at < $4 and v.quality <> 3) holds
+  const measured = async (quantity: string): Promise<string[] | null> => {
+    const all = (await db.query<{ id: string; source: string | null; long: boolean; holds: boolean }>(
+      `select s.id, s.source_code source, s.step is not null and s.step > interval '1 hour' long, exists (select 1 from series_values v where v.series_id = s.id and v.at >= $3 and v.at < $4 and v.quality <> 3) holds
          from series s where s.object_kind = 'device' and s.object_id = $1 and s.quantity_code = $2 and s.kind = 'measured'
         order by s.created_at, s.id`,
       [request.deviceId, quantity, device.start, device.end],
     )).rows;
     if (all.length === 0) return null;
-    // An energy two sources measured is read from one of them; a mean quantity comes back as it is.
+    // An energy two sources measured, or one source also gives by day, is read once; a mean quantity comes back as it is.
     const once = (await db.query<{ ids: string[] }>('select meter_series_once($1::uuid[], $2, $3)::text[] ids', [all.filter((s) => s.holds).map((s) => s.id), device.start, device.end])).rows[0].ids;
-    return Promise.all(all.filter((s) => once.includes(s.id)).map((s) => read(s.id)));
+    const chosen = all.filter((s) => once.includes(s.id));
+    return chosen.filter((s) => !s.long || !chosen.some((o) => o.source === s.source && !o.long)).map((s) => s.id);
   };
 
-  const meters = await measured('production_energy');
-  if (!meters) throw new Error('series_not_found: no measured production on the PV system; a meter\'s injection is not production, and is not read');
+  const metered = await measured('production_energy');
+  if (!metered) throw new Error('series_not_found: no measured production on the PV system; a meter\'s injection is not production, and is not read');
+  // An energy kept by a longer step says nothing of its hours: it is then read, and all that is set against it, by day.
+  const step = await readStepOf(db, metered);
+  const read = (seriesId: string) => readBy(db, seriesId, device.start, device.end, step, timeZone);
+  const meters = await Promise.all(metered.map(read));
   const energy = addedUp(meters);
 
   let estimate: { id: string; results: { series_id?: string; array_series?: Record<string, Record<string, string>> } } | undefined;
@@ -125,11 +132,12 @@ export async function performanceIndicators(db: Db, request: PerformanceRequest)
   }
 
   // The plane's irradiance: a sensor on the system, else the estimate's arrays weighted by power.
-  const sensors = await measured('poa_irradiance');
+  const sensed = await measured('poa_irradiance');
   let irradiance: Map<number, number>;
   let irradianceInputs: unknown;
   let source: PerformanceResult['irradiance'];
-  if (sensors) {
+  if (sensed) {
+    const sensors = await Promise.all(sensed.map(read));
     // One sensor an hour, the first described that says it: another takes over where it was replaced.
     irradiance = new Map([...sensors].reverse().flatMap((s) => [...s.values]));
     irradianceInputs = { source: 'measured', series: sensors.map(summaryOf) };
@@ -153,6 +161,7 @@ export async function performanceIndicators(db: Db, request: PerformanceRequest)
 
   // The hours every series has; months in the participant's time zone.
   const month = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit' });
+  const lengths = step === '1 day' ? await dayLengths(db, device.start, device.end, timeZone) : null;
   const sums = new Map<string, { hours: number; e: number; h: number; x: number }>();
   for (const [at, e] of energy) {
     const g = irradiance.get(at);
@@ -160,13 +169,14 @@ export async function performanceIndicators(db: Db, request: PerformanceRequest)
     if (g === undefined || x === undefined) continue;
     const key = month.format(new Date(at)).slice(0, 7);
     const s = sums.get(key) ?? { hours: 0, e: 0, h: 0, x: 0 };
-    s.hours += 1;
+    const hours = lengths?.get(at) ?? 1;
+    s.hours += hours;
     s.e += e;
-    s.h += g / 1000;
+    s.h += (g * hours) / 1000;
     s.x += x;
     sums.set(key, s);
   }
-  if (sums.size === 0) throw new Error('period_not_covered: no hour of the period has every series it needs');
+  if (sums.size === 0) throw new Error(`period_not_covered: no ${step === '1 day' ? 'day' : 'hour'} of the period has every series it needs`);
 
   const indicators = (period: string, s: { hours: number; e: number; h: number; x: number }): PeriodIndicators => {
     const yf = s.e / kwp;
@@ -196,7 +206,10 @@ export async function performanceIndicators(db: Db, request: PerformanceRequest)
     irradiance: irradianceInputs,
     expected: expected ? { estimate_id: estimate!.id, ...summaryOf(expected) } : null,
     conventions: {
-      hours: 'hours where every series read has a value, an hour of energy measured in part left out',
+      step,
+      hours: step === '1 day'
+        ? 'hours of the days every series read says whole, the energy being kept by a longer step than an hour'
+        : 'hours where every series read has a value, an hour of energy measured in part left out',
       g_ref_w_m2: G_REF_W_M2,
       months: "cut in the participant's time zone",
     },
@@ -207,21 +220,43 @@ export async function performanceIndicators(db: Db, request: PerformanceRequest)
   return { estimateId, irradiance: source, total, months };
 }
 
+/** The step the series are read by: the hour, or the day when an energy is kept by a longer step than an hour. */
+type ReadStep = '1 hour' | '1 day';
+
+async function readStepOf(db: Db, energies: string[]): Promise<ReadStep> {
+  const { long, longer } = (await db.query<{ long: boolean; longer: string | null }>(
+    `select coalesce(bool_or(step > interval '1 hour'), false) long, (max(step) filter (where step > interval '1 day'))::text longer
+       from series where id = any($1::uuid[])`, [energies])).rows[0];
+  if (longer) throw new Error(`series_step_too_long: the measured production of the system is kept by ${longer}, which says nothing of the days the light is read over`);
+  return long ? '1 day' : '1 hour';
+}
+
+/** The length of each day of a period in a time zone, in hours, keyed by its start in milliseconds: 23 or 25 where the clock changes. */
+async function dayLengths(db: Db, start: string, end: string, timeZone: string): Promise<Map<number, number>> {
+  const days = (await db.query<{ at: string | Date; hours: number }>(
+    `select g at time zone $3 at, (extract(epoch from (g + interval '1 day') at time zone $3 - g at time zone $3) / 3600)::float8 hours
+       from generate_series($1::timestamptz at time zone $3, ($2::timestamptz at time zone $3) - interval '1 day', interval '1 day') g`,
+    [start, end, timeZone])).rows;
+  return new Map(days.map((d) => [new Date(d.at).getTime(), d.hours]));
+}
+
 /**
- * A series read hour by hour through `resample()`, keyed by the hour's start in
- * milliseconds, less the hours whose energy is not that of the hour: an energy
- * by interval that lacks a part of the hour's values, and the hour a cumulative
- * register falls silent in, whose increment is that of the whole silence.
+ * A series read hour by hour, or day by day in the time zone of the
+ * participant, through `resample()`, keyed by the start of each in
+ * milliseconds, less those whose energy is not theirs: an energy by interval
+ * that lacks a part of its values, and the hour a cumulative register falls
+ * silent in, whose increment is that of the whole silence. The mean of a day
+ * that lacks a part of its values is not that of the day either.
  */
-async function readHourly(db: Db, seriesId: string, start: string, end: string): Promise<SeriesRead> {
+async function readBy(db: Db, seriesId: string, start: string, end: string, step: ReadStep, timeZone: string): Promise<SeriesRead> {
   const spoken = (await db.query<{ bucket: string | Date; value: number; whole: boolean }>(
     `select r.bucket, r.value,
-            case when s.value_kind = 'cumulative' then r.next_bucket is null or r.next_bucket = r.bucket + interval '1 hour'
-                 else q.aggregation <> 'sum' or r.expected is null or r.samples >= r.expected end whole
-       from (select *, lead(bucket) over (order by bucket) next_bucket from resample($1, $2, $3, '1 hour')) r
+            case when s.value_kind = 'cumulative' then r.next_bucket is null or r.next_bucket = (r.bucket at time zone $5 + $4::interval) at time zone $5
+                 else (q.aggregation <> 'sum' and $4::interval < interval '1 day') or r.expected is null or r.samples >= r.expected end whole
+       from (select *, lead(bucket) over (order by bucket) next_bucket from resample($1, $2, $3, $4::interval, $5)) r
        join series s on s.id = $1
        join quantities q on q.code = s.quantity_code
-      order by r.bucket`, [seriesId, start, end])).rows;
+      order by r.bucket`, [seriesId, start, end, step, step === '1 day' ? timeZone : 'UTC'])).rows;
   const rows = spoken.filter((r) => r.whole);
   const at = (r: { bucket: string | Date }) => new Date(r.bucket).getTime();
   const values = new Map(rows.map((r) => [at(r), r.value]));
@@ -229,8 +264,8 @@ async function readHourly(db: Db, seriesId: string, start: string, end: string):
 }
 
 /**
- * The energy of several series added up, hour by hour, on the hours each of
- * them says whole: before its first hour and after its last a series says
+ * The energy of several series added up, on the hours (or the days) each of
+ * them says whole: before its first and after its last a series says
  * nothing and misses nothing, since a meter is replaced.
  */
 function addedUp(series: SeriesRead[]): Map<number, number> {

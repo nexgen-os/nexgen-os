@@ -152,6 +152,51 @@ describe('the IEC 61724-1 indicators', () => {
     expect((await performanceIndicators(db, { deviceId: id, from: '2025-06-01', to: '2025-06-03' })).total).toMatchObject({ hours: 72, energy_kwh: 72 * 8, performance_ratio: 1 });
   });
 
+  it('reads a system kept by day against the light of its days, in the time zone of the participant', async () => {
+    const p = await participant(db, { organisation_id: org, name: 'By day', country: 'BE', time_zone: 'Europe/Brussels', geometry: { type: 'Point', coordinates: [4.35, 50.85] } });
+    const plant = async (name: string) => {
+      const id = await insert(db, 'devices', { organisation_id: org, participant_id: p, name, device_type: 'solar', rated_power_kw: 10 });
+      await db.query('insert into solar.devices (id, kwp_dc) values ($1, 10)', [id]);
+      return id;
+    };
+    const [byDay, byHour, byMonth] = [await plant('Portal'), await plant('Meter'), await plant('Bill')];
+    // 28 to 31 March 2025 in Brussels, where the clock changes on the 30th: 24 + 24 + 23 + 24 hours from 27 March 23:00 UTC.
+    const light = hourly('2025-03-27T23:00:00Z', 95, (i) => sun(i + 23));
+    const energy = light.map(({ at, value }) => ({ at, value: (value / 1000) * 10 * 0.8 }));
+    const starts = ['2025-03-27T23:00:00.000Z', '2025-03-28T23:00:00.000Z', '2025-03-29T23:00:00.000Z', '2025-03-30T22:00:00.000Z', '2025-03-31T22:00:00.000Z'];
+    const days = starts.slice(0, 4).map((at, d) => ({ at, value: energy.filter((e) => e.at >= at && e.at < starts[d + 1]).reduce((s, e) => s + e.value, 0) }));
+    const keep = (id: string, quantity_code: string, step: string, values: SeriesPoint[]) => storeSeries(db, target('device', id, 'measured'), { quantity_code, value_kind: 'interval', step, values });
+    await keep(byDay, 'production_energy', '1 day', days);
+    await keep(byHour, 'production_energy', '1 hour', energy);
+    await keep(byDay, 'poa_irradiance', '1 hour', light);
+    await keep(byHour, 'poa_irradiance', '1 hour', light);
+    const of = (deviceId: string) => performanceIndicators(db, { deviceId, from: '2025-03-28', to: '2025-03-31' });
+
+    const read = await of(byDay);
+    expect(read.total.performance_ratio).toBeCloseTo(0.8, 6);
+    // The same figures as the same system kept by the hour.
+    const same = (await of(byHour)).total;
+    expect(read.total.hours).toBe(95);
+    expect(same.hours).toBe(95);
+    for (const k of ['energy_kwh', 'irradiation_kwh_m2', 'final_yield_h', 'reference_yield_h'] as const) expect(read.total[k]).toBeCloseTo(same[k], 5);
+    const { inputs } = await one<{ inputs: Record<string, any> }>(db, 'select inputs from solar.estimates where id = $1', [read.estimateId]);
+    expect(inputs.conventions.step).toBe('1 day');
+
+    // An hour of light missing on the 29th: the day is left out, its energy with it.
+    await db.query(`delete from series_values where at = '2025-03-29T12:00:00Z' and series_id in (select id from series where object_id = $1 and quantity_code = 'poa_irradiance')`, [byDay]);
+    const holed = (await of(byDay)).total;
+    expect(holed.hours).toBe(71);
+    expect(holed.performance_ratio).toBeCloseTo(0.8, 6);
+
+    // The source of the hours gives the days as well: one energy, read by the hour.
+    await storeSeries(db, target('device', byHour, 'measured', 'by day'), { quantity_code: 'production_energy', value_kind: 'interval', step: '1 day', values: days });
+    expect((await of(byHour)).total).toEqual(same);
+
+    await keep(byMonth, 'production_energy', '1 month', [{ at: '2025-02-28T23:00:00.000Z', value: 900 }]);
+    await keep(byMonth, 'poa_irradiance', '1 hour', light);
+    await expect(performanceIndicators(db, { deviceId: byMonth, from: '2025-03-01', to: '2025-03-31' })).rejects.toThrow(/^series_step_too_long/);
+  });
+
   it('needs the time zone of the participant', async () => {
     const other = await participant(db, { organisation_id: org, name: 'No zone', country: 'BE', geometry: { type: 'Point', coordinates: [4.35, 50.85] } });
     const device = await insert(db, 'devices', { organisation_id: org, participant_id: other, name: 'PV', device_type: 'solar', rated_power_kw: 3 });

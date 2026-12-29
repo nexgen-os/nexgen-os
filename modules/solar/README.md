@@ -366,15 +366,19 @@ Only the hours where every series read has a value count, and their number
 is given: a missing reading is never a dark hour. An hour of energy that
 lacks a part of its values, and the hour a cumulative register falls silent
 in, are left out too: their energy is not that of the hour the irradiance
-is read over. The in-plane irradiance is
+is read over. An energy kept by a longer step than an hour, as many inverter
+portals give it, is read by day in the participant's time zone, against the
+light of the days the irradiance says whole; `hours` then counts the hours of
+those days, and the inputs say `step: '1 day'`. The in-plane irradiance is
 a `measured` `poa_irradiance` on the system, or on its one array; without
 a sensor, the yield estimate's simulated irradiance of each array, weighted by
 power, and the answer says `irradiance: 'simulated'`. The result is an estimate
-of `solar` (`solar-iec61724-0.5.0`) whose inputs name each series read with
+of `solar` (`solar-iec61724-0.6.0`) whose inputs name each series read with
 its number of hours and its total: it says which readings it rests on, and a
 new computation that names it (`replaces`) replaces it. Named errors: `device_not_found`,
 `time_zone_required`, `series_not_found`, `irradiance_required`,
-`estimate_not_of_system`, `period_not_covered`, `series_sources_overlap`.
+`estimate_not_of_system`, `period_not_covered`, `series_sources_overlap`,
+`series_step_too_long` (an energy kept by more than a day).
 
 ## Not here yet
 
