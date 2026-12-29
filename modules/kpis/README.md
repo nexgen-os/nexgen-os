@@ -46,7 +46,8 @@ A variable reads one of two things:
   — its own, else its meters', else its devices', so that a production
   read by a meter and by its inverter counts once, and so does a meter read
   by a dongle and by its operator (`series_sources_overlap` when neither
-  source holds the whole of it) or given by day and by month, never a device's
+  source holds the whole of it) or given by day and by month, and a device
+  read by its portal and by a gateway, never a device's
   consumption alone, the latest estimate of each object with the earlier
   ones that cover another part of the period, each read where no later one
   covers the time (`resample_once()`), a planned

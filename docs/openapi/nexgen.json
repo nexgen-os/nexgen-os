@@ -2903,7 +2903,7 @@
       "post": {
         "operationId": "nexgen.meter_series_once",
         "summary": "nexgen.meter_series_once()",
-        "description": "Of the measured series of one quantity of a meter, or of a PV system, those to add up over a period so that it counts once, each over its part of it (series_parts()): of a source that gives a meter several steps, never one its shorter steps cover whole; all of them when no two sources measured the same step, else those of the source that lacks nothing another holds, the latest described of two equal ones. Refuses series_sources_overlap when each lacks steps another holds. What participant_series() reads the meters of a participant through, kpis.series_of() a meter, and solar.curve_series() a system.",
+        "description": "Of the measured series of one quantity of a meter or of a device, those to add up over a period so that it counts once, each over its part of it (series_parts()): of a source that gives it several steps, never one its shorter steps cover whole; all of them when no two sources measured the same step, else those of the source that lacks nothing another holds, the latest described of two equal ones. Refuses series_sources_overlap when each lacks steps another holds. What participant_series() reads the meters and the devices of a participant through, kpis.series_of() a meter or a device, and solar.curve_series() a system.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -3613,7 +3613,7 @@
       "post": {
         "operationId": "nexgen.participant_series",
         "summary": "nexgen.participant_series()",
-        "description": "The series an amount of a participant is read from, for a quantity and a kind, holding values in the period when one is given: its own, else its meters', else its devices' — every measured series of that level, of the simulated ones of each object the latest, with the earlier ones that cover another part of the period (an estimate a bill, a year estimated around a bill), read through resample_once() so that no time counts twice; over a period, an energy several sources measured on one meter is read from one of them (meter_series_once()); a device's consumption is never its participant's whole; a planned device's simulated energy adds to an estimate of the participant or its meters; a figure an indicator wrote back is never read. The one path of consumption.curve() and kpis.series_of(). Under the caller's row level security. Refuses series_sources_overlap.",
+        "description": "The series an amount of a participant is read from, for a quantity and a kind, holding values in the period when one is given: its own, else its meters', else its devices' — every measured series of that level, of the simulated ones of each object the latest, with the earlier ones that cover another part of the period (an estimate a bill, a year estimated around a bill), read through resample_once() so that no time counts twice; over a period, an energy several sources measured on one meter or one device is read from one of them (meter_series_once()); a device's consumption is never its participant's whole; a planned device's simulated energy adds to an estimate of the participant or its meters; a figure an indicator wrote back is never read. The one path of consumption.curve() and kpis.series_of(). Under the caller's row level security. Refuses series_sources_overlap.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -5039,7 +5039,7 @@
       "post": {
         "operationId": "nexgen.series_parts",
         "summary": "nexgen.series_parts()",
-        "description": "The part of a period each series of a set is read for, so that no time of an object counts twice: an estimate that is not alone from its first value to the end of its last, wherever no later estimate of the same object, quantity and kind covers the time; a measured energy of a meter that its source also gives at a shorter step, wherever the shorter one holds no value; any other series the whole period. A series others cover whole has no part, one cut in two has two; a value whose step runs into what replaces it is left out, never split. Under the caller's row level security.",
+        "description": "The part of a period each series of a set is read for, so that no time of an object counts twice: an estimate that is not alone from its first value to the end of its last, wherever no later estimate of the same object, quantity and kind covers the time; a measured energy of a meter or a device that its source also gives at a shorter step, wherever the shorter one holds no value; any other series the whole period. A series others cover whole has no part, one cut in two has two; a value whose step runs into what replaces it is left out, never split. Under the caller's row level security.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

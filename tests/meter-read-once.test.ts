@@ -40,7 +40,7 @@ const meterOf = (home: string) => insert(db, 'meters', { organisation_id: org, p
 interface Reading {
   name?: string;
   quantity?: string;
-  objectKind?: 'meter' | 'participant';
+  objectKind?: 'meter' | 'participant' | 'device';
   /** Hours of the day kept as missing. */
   missing?: [number, number];
 }
@@ -144,6 +144,44 @@ describe('a meter read by two sources', () => {
       const own = await one<{ v: number }>(db, `select (kpis.measure('meter', $1, 'peak_offtake_power', $2, $3)->'total'->>'value')::float8 v`, [meter, FROM, TO]);
       expect(own.v).toBeCloseTo(2, 6);
     });
+  });
+});
+
+describe('a device read by two sources', () => {
+  const production = 'production_energy';
+  const pvOf = (home: string, name: string) => insert(db, 'devices', { organisation_id: org, participant_id: home, name, device_type: 'solar', rated_power_kw: 5 });
+  const produced = async (kind: string, id: string) =>
+    (await one<{ v: number }>(db, `select sum(r.value)::float8 v from resample_once(array(select kpis.series_of($1, $2, $3, 'measured', $4, $5)), $4, $5, '1 hour') r`, [kind, id, production, FROM, TO])).v;
+
+  it('counts once for its place, its project and itself, and two devices still add up', async () => {
+    const home = await participant();
+    const [roof, shed] = [await pvOf(home, 'Roof'), await pvOf(home, 'Shed')];
+    const both = { quantity: production, objectKind: 'device' } as const;
+    await read(roof, 'dongle', 0.5, [0, 24], both);
+    await read(shed, 'dongle', 0.25, [0, 24], both);
+    expect(await produced('participant', home)).toBeCloseTo(72, 6);
+    await read(roof, 'operator', 0.5, [0, 24], both);
+    expect(await produced('participant', home)).toBeCloseTo(72, 6);
+    expect(await produced('device', roof)).toBeCloseTo(48, 6);
+  });
+
+  it('is refused by name where each source lacks steps the other holds', async () => {
+    const home = await participant();
+    const roof = await pvOf(home, 'Roof');
+    await read(roof, 'dongle', 0.5, [0, 18], { quantity: production, objectKind: 'device' });
+    await read(roof, 'operator', 0.5, [6, 24], { quantity: production, objectKind: 'device' });
+    await expect(seriesOf(home, production)).rejects.toThrow(/^series_sources_overlap/);
+  });
+
+  it('counts once the energy one source gives by quarter hour and by day', async () => {
+    const home = await participant();
+    const roof = await pvOf(home, 'Roof');
+    await read(roof, 'dongle', 0.5, [0, 24], { quantity: production, objectKind: 'device' });
+    // The day of the place starts at 22:00 UTC the evening before: this value is dated within the period, on its day.
+    await storeSeries(db as unknown as Db, { organisationId: org, objectKind: 'device', objectId: roof, kind: 'measured', sourceCode: 'dongle' },
+      { quantity_code: production, name: 'by day', value_kind: 'interval', step: '1 day', values: [{ at: FROM, value: 48 }] } as never);
+    expect(await produced('participant', home)).toBeCloseTo(48, 6);
+    expect(await produced('device', roof)).toBeCloseTo(48, 6);
   });
 });
 

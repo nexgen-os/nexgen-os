@@ -892,7 +892,7 @@
       "post": {
         "operationId": "kpis.series_of",
         "summary": "kpis.series_of()",
-        "description": "The series of a quantity and kind an object's amount is read from, holding values in the period when one is given: for a participant, participant_series(); for a project, each participant's; for a meter, its own, one source of them where two measured the same steps (meter_series_once()); for a device, its own.",
+        "description": "The series of a quantity and kind an object's amount is read from, holding values in the period when one is given: for a participant, participant_series(); for a project, each participant's; for a meter or a device, its own, one source of them where two measured the same steps (meter_series_once()).",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
