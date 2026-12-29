@@ -98,8 +98,15 @@ parents or its organisation whose `bidding_zone` attribute is the zone
 `parameter_of()` gives the object) and name the formula that stands in when
 none holds a value in the period (`"without_times"`). The figure lists, in `inputs.fallbacks`,
 every variable computed without its series, the series it lacked and the
-formula used; `inputs.prices` lists the series read hour by hour. An hour
+formula used, with the step the energy is kept by when that is why
+(`kept_by`); `inputs.prices` lists the series read hour by hour. An hour
 the weighting series does not cover leaves its bucket without a value.
+
+An energy kept by day or by month says nothing of its hours. Read on a
+shorter step for its heaviest hour (`peak_offtake_power`), or to be weighted
+by an hourly price, it is refused, `series_step_too_long`; with a formula
+that stands in for the price, that formula is used. Added up, or weighted by
+a price kept on the same step or a longer one, it is read as any other.
 
 ## Gestures
 
@@ -130,7 +137,7 @@ the weighting series does not cover leaves its bucket without a value.
 
 Refusals: `indicator_unknown`, `indicator_not_applicable`, `period_invalid`,
 `object_not_found`, `time_zone_required`, `quantity_unknown`,
-`series_not_found`, `prices_required`, `variable_invalid`, `template_unknown`, and what
+`series_not_found`, `series_step_too_long`, `prices_required`, `variable_invalid`, `template_unknown`, and what
 `parameter_of()` (`parameter_missing`, `parameter_not_decided`),
 `resample()` and `store()` refuse.
 

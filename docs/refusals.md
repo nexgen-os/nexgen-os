@@ -12,7 +12,7 @@ command line, the MCP server and the Python client it is the start of the
 line or of the `error` they report. A named refusal is fixed, never retried
 as it is.
 
-This page lists the 340 names the schema of the core and of the modules raise, from
+This page lists the 341 names the schema of the core and of the modules raise, from
 their migrations. "What it says" is the text after the name, `…` standing
 for the value the database puts in at the time. The refusals of a format
 library, a connector, an engine and the command line are named in their
@@ -31,7 +31,7 @@ own README.
 - [Module `forecast`](#module-forecast) — 11
 - [Module `grid`](#module-grid) — 27
 - [Module `heat`](#module-heat) — 12
-- [Module `kpis`](#module-kpis) — 16
+- [Module `kpis`](#module-kpis) — 17
 - [Module `solar`](#module-solar) — 6
 - [Module `weather`](#module-weather) — 8
 
@@ -425,6 +425,7 @@ own README.
 | `quantity_unknown` | `kpis.measure()` | … (variable … of …) |
 | `segment_unknown` | `kpis.indicators_check()` | … of … names a segment that is not a segments code |
 | `series_not_found` | `kpis.measure()` | no … series of … on … … (variable … of …) |
+| `series_step_too_long` | `kpis.measure()` | … is read by … and a series of … … is kept by …, which says nothing of what is within (variable … of …) |
 | `template_unknown` | `kpis.report()` | … |
 | `time_zone_required` | `kpis.measure()` | a granularity of a day or more needs the time zone of the object's participants |
 | `variable_invalid` | `kpis.indicators_check()` | the otherwise formulas of … read each other in a circle<br>… of … combines by sum, mean, max or min a quantity read on a step<br>… of … is not a variable name<br>… of … reads a parameter, and by segment another, {"<segment>": "<attribute type>"}<br>… of … reads a quantity or a parameter<br>… of … reads a quantity, and otherwise a formula over the other variables<br>… of … reads measured, simulated or forecast series<br>… of … weights a quantity by the series of a price, {"quantity": …}<br>… of … weights by a series, and without it a formula over the other variables |

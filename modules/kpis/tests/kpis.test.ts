@@ -585,3 +585,57 @@ describe('an energy price chosen by the segment of the participant', () => {
     expect(await add('{"a": {"parameter": "energy_price_household", "by_segment": {"professional": 3}}}')).toBe('variable_invalid');
   });
 });
+
+describe('an energy kept by day', () => {
+  const PERIOD = ['2026-02-01T00:00:00Z', '2026-02-03T00:00:00Z'] as const;
+  const hours = Array.from({ length: 48 }, (_, i) => new Date(Date.parse(PERIOD[0]) + i * 3_600_000).toISOString());
+  const days = [hours[0], hours[24]];
+  const kept = (kind: string, id: string, quantity: string, step: string, at: string[], values: number[], name: string | null = null) =>
+    db.query(`select store(null, $1::timestamptz[], $2::float8[], p_series => $3::jsonb)`,
+      [at, values, JSON.stringify({ object_kind: kind, object_id: id, quantity_code: quantity, step, name })]);
+  const measured = async (indicator: string) =>
+    (await one<{ m: { total: { value: number }; fallbacks: Row } }>(db, `select kpis.measure('participant', $1, $2, $3, $4) m`, [home, indicator, ...PERIOD])).m;
+  let site: string;
+  let home: string;
+  let connection: string;
+
+  beforeAll(async () => {
+    site = await insert(db, 'projects', { organisation_id: org, name: 'Read by day', country: 'ZZ' });
+    home = await insert(db, 'participants', { organisation_id: org, project_id: site, name: 'A home', country: 'ZZ', time_zone: 'UTC' });
+    connection = await insert(db, 'meters', { organisation_id: org, participant_id: home, identifier: '1444', scheme: 'zz_ean' });
+    await kept('meter', connection, 'offtake_energy', '1 day', days, [24, 48]);
+    await kept('meter', connection, 'injection_energy', '1 day', days, [10, 20]);
+  });
+
+  it('gives no peak of an hour, for the meter, the place or its project, where hours do', async () => {
+    for (const [kind, id] of [['participant', home], ['project', site], ['meter', connection]]) {
+      expect(await refusal(`select kpis.measure($1, $2, 'peak_offtake_power', $3, $4)`, [kind, id, ...PERIOD])).toBe('series_step_too_long');
+    }
+    const other = await insert(db, 'participants', { organisation_id: org, project_id: project, name: 'Read by hour', country: 'ZZ', time_zone: 'UTC' });
+    await kept('participant', other, 'offtake_energy', '1 hour', hours, hours.map((_, i) => (i === 30 ? 5 : 1)));
+    const peak = await one<{ v: number }>(db, `select (kpis.measure('participant', $1, 'peak_offtake_power', $2, $3)->'total'->>'value')::float8 v`, [other, ...PERIOD]);
+    expect(peak.v).toBeCloseTo(5, 9);
+    await db.query('delete from participants where id = $1', [other]);
+  });
+
+  it('is weighted by a price that holds all day, never by the price of midnight', async () => {
+    // 10 kWh at 50 and 20 kWh at 100 per MWh.
+    await kept('participant', home, 'energy_price', '1 day', days, [50, 100], 'by day');
+    expect((await measured('injection_day_ahead_value')).total.value).toBeCloseTo(2.5, 9);
+    await db.query(`delete from series where object_id = $1 and quantity_code = 'energy_price'`, [home]);
+    await kept('participant', home, 'energy_price', '1 hour', hours, hours.map((_, i) => (i % 24 === 0 ? 500 : 50)), 'by hour');
+    expect(await refusal(`select kpis.measure('participant', $1, 'injection_day_ahead_value', $2, $3)`, [home, ...PERIOD])).toBe('series_step_too_long');
+  });
+
+  it('emits at the factor of the place where the intensity of the grid is by hour, and says why', async () => {
+    await db.query(`select set_attribute('participant', $1, 'bidding_zone', '"ZZ-1"')`, [home]);
+    await kept('participant', home, 'emission_factor', '1 hour', hours, hours.map((_, i) => (i % 24 === 0 ? 900 : 100)), 'the grid by hour');
+    await db.query(`select set_attribute('series', (select id from series where object_id = $1 and quantity_code = 'emission_factor'), 'bidding_zone', '"ZZ-1"')`, [home]);
+    const f = await measured('scope2_location_based');
+    const factor = (await one<{ v: number }>(db, `select (parameter_of('participant', $1, 'grid_co2_factor', $2)->>'value')::float8 v`, [home, PERIOD[0]])).v;
+    expect(factor).toBeGreaterThan(0);
+    // 24 + 48 kWh at the factor of the place, neither at 900 nor at 100.
+    expect(f.total.value).toBeCloseTo(72 * factor, 9);
+    expect(f.fallbacks.offtake_co2).toMatchObject({ without: 'emission_factor', kept_by: '1 day' });
+  });
+});
