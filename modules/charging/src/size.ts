@@ -7,8 +7,9 @@
 // charge point the person considers, and the power of the connection —
 // stated in the bounds, or the subscribed power of the meters of the
 // subject. Each candidate (a number of points at one power) is run over
-// three days of the same pattern at a step of 15 minutes, and the second
-// day is measured, so that a vehicle staying overnight is counted once:
+// three days of the same pattern at a step of 15 minutes, cut where a vehicle
+// arrives or leaves, and the second day is measured, so that a vehicle
+// staying overnight is counted once:
 //
 //   a vehicle that arrives takes a free point, first come first served, or
 //   is refused when every point is taken; it holds its point until it
@@ -29,7 +30,7 @@
 
 import type { Db } from '@nexgen-os/core';
 
-export const CHARGING_ENGINE_VERSION = 'charging-size-0.3.1';
+export const CHARGING_ENGINE_VERSION = 'charging-size-0.3.2';
 export const RECOMMENDED_FOR = ['demand_served', 'max_power'] as const;
 export type Criterion = (typeof RECOMMENDED_FOR)[number];
 
@@ -100,13 +101,18 @@ export function simulate(vehicles: Vehicles[], points: number, powerKw: number, 
     }
   }
   cars.sort((x, y) => x.arrive - y.arrive);
-  const h = STEP_MINUTES / 60;
+  // A step ends where a vehicle arrives or leaves: it charges the minutes it is there, no more.
+  const cuts = new Set(cars.flatMap((c) => [c.arrive, c.leave]));
+  for (let t = 0; t <= 4 * DAY; t += STEP_MINUTES) cuts.add(t);
+  const times = [...cuts].sort((x, y) => x - y);
   let peak = 0;
-  for (let t = 0; t < 4 * DAY; t += STEP_MINUTES) {
+  for (let k = 0; k < times.length - 1; k++) {
+    const t = times[k];
+    const h = (times[k + 1] - t) / 60;
     for (const c of cars) if (c.point && c.leave <= t) c.point = false;
     let used = cars.filter((c) => c.point).length;
     for (const c of cars) {
-      if (c.arrive <= t && c.arrive > t - STEP_MINUTES && !c.point && !c.refused && c.leave > t) {
+      if (c.arrive === t) {
         if (used < points) {
           c.point = true;
           used++;

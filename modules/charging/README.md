@@ -103,13 +103,14 @@ needs. Everything it reads is data, said in its inputs:
   in the inputs; less `bounds.baseLoadKw`, what the other loads of the place
   take at most.
 
-Each candidate is run at a step of 15 minutes over three days of the same
-pattern and the second day is measured, so that a vehicle staying
-overnight counts once. A vehicle takes a free point on arrival, first come
-first served, or is refused; it holds its point until it leaves and
-charges at the point's power until it has what it asked for; when the
-points would draw more than the connection leaves, every charging vehicle
-is slowed in the same proportion, as a load management does.
+Each candidate is run at a step of 15 minutes, cut where a vehicle arrives
+or leaves, over three days of the same pattern and the second day is
+measured, so that a vehicle staying overnight counts once. A vehicle takes
+a free point on arrival, first come first served, or is refused; it holds
+its point until it leaves and charges at the point's power until it has
+what it asked for; when the points would draw more than the connection
+leaves, every charging vehicle is slowed in the same proportion, as a load
+management does.
 
 | Criterion | Recommends |
 |---|---|

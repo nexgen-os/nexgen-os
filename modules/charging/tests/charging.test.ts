@@ -189,13 +189,25 @@ describe('the charge points of a small car park', () => {
     expect(simulate([{ arrival: '08:00', departure: '12:00', energyKwh: 10, count: 2 }], 1, 11, 40)).toMatchObject({ demand_served: 0.5, vehicles_refused: 1 });
   });
 
+  it('charges a vehicle the minutes it is there, whatever the quarter hour', () => {
+    // 50 minutes at 12 kW are 10 kWh of the 20 asked, wherever they start.
+    expect(simulate([{ arrival: '08:00', departure: '08:50', energyKwh: 20 }], 1, 12, 40)).toEqual({ demand_served: 0.5, vehicles_refused: 0, peak_kw: 12 });
+    expect(simulate([{ arrival: '08:05', departure: '08:55', energyKwh: 20 }], 1, 12, 40)).toEqual({ demand_served: 0.5, vehicles_refused: 0, peak_kw: 12 });
+    // Ten minutes between two quarter hours charge too.
+    expect(simulate([{ arrival: '08:02', departure: '08:12', energyKwh: 2 }], 1, 12, 40)).toEqual({ demand_served: 1, vehicles_refused: 0, peak_kw: 12 });
+    // The point is taken until 12:10: a vehicle that arrives at 12:05 is refused, one at 12:10 is not.
+    const first = { arrival: '08:00', departure: '12:10', energyKwh: 5 };
+    expect(simulate([first, { arrival: '12:05', departure: '18:00', energyKwh: 5 }], 1, 12, 40)).toMatchObject({ demand_served: 0.5, vehicles_refused: 1 });
+    expect(simulate([first, { arrival: '12:10', departure: '18:00', energyKwh: 5 }], 1, 12, 40)).toMatchObject({ demand_served: 1, vehicles_refused: 0 });
+  });
+
   it('recommends the smallest installation that serves the demand asked, within the subscribed power of its meter', async () => {
     const r = await size(db, { subject: { kind: 'participant', id: carPark }, criterion: 'demand_served', target: 1, vehicles, bounds: { powersKw: [3.7, 7.4, 11], maxPoints: 9 } });
     expect(r.recommended).toMatchObject({ demand_served: 1, vehicles_refused: 0 });
     expect(r.recommended!.points).toBe(8);
     expect(r.recommended!.peak_kw).toBeLessThanOrEqual(40);
     const row = await one<Record<string, any>>(db, 'select criterion, provenance, inputs from charging.estimates where id = $1', [r.estimateId]);
-    expect(row.provenance).toBe('charging-size-0.3.1');
+    expect(row.provenance).toBe('charging-size-0.3.2');
     expect(row.inputs.connection_kw).toBe(40);
     expect(row.inputs.connection_from).toEqual([{ meter_id: meter, attribute: 'subscribed_power', value: 40 }]);
   });
