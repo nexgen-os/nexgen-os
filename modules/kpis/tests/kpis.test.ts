@@ -674,3 +674,41 @@ describe('an energy kept by day', () => {
     expect(f.fallbacks.offtake_co2).toMatchObject({ without: 'emission_factor', kept_by: '1 day' });
   });
 });
+
+describe('the performance ratio of a portfolio', () => {
+  const PERIOD = ['2026-06-01T00:00:00Z', '2026-06-02T00:00:00Z'];
+  const roofs: string[] = [];
+  const over = async (indicator: string) => (await asUser(db, USER_A, () =>
+    q<{ projects: number; value: number; variables: Record<string, number> }>('select projects, value, variables from kpis.portfolio($1, $2, $3)', [indicator, ...PERIOD])))[0];
+
+  beforeAll(async () => {
+    // 10 kWp under 4 kWh/m² and 90 kWp under 6 kWh/m² in eight hours, both giving 80 % of the light they receive.
+    for (const [name, kwp, light] of [['A small roof', 10, 500], ['A large roof', 90, 750]] as const) {
+      const site = await insert(db, 'projects', { organisation_id: org, name, country: 'ZZ' });
+      const owner = await insert(db, 'participants', { organisation_id: org, project_id: site, name, country: 'ZZ', time_zone: 'UTC' });
+      await db.query(`select set_attribute('project', $1, 'installed_power', $2::jsonb)`, [site, String(kwp)]);
+      const at = Array.from({ length: 8 }, (_, h) => new Date(Date.UTC(2026, 5, 1, 8 + h)).toISOString());
+      await storeObject('participant', owner, {
+        production_energy: at.map((t) => [t, (0.8 * kwp * light) / 1000]), poa_irradiance: at.map((t) => [t, light]),
+      });
+      roofs.push(site);
+    }
+  });
+
+  it('is that of its projects when they have the same, not a part of it', async () => {
+    for (const site of roofs) {
+      const m = await one<{ v: number }>(db, `select (kpis.measure('project', $1, 'performance_ratio', $2, $3)->'total'->>'value')::float8 v`, [site, ...PERIOD]);
+      expect(m.v).toBeCloseTo(0.8, 9);
+    }
+    const all = await over('performance_ratio');
+    expect(all.projects).toBe(2);
+    // The light of each project at its power: (10 x 4000 + 90 x 6000) / 100 = 5800 Wh/m²; 464 kWh over 100 kW x 5.8 h.
+    expect(all.variables.irradiation).toBeCloseTo(5800, 6);
+    expect(all.variables.installed_power).toBe(100);
+    expect(all.value).toBeCloseTo(0.8, 9);
+  });
+
+  it('adds its energies and its powers for the specific yield', async () => {
+    expect((await over('specific_yield')).value).toBeCloseTo(4.64, 9);
+  });
+});

@@ -134,8 +134,10 @@ of a silence still takes the price of the hour it began in.
   that holds over it and whether it is met.
 - `kpis.portfolio(indicator, from, to)`: the indicator over every project
   the caller may read, with no table: the projects' figures added for an
-  additive indicator, the formula over their added amounts for a rate;
-  amounts of money by currency, never across. A project it could not
+  additive indicator, the formula over their added amounts for a rate, a
+  mean quantity (the irradiation of `performance_ratio`) being the mean of the
+  projects, each at its installed power; amounts of money by currency, never
+  across. A project it could not
   measure is listed with its refusal, and one whose figure has no value over
   the period with `value_missing` and what it lacks: neither is counted, nor
   added as zero.
