@@ -91,6 +91,11 @@ describe('the heat a site recovered against what its recoveries could give', () 
     expect(await recovered(centre)).toMatchObject({ recovered_kwh: 15000, recoverable_kwh: 18000, capacity_factor: 0.8333 });
     expect(await one<{ r: Record<string, unknown> }>(db, `select heat.energy_reuse_factor($1, $2, $3) r`, [centre, FROM, TO]))
       .toMatchObject({ r: { reused_kwh: 15000, heat: [{ device_id: liquid, kwh: 15000 }] } });
+    // Removed once the period was over, it recovered what it measured in it.
+    await db.query(`update devices set removal_date = '2026-01-15' where id = $1`, [rearDoor]);
+    expect(await recovered(centre)).toMatchObject({ recovered_kwh: 18600, recoverable_kwh: 25200, capacity_factor: 0.7381 });
+    expect(await one<{ r: Record<string, unknown> }>(db, `select heat.energy_reuse_factor($1, $2, $3) r`, [centre, FROM, TO]))
+      .toMatchObject({ r: { reused_kwh: 18600 } });
     await db.query(`update devices set status = 'in_service', removal_date = null where id = $1`, [rearDoor]);
   });
 

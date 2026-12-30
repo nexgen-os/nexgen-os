@@ -71,7 +71,7 @@ describe('the heat commands', () => {
   it('compute the balance of a network, and read it back', async () => {
     // Worked by hand: 100 + 80 = 180 kWh supplied, 60 + 90 = 150 delivered, 30 lost, 16.67 % of the supply.
     const balance = await json(['heat', 'balance', '--network', network, '--from', FROM, '--to', TO]);
-    expect(balance).toMatchObject({ network_id: network, provenance: 'heat.balance 0.6.0',
+    expect(balance).toMatchObject({ network_id: network, provenance: 'heat.balance 0.14.0',
       results: { supplied_kwh: 180, delivered_kwh: 150, lost_kwh: 30, lost_pct: 16.67, missing: [] } });
     expect(await json(['heat', 'balances', '--network', network])).toMatchObject([{ id: balance.id }]);
     const human = await run(['heat', 'balances', '--network', network]);

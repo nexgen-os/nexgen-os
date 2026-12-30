@@ -62,9 +62,9 @@ Refusals: `device_not_found`, and the constraints of the table by name
 A network joins participants of its own project only
 (`participant_outside_project` otherwise). Which of them gives heat and
 which takes it is not written on the network: it is the role of their heat
-devices, read by `heat.network_devices(network)` — each source, sink and
-tank of the participants it joins, removed devices left out, by role then
-name. A total is a sum over that read:
+devices, read by `heat.network_devices(network, from, to)` — each source,
+sink and tank of the participants it joins that was there for a part of
+`[from, to)`, by role then name; without a period, those of today. A total is a sum over that read:
 
 ```sql
 select role, sum(thermal_power_kw) as thermal_power_kw, sum(capacity_kwh) as capacity_kwh
@@ -103,7 +103,16 @@ series, with more than one, or with a day without a value, and a tank
 without a capacity, without one measured level series or without a level
 at either instant, is named in `missing`, and the figures are then unknown
 (null), never a partial sum. A new computation of the same period and
-method replaces the balance. Refusals: `network_not_found`,
+method replaces the balance.
+
+A balance reads the devices that were there in its period
+(`heat.device_there(device, from, to)`): installed before its end and not
+removed by its start, on the days of their place; or having measured heat
+or a level in it, be it before the day it was said installed or on the day
+of its removal. A boiler taken out in June
+still counts in the winter before. One installed or taken out within the
+period lacks the days it was not there and is named in `missing`: read the
+period before the change and the one after it apart. Refusals: `network_not_found`,
 `method_unknown`, `period_invalid`, and what `resample()` refuses
 (`time_zone_required`).
 
@@ -175,8 +184,8 @@ hour at least, a day for one without a step). An agent reads the factor as the p
 
 `heat.recovered_heat(participant, from, to)` sets the heat a participant
 recovered over `[from, to)` against the heat it could recover: for each of
-its waste heat recovery devices (`heat.recoveries(participant)`: type
-`waste_heat`, role `source`, removed devices left out), the heat it handed
+its waste heat recovery devices (`heat.recoveries(participant, from, to)`: type
+`waste_heat`, role `source`, there in the period), the heat it handed
 over (its measured `heat_energy`, summed day by day in the time zone of the
 participant) and the heat it could hand over running at its design thermal
 power for the whole period (`thermal_power_kw` × the hours of the period,

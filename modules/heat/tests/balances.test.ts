@@ -136,7 +136,7 @@ describe('the balance of a heat network', () => {
     const rows = (await db.query<{ method: string; provenance: string; inputs: { series: string[] } }>(
       `select method, provenance, inputs from heat.balances where network_id = $1 and period_from = $2 and period_to = $3`, [network, FROM, TO])).rows;
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ method: 'supply_minus_delivery', provenance: 'heat.balance 0.6.0' });
+    expect(rows[0]).toMatchObject({ method: 'supply_minus_delivery', provenance: 'heat.balance 0.14.0' });
     expect(rows[0]!.inputs.series).toHaveLength(4);
   });
 
@@ -157,6 +157,31 @@ describe('the balance of a heat network', () => {
     expect((await asUser(db, USER_A, () => db.query('select id from heat.balances'))).rows.length).toBeGreaterThan(0);
     expect((await asUser(db, USER_B, () => db.query('select id from heat.balances'))).rows).toHaveLength(0);
     expect(await asUser(db, USER_B, () => refusal(() => db.query(`select heat.balance($1, $2, $3)`, [network, FROM, TO])))).toBe('network_not_found');
+  });
+
+  it('reads the devices that were there in the period, whatever became of them since', async () => {
+    const read = async (from: string | null, to: string | null) =>
+      (await db.query<{ id: string }>('select device_id id from heat.network_devices($1, $2, $3)', [network, from, to])).rows.map((r) => r.id);
+    const before = await balance();
+    // The substation of the flats and the tank are taken out on 15 January; the successor of the first starts that day.
+    const successor = (await one<{ id: string }>(db, `select replace_device($1, '2026-01-15', null, 'Flats new substation') id`, [flatsSubstation])).id;
+    await db.query(`insert into heat.devices (id, role, carrier) values ($1, 'sink', 'water')`, [successor]);
+    await db.query(`select retire_device($1, '2026-01-15')`, [tank]);
+    // The three days before are the ones worked by hand above, not 9 000 − 4 500 kWh lost.
+    expect(await balance()).toEqual(before);
+    expect(before).toMatchObject({ delivered_kwh: 8100, stored_kwh: 300, lost_kwh: 600 });
+    // From the day of the change, the successor alone: the level stamped at its midnight closes the days before.
+    expect(await read(TO, '2026-01-16T00:00:00Z')).toEqual([successor, schoolPlant, pump]);
+    expect(await read(null, null)).toEqual([successor, schoolPlant, pump]);
+    // Across the change both are read, and each lacks the days it was not there.
+    expect(await read(FROM, '2026-01-16T00:00:00Z')).toEqual([successor, flatsSubstation, schoolPlant, pump, tank]);
+    expect(await balance(FROM, '2026-01-16T00:00:00Z')).toMatchObject({ delivered_kwh: null, lost_kwh: null });
+    // Heat measured before the day a device was said installed, or on the day it was removed, is not left out.
+    await store(db, { object_kind: 'device', object_id: successor, quantity_code: 'heat_energy', step: '1 day' }, [{ at: '2026-01-14T00:00:00Z', value: 5 }]);
+    expect(await read(FROM, TO)).toContain(successor);
+    await store(db, { object_kind: 'device', object_id: flatsSubstation, quantity_code: 'heat_energy', step: '1 day' }, [{ at: TO, value: 5 }]);
+    expect(await read(TO, '2026-01-16T00:00:00Z')).toContain(flatsSubstation);
+    expect(await read('2026-01-16T00:00:00Z', '2026-01-17T00:00:00Z')).not.toContain(flatsSubstation);
   });
 
   it('goes with its network', async () => {

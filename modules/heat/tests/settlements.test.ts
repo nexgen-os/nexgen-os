@@ -220,6 +220,12 @@ describe.skipIf(!installed)(`a settlement of heat shared${skipped}`, () => {
     expect((await asUser(db, USER_B, () => db.query('select id from heat.settlements'))).rows).toHaveLength(0);
   });
 
+  it('counts the heat a sink took before it was taken out', async () => {
+    const before = await settle(sharingExample, settlementId);
+    await db.query(`select retire_device($1, '2026-01-14')`, [flatsSubstation]);
+    expect((await settle(sharingExample, settlementId)).participants).toEqual(before.participants);
+  });
+
   it('refuses an answer that shares more than physics allows', async () => {
     expect(await refusal(() => settle(greedy))).toBe('settlement_exceeds_physics');
     expect((await db.query('select id from heat.settlements')).rows).toHaveLength(1);

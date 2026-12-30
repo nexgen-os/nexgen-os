@@ -94,7 +94,7 @@ describe('the heat tools', () => {
     const balance = await call('heat_balance', { network_id: network, from: '2026-01-12T00:00:00Z', to: '2026-01-14T00:00:00Z' });
     // Worked by hand: the recovery supplied 100 + 80 = 180 kWh, the school took
     // 60 + 90 = 150, 30 were lost, 30 / 180 = 16.67 % of the supply.
-    expect(balance).toMatchObject({ network_id: network, method: 'supply_minus_delivery', provenance: 'heat.balance 0.6.0',
+    expect(balance).toMatchObject({ network_id: network, method: 'supply_minus_delivery', provenance: 'heat.balance 0.14.0',
       results: { supplied_kwh: 180, delivered_kwh: 150, stored_kwh: 0, lost_kwh: 30, lost_pct: 16.67, missing: [] } });
     // Computed again, the balance of the same period is replaced, not added.
     const again = await call('heat_balance', { network_id: network, from: '2026-01-12T00:00:00Z', to: '2026-01-14T00:00:00Z' });

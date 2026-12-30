@@ -136,6 +136,63 @@
         }
       }
     },
+    "/rpc/device_there": {
+      "post": {
+        "operationId": "heat.device_there",
+        "summary": "heat.device_there()",
+        "description": "Whether a device was there for a part of [from, to): installed before its end and not removed by its start, on the days of its place, gone on the day of its removal; or whether it measured heat_energy or charge_level in the period, before the day it was said installed or on the day of its removal. Without a period, whether it is there today (not removed). Read by heat.network_devices() and heat.recoveries().",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_device_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "p_device_id",
+                  "p_from",
+                  "p_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
     "/rpc/energy_reuse_factor": {
       "post": {
         "operationId": "heat.energy_reuse_factor",
@@ -318,7 +375,7 @@
       "post": {
         "operationId": "heat.network_devices",
         "summary": "heat.network_devices()",
-        "description": "The heat devices of the participants a network joins, removed devices left out: {device_id, participant_id, name, device_type, role, carrier, supply_temperature_c, return_temperature_c, thermal_power_kw, capacity_kwh}, by role then name. Stored nowhere: the role is the device's. Refuses network_not_found.",
+        "description": "The heat devices of the participants a network joins that were there for a part of [from, to) (heat.device_there()), or today's without a period, removed devices left out: {device_id, participant_id, name, device_type, role, carrier, supply_temperature_c, return_temperature_c, thermal_power_kw, capacity_kwh}, by role then name. Stored nowhere: the role is the device's. Refuses network_not_found.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -334,6 +391,14 @@
                   "p_network_id": {
                     "type": "string",
                     "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
                   }
                 },
                 "required": [
@@ -457,7 +522,7 @@
       "post": {
         "operationId": "heat.recoveries",
         "summary": "heat.recoveries()",
-        "description": "The waste heat recovery devices of a participant: its devices of type waste_heat with the role source, removed devices left out, by name, with their design thermal power (kW thermal, null when not written). Read by heat.energy_reuse_factor() and heat.recovered_heat().",
+        "description": "The waste heat recovery devices of a participant that were there for a part of [from, to) (heat.device_there()), or today's without a period, removed devices left out: its devices of type waste_heat with the role source, by name, with their design thermal power (kW thermal, null when not written). Read by heat.energy_reuse_factor() and heat.recovered_heat().",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -473,6 +538,14 @@
                   "p_participant_id": {
                     "type": "string",
                     "format": "uuid"
+                  },
+                  "p_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_to": {
+                    "type": "string",
+                    "format": "date-time"
                   }
                 },
                 "required": [

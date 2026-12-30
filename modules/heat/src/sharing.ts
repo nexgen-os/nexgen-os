@@ -136,7 +136,7 @@ export async function settleHeat(db: Db, request: HeatSettlementRequest): Promis
   if (participants.length === 0) throw new Error(`participants_missing: the network joins no participant taking part from ${from} to ${to}`);
 
   const devices = (await db.query<DeviceRow>(
-    'select device_id, participant_id, name, role from heat.network_devices($1)', [network.id])).rows;
+    'select device_id, participant_id, name, role from heat.network_devices($1, $2, $3)', [network.id, from, to])).rows;
 
   const sent: SharingParticipant[] = [];
   const read: Record<string, unknown> = {};
