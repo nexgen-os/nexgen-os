@@ -30,7 +30,7 @@
 import type { Db } from '@nexgen-os/core';
 import { writeEstimate } from './estimates.js';
 
-export const PERFORMANCE_ENGINE_VERSION = 'solar-iec61724-0.6.0';
+export const PERFORMANCE_ENGINE_VERSION = 'solar-iec61724-0.6.1';
 const G_REF_W_M2 = 1000;
 
 export interface PerformanceRequest {
@@ -143,7 +143,7 @@ export async function performanceIndicators(db: Db, request: PerformanceRequest)
     irradianceInputs = { source: 'measured', series: sensors.map(summaryOf) };
     source = 'measured';
   } else if (estimate?.results.array_series) {
-    const arrays = (await db.query<{ name: string; kwp_dc: string }>(`select name, kwp_dc from solar.pv_arrays where device_id = $1`, [request.deviceId])).rows;
+    const arrays = (await db.query<{ name: string; kwp_dc: string }>(`select name, kwp_dc from solar.pv_arrays where device_id = $1 and variant_id is null`, [request.deviceId])).rows;
     const weighted: { read: SeriesRead; kwp: number }[] = [];
     for (const a of arrays) {
       const id = estimate.results.array_series[a.name]?.poa_irradiance;

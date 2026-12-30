@@ -375,7 +375,7 @@ those days, and the inputs say `step: '1 day'`. The in-plane irradiance is
 a `measured` `poa_irradiance` on the system, or on its one array; without
 a sensor, the yield estimate's simulated irradiance of each array, weighted by
 power, and the answer says `irradiance: 'simulated'`. The result is an estimate
-of `solar` (`solar-iec61724-0.6.0`) whose inputs name each series read with
+of `solar` (`solar-iec61724-0.6.1`) whose inputs name each series read with
 its number of hours and its total: it says which readings it rests on, and a
 new computation that names it (`replaces`) replaces it. Named errors: `device_not_found`,
 `time_zone_required`, `series_not_found`, `irradiance_required`,

@@ -94,6 +94,28 @@ describe('the IEC 61724-1 indicators', () => {
     await expect(performanceIndicators(db, { deviceId: system, from: '2024-06-26', to: '2024-07-03', yieldEstimateId: yieldEstimate })).rejects.toThrow(/^period_not_covered/);
   });
 
+  it('weighs the light of the arrays that are built, not of those a design variant adds', async () => {
+    const p = await participant(db, { organisation_id: org, name: 'Two roofs', country: 'BE', time_zone: 'UTC', geometry: { type: 'Point', coordinates: [4.35, 50.85] } });
+    const id = await insert(db, 'devices', { organisation_id: org, participant_id: p, name: 'Two roofs', device_type: 'solar', rated_power_kw: 10 });
+    await db.query('insert into solar.devices (id, kwp_dc) values ($1, 10)', [id]);
+    const array = (name: string, kwp: number, variant: string | null = null) => db.query(
+      `insert into solar.pv_arrays (organisation_id, device_id, name, azimuth_deg, tilt_deg, mounting, kwp_dc, variant_id) values ($1, $2, $3, 180, 30, 'roof_parallel', $4, $5)`, [org, id, name, kwp, variant]);
+    await array('North', 5);
+    await array('South', 5);
+    // 400 W/m² on the north roof and 800 on the south one: 600 on the system, and 4.8 kWh an hour is a performance ratio of 0.8.
+    const light = async (name: string, value: number) => ({ poa_irradiance: (await storeSeries(db, target('device', id, 'simulated', name), { quantity_code: 'poa_irradiance', value_kind: 'interval', step: '1 hour', values: hourly('2025-06-01T00:00:00Z', 24, () => value) })).seriesId });
+    const array_series = { North: await light('North', 400), South: await light('South', 800) };
+    await storeSeries(db, target('device', id, 'measured'), { quantity_code: 'production_energy', value_kind: 'interval', step: '1 hour', values: hourly('2025-06-01T00:00:00Z', 24, () => 4.8) });
+    const yieldEstimateId = await insert(db, 'solar.estimates', { device_id: id, provenance: 'fake 1.0.0', inputs: '{"profile": "pvwatts"}', results: JSON.stringify({ array_series }) });
+    const ratio = async () => (await performanceIndicators(db, { deviceId: id, from: '2025-06-01', to: '2025-06-01', yieldEstimateId })).total.performance_ratio;
+    expect(await ratio()).toBeCloseTo(0.8, 6);
+
+    // A variant draws a south roof of 40 kWp: nothing on the roof has changed.
+    const variant = (await one<{ id: string }>(db, `select solar.create_variant($1, 'A larger south roof') id`, [p])).id;
+    await array('South', 40, variant);
+    expect(await ratio()).toBeCloseTo(0.8, 6);
+  });
+
   it('leaves out an hour of energy measured in part, and the hour a register falls silent in', async () => {
     // 1 to 3 June 2025 (UTC), 800 W/m² at every hour and 2 kWh a quarter hour: 8 kWh an hour for 10 kWp, a performance ratio of 1.
     const plant = async (name: string, series: Parameters<typeof storeSeries>[2]) => {
