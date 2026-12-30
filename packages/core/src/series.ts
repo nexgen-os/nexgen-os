@@ -178,6 +178,33 @@ async function silentSteps(db: Db, seriesId: string, from: string, to: string, s
   return r.rows.map((b) => Date.parse(iso(b.bucket)));
 }
 
+/**
+ * The start of every whole step of a period, `[from, to)`, as `resample()`
+ * cuts the series of an object: a step of a day or more counts the local days
+ * or months of its place (`time_zone_of()`), a shorter one elapsed time. What a
+ * sharing is settled on. Refuses `period_empty`, `period_misaligned` when the
+ * period does not start on a step, and `time_zone_required` for a day or a
+ * month of an object whose time zone is not known, or a project's that differ.
+ */
+export async function stepsOf(db: Db, object: { kind: string; id: string }, from: string, to: string, step: string): Promise<string[]> {
+  const place = (await db.query<{ calendar: boolean; tz: string | null }>(
+    `select series_step_shape($1::interval) <> 'time' calendar, time_zone_of($2, $3) tz`, [step, object.kind, object.id])).rows[0];
+  if (place.calendar && !place.tz) throw new Error(`time_zone_required: a step of ${step} is cut in the days of a place, and the ${object.kind} has no one time zone`);
+  const steps = (place.calendar
+    ? await db.query<{ at: string | Date; aligned: boolean }>(
+        `select b at, b >= $1::timestamptz aligned from series_bucket_starts($1::timestamptz, $2::timestamptz, $3::interval, $4) b
+          where ((b at time zone $4) + $3::interval) at time zone $4 <= $2::timestamptz order by b`,
+        [from, to, step, place.tz])
+    : await db.query<{ at: string | Date; aligned: boolean }>(
+        `select g at, date_bin($3::interval, $1::timestamptz, timestamptz '2000-01-01 00:00:00+00') = $1::timestamptz aligned
+           from generate_series($1::timestamptz, $2::timestamptz - $3::interval, $3::interval) g`,
+        [from, to, step])
+  ).rows;
+  if (steps.length === 0) throw new Error(`period_empty: ${from} to ${to} holds no step of ${step}`);
+  if (!steps[0].aligned) throw new Error(`period_misaligned: ${from} is not on the grid of ${step}`);
+  return steps.map((g) => iso(g.at));
+}
+
 /** Several series of one summable quantity added up on a regular step (`aggregate()`), each read as `resample()` reads it. */
 export async function aggregate(
   db: Db,

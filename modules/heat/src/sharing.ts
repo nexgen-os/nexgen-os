@@ -26,6 +26,7 @@ import {
   describeEngine,
   missedSteps,
   runEngine,
+  stepsOf,
   type Db,
   type EnergySharingRequest,
   type EnergySharingResult,
@@ -90,15 +91,7 @@ export async function settleHeat(db: Db, request: HeatSettlementRequest): Promis
     'select id, project_id from heat.networks where id = $1', [request.networkId])).rows[0];
   if (!network) throw new Error(`network_not_found: ${request.networkId}`);
 
-  const grid = (
-    await db.query<{ at: Date; aligned: boolean }>(
-      `select g at, date_bin($3::interval, $1::timestamptz, timestamptz '2000-01-01 00:00:00+00') = $1::timestamptz aligned
-         from generate_series($1::timestamptz, $2::timestamptz - $3::interval, $3::interval) g`,
-      [request.from, request.to, request.step],
-    )
-  ).rows.map((g) => ({ at: iso(g.at), aligned: g.aligned }));
-  if (grid.length === 0) throw new Error(`period_empty: ${request.from} to ${request.to} holds no step of ${request.step}`);
-  if (!grid[0].aligned) throw new Error(`period_misaligned: ${request.from} is not on the grid of ${request.step}`);
+  const grid = (await stepsOf(db, { kind: 'project', id: network.project_id }, request.from, request.to, request.step)).map((at) => ({ at: iso(at) }));
   const from = grid[0].at;
   const to = iso(request.to);
 

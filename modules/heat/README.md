@@ -280,7 +280,8 @@ and the module reads, checks and keeps.
 - `settleHeat()` (`src/sharing.ts`) reads the participants the network
   joins over the period, what each one gave (the measured `heat_energy` of
   its sources) and took (that of its sinks) on one grid of steps by the
-  core's `aggregate()`, and hands them with the key, their attributes and
+  core's `aggregate()` — a day is one of the project's place, and the period
+  starts at a midnight there (`stepsOf()`) —, and hands them with the key, their attributes and
   the caller's `rules` to an engine of the `energy_sharing` kind, the heat
   given as the injection of the contract and the heat taken as its offtake;
 - the answer is checked against physics before anything is kept, by the

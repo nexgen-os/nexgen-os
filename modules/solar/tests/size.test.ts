@@ -45,7 +45,7 @@ describe('solar.size()', () => {
     expect(r.limit).toEqual({ maxKwp: 10, by: 'stated', source: 'the owner' });
     const row = await one<{ kind: string; participant_id: string; device_id: string | null; provenance: string; inputs: Record<string, any> }>(db,
       'select kind, participant_id, device_id, provenance, inputs from solar.estimates where id = $1', [r.estimateId]);
-    expect(row).toMatchObject({ kind: 'sizing', participant_id: home, device_id: null, provenance: 'solar-size-0.5.1' });
+    expect(row).toMatchObject({ kind: 'sizing', participant_id: home, device_id: null, provenance: 'solar-size-0.5.2' });
     expect(row.inputs).toMatchObject({ criterion: { code: 'self_consumption_rate', aim: 'target', target: 0.8 }, production_shape: { series_id: shapeSeries, kwp: 1 }, consumption: { series: { [consumptionSeries]: 'measured' }, kwh: 48 } });
   });
 
@@ -115,6 +115,26 @@ describe('solar.size()', () => {
     expect(half.warnings).toEqual([expect.stringMatching(/^steps_missing: 24 of the 48 steps/)]);
     const row = await one<{ inputs: Record<string, any> }>(db, 'select inputs from solar.estimates where id = $1', [half.estimateId]);
     expect(row.inputs.period).toMatchObject({ steps: 24, steps_missing: 24 });
+  });
+
+  it('counts the days and the months of the place, and misses none where none is missing', async () => {
+    // Every hour of 2026 in Brussels, 1 kWh consumed and 0.1 kWh a kWp produced.
+    const project = (await one<{ id: string }>(db, 'select project_id id from participants where id = $1', [home])).id;
+    const place = (name: string) => insert(db, 'participants', { organisation_id: org, project_id: project, name, country: 'BE', time_zone: 'Europe/Brussels' });
+    const year = await place('A year');
+    const pv = (await one<{ id: string }>(db, `select install_device($1, 'solar', 'A year of sun', p_rated_power_kw => 1) id`, [await place('A reference year')])).id;
+    const at = Array.from({ length: 8760 }, (_, h) => new Date(Date.parse('2025-12-31T23:00:00Z') + h * 3_600_000).toISOString());
+    const keep = async (object: Record<string, unknown>, value: number) => (await one<{ id: string }>(db, `select series_id id from store(null, $1::timestamptz[], $2::float8[], p_series => $3::jsonb)`,
+      [at, at.map(() => value), JSON.stringify({ ...object, step: '1 hour' })])).id;
+    await keep({ object_kind: 'participant', object_id: year, quantity_code: 'consumption_energy' }, 1);
+    const shape = { seriesId: await keep({ object_kind: 'device', object_id: pv, quantity_code: 'production_energy' }, 0.1), kwp: 1 };
+    const sized = (step: string, from: string, to: string) => size(db, { ...base, participantId: year, shape, step, from, to, bounds: { maxKwp: 2 }, criterion: 'max_power', economics: { ...economics, degradationPctPerYear: 0.5 } });
+    const hourly = await sized('1 hour', '2025-12-31T23:00:00Z', '2026-12-31T23:00:00Z');
+    const monthly = await sized('1 month', '2025-12-31T23:00:00Z', '2026-12-31T23:00:00Z');
+    expect(monthly.warnings).toEqual([]);
+    expect(monthly.recommended.netPresentValue).toBeCloseTo(hourly.recommended.netPresentValue!, 1);
+    // October has 31 days, one of them of 25 hours.
+    expect((await sized('1 day', '2026-09-30T22:00:00Z', '2026-10-31T23:00:00Z')).warnings).toEqual([]);
   });
 
   it('leaves out a step one of its series misses or holds in part, never taken for a smaller one', async () => {

@@ -44,7 +44,7 @@ import type { Db } from '@nexgen-os/core';
 import { missedSteps, resample } from '@nexgen-os/core';
 import { writeEstimate } from './estimates.js';
 
-export const SIZING_ENGINE_VERSION = 'solar-size-0.5.1';
+export const SIZING_ENGINE_VERSION = 'solar-size-0.5.2';
 const SWEEP_POINTS = 100;
 const YEAR_MS = 365.25 * 86_400_000;
 /** The longest payback a sweep looks for, in years: beyond it, a power does not pay back. */
@@ -171,8 +171,8 @@ export async function size(db: Db, request: SizingRequest): Promise<SizingResult
   // The steps of the period, and the years the ones that are read cover.
   const asked = Math.max(steps.length, (
     await db.query<{ n: number }>(
-      `select count(*)::int n from generate_series($1::timestamptz, $2::timestamptz - interval '1 microsecond', $3::interval)`,
-      [request.from, request.to, request.step],
+      `select count(*)::int n from series_bucket_starts($1::timestamptz, $2::timestamptz, $3::interval, time_zone_of('participant', $4))`,
+      [request.from, request.to, request.step, request.participantId],
     )
   ).rows[0].n);
   const missing = asked - steps.length;

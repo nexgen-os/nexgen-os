@@ -174,6 +174,33 @@ describe.skipIf(!installed)(`a settlement of heat shared${skipped}`, () => {
     expect(r.participants[flats]).toEqual({ given_kwh: 0, taken_kwh: 80, shared_given_kwh: 0, shared_taken_kwh: 75.555556 });
   });
 
+  it('settles by the days of the place, the one of 25 hours too', async () => {
+    const away = await insert(db, 'projects', { organisation_id: org, name: 'Heat in Brussels', country: 'ZZ' });
+    await db.query(`insert into attributes (object_kind, object_id, attribute_type, value, quality)
+                    values ('project', $1, 'heat_allocation_key', '{"method": "proportional", "parameters": {}}', 'published')`, [away]);
+    const loop = await insert(db, 'heat.networks', { organisation_id: org, project_id: away, name: 'Loop', carrier: 'water' });
+    const midnights = ['2026-10-23T22:00:00Z', '2026-10-24T22:00:00Z', '2026-10-25T23:00:00Z'];
+    const joined: string[] = [];
+    for (const [name, category, role, values] of [['Plant', 'producer', 'source', [100, 80, 90]], ['Hall', 'consumer', 'sink', [60, 90, 70]]] as const) {
+      const id = await insert(db, 'participants', { organisation_id: org, project_id: away, name, category, country: 'ZZ', time_zone: 'Europe/Brussels' });
+      const device = await install(id, 'boiler', `${name} boiler`);
+      await db.query(`insert into heat.devices (id, role, carrier) values ($1, $2, 'water')`, [device, role]);
+      await db.query('insert into heat.network_participants (network_id, participant_id) values ($1, $2)', [loop, id]);
+      await store(db, { object_kind: 'device', object_id: device, quantity_code: 'heat_energy', step: '1 day' }, midnights.map((at, i) => ({ at, value: values[i] })));
+      joined.push(id);
+    }
+    const over = (from: string, to: string) => settleHeat(db, { networkId: loop, from, to, step: '1 day', engine: sharingExample });
+    // 24, 25 and 26 October: the least of given and taken, 60 + 80 + 70.
+    const r = await over('2026-10-23T22:00:00Z', '2026-10-26T23:00:00Z');
+    expect(r.sharedKwh).toBe(210);
+    expect(r.participants[joined[1]]).toEqual({ given_kwh: 0, taken_kwh: 220, shared_given_kwh: 0, shared_taken_kwh: 210 });
+    // Midnight UTC is not a midnight there; two time zones have no day in common.
+    await expect(over('2026-10-24T00:00:00Z', '2026-10-26T00:00:00Z')).rejects.toThrow(/^period_misaligned/);
+    await db.query(`update participants set time_zone = 'Europe/Lisbon' where id = $1`, [joined[1]]);
+    await expect(over('2026-10-23T22:00:00Z', '2026-10-26T23:00:00Z')).rejects.toThrow(/^time_zone_required/);
+    await db.query('delete from projects where id = $1', [away]);
+  });
+
   it('keeps its provenance, its inputs and its results, the tank named as not modelled', async () => {
     const row = await one<{ provenance: string; organisation_id: string; inputs: Record<string, any>; results: Record<string, any> }>(
       db, 'select provenance, organisation_id, inputs, results from heat.settlements where id = $1', [settlementId]);
