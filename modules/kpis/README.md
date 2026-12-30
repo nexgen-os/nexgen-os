@@ -54,7 +54,8 @@ A variable reads one of two things:
   device's simulated energy added to an estimate; for a project, those of
   each of its participants; for a meter or a device, its own
   (`kpis.series_of()`). Several series of an energy add up, several of a
-  mean quantity (an irradiance) average. Options: `kind`; `step` and `combine` (`sum`, `mean`, `max`, `min`) to read the
+  mean quantity average, an irradiance at the installed power of the device
+  or the participant each is of (the plain mean when one has none). Options: `kind`; `step` and `combine` (`sum`, `mean`, `max`, `min`) to read the
   quantity on a finer step and combine those values into the bucket — the
   heaviest hour of a month, the irradiation of its hours; `shift` to read
   the same bucket shifted (`-1 year`). A quantity is checked when the

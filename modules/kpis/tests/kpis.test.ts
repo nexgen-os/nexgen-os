@@ -712,3 +712,56 @@ describe('the performance ratio of a portfolio', () => {
     expect((await over('specific_yield')).value).toBeCloseTo(4.64, 9);
   });
 });
+
+describe('the light of several roofs of a project', () => {
+  const PERIOD = ['2026-07-01T00:00:00Z', '2026-07-02T00:00:00Z'];
+  const at = Array.from({ length: 8 }, (_, h) => new Date(Date.UTC(2026, 6, 1, 8 + h)).toISOString());
+  const ratio = async (kind: string, id: string) => (await one<{ m: { total: { value: number; variables: Record<string, number> } } }>(
+    db, `select kpis.measure($1, $2, 'performance_ratio', $3, $4) m`, [kind, id, ...PERIOD])).m.total;
+  let site: string;
+  const owner = async (name: string) => insert(db, 'participants', { organisation_id: org, project_id: site, name, country: 'ZZ', time_zone: 'UTC' });
+  const roof = async (participant: string, kwp: number | null, light: number, energyOf = kwp ?? 0) => {
+    const id = await insert(db, 'devices', { organisation_id: org, participant_id: participant, name: 'A roof', device_type: 'solar', rated_power_kw: kwp });
+    await storeObject('device', id, { production_energy: at.map((t) => [t, (0.8 * energyOf * light) / 1000]), poa_irradiance: at.map((t) => [t, light]) });
+    return id;
+  };
+
+  beforeAll(async () => {
+    site = await insert(db, 'projects', { organisation_id: org, name: 'Two roofs', country: 'ZZ' });
+  });
+
+  it('counts at the power under it, for the participant that has them and for the project', async () => {
+    const both = await owner('Both roofs');
+    await roof(both, 10, 500);
+    const large = await roof(both, 90, 750);
+    // (10 x 4000 + 90 x 6000) / 100 = 5800 Wh/m²; the plain mean, 5000, gave 0.928.
+    for (const [kind, id] of [['participant', both], ['project', site]] as const) {
+      const r = await ratio(kind, id);
+      expect(r.variables.irradiation).toBeCloseTo(5800, 6);
+      expect(r.value).toBeCloseTo(0.8, 9);
+    }
+    // A second sensor on the large roof takes no more of the power than the roof has.
+    await db.query(`select store(null, $1::timestamptz[], $2::float8[], null, null, null,
+                      jsonb_build_object('object_kind', 'device', 'object_id', $3::uuid, 'quantity_code', 'poa_irradiance', 'step', '1 hour', 'name', 'second'))`,
+      [at, at.map(() => 750), large]);
+    expect((await ratio('participant', both)).variables.irradiation).toBeCloseTo(5800, 6);
+  });
+
+  it('counts at the power of each participant when the light is theirs', async () => {
+    site = await insert(db, 'projects', { organisation_id: org, name: 'Two owners', country: 'ZZ' });
+    for (const [kwp, light] of [[10, 500], [90, 750]] as const) {
+      const id = await owner(`${kwp} kWp`);
+      await insert(db, 'devices', { organisation_id: org, participant_id: id, name: 'A roof', device_type: 'solar', rated_power_kw: kwp });
+      await storeObject('participant', id, { production_energy: at.map((t) => [t, (0.8 * kwp * light) / 1000]), poa_irradiance: at.map((t) => [t, light]) });
+    }
+    expect((await ratio('project', site)).value).toBeCloseTo(0.8, 9);
+  });
+
+  it('is the plain mean where the power of one is not known', async () => {
+    site = await insert(db, 'projects', { organisation_id: org, name: 'A roof without its power', country: 'ZZ' });
+    const some = await owner('Some of it');
+    await roof(some, 10, 500);
+    await roof(some, null, 750, 90);
+    expect((await ratio('participant', some)).variables.irradiation).toBeCloseTo(5000, 6);
+  });
+});
