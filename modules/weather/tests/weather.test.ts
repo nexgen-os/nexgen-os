@@ -241,6 +241,33 @@ describe('degree_days', () => {
     expect(kept.map((d) => d.degree_days)).toEqual([0, 1]);
   });
 
+  it('gives no degree-days to a day measured in part, nor to one the period cuts', async () => {
+    const attic = await participant(db, {
+      organisation_id: (await one<{ organisation_id: string }>(db, 'select organisation_id from participants where id = $1', [house])).organisation_id,
+      name: 'House with a sensor that stops', country: 'BE', time_zone: 'Europe/Brussels',
+    });
+    // 0 °C until 06:00 and 12 °C after, on 5, 6 and 7 January; the sensor is silent from 06:00 on the 6th to midnight.
+    const hours = Array.from({ length: 72 }, (_, h) => h).filter((h) => h < 30 || h >= 48);
+    await db.query(`select store(null, $1::timestamptz[], $2::float8[], p_series => $3::jsonb)`, [
+      hours.map((h) => new Date(Date.UTC(2026, 0, 4, 23 + h)).toISOString()), hours.map((h) => (h % 24 < 6 ? 0 : 12)), JSON.stringify({
+        object_kind: 'participant', object_id: attic, quantity_code: 'temperature', value_kind: 'instant', step: '1 hour', name: 'Outdoor sensor',
+      }),
+    ]);
+    const series = (await one<{ id: string }>(db, `select id from series where object_id = $1`, [attic])).id;
+    const read = async (starts: string, ends: string) => (await db.query<{ day: string; mean: number; degree_days: number | null; samples: number }>(
+      `select (day at time zone 'Europe/Brussels')::date::text as day, mean_temperature mean, degree_days, samples from weather.degree_days($1, $2, $3, 15)`,
+      [series, starts, ends])).rows;
+    // The mean of a whole day is 9 °C, 6 degree-days; the six hours of the 6th would have given 15.
+    expect(await read(from, to)).toEqual([
+      { day: '2026-01-05', mean: 9, degree_days: 6, samples: 24 },
+      { day: '2026-01-06', mean: 0, degree_days: null, samples: 6 },
+      { day: '2026-01-07', mean: 9, degree_days: 6, samples: 24 },
+    ]);
+    // A period from midnight UTC starts and ends an hour into a day of Brussels.
+    const cut = await read('2026-01-05T00:00:00Z', '2026-01-07T00:00:00Z');
+    expect(cut.map((d) => d.degree_days)).toEqual([null, null, null]);
+  });
+
   it('cuts the days of a weather point in its time zone', async () => {
     const point = (await one<{ id: string }>(db, `select weather.point_for($1, 'open_meteo') id`, [house])).id;
     const firm = (await one<{ organisation_id: string }>(db, 'select organisation_id from participants where id = $1', [house])).organisation_id;

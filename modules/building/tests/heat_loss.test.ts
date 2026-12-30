@@ -90,6 +90,10 @@ describe('heating_need', () => {
     // 160 W/K x 10 K·d x 24 h / 1000 = 38.4 kWh.
     const r = await need(block);
     expect(r).toMatchObject({ kwh: 38.4, h_t_w_per_k: 160, degree_days: 10, base: 15, days: 2, days_missing: 1, series_id: temperature });
+    // From midnight UTC, the 5th lacks its first hour: it is missing, and no part of it is counted.
+    const cut = (await one<{ r: Record<string, any> }>(db, `select building.heating_need($1, $2, '2026-01-05T00:00:00Z', '2026-01-07T23:00:00Z', 15) r`,
+      [block, temperature])).r;
+    expect(cut).toMatchObject({ kwh: 0, degree_days: 0, days: 1, days_missing: 2 });
     expect(r.transmission_heat_loss.faces).toHaveLength(3);
     // Base 18: 13 + 2 degree-days, 160 x 15 x 24 / 1000 = 57.6 kWh.
     expect((await need(block, 18)).kwh).toBe(57.6);

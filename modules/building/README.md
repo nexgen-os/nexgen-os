@@ -81,11 +81,12 @@ Two reads of the faces of a building, computed and never stored:
   heating degree-days of the series against the base x 24 h, in kWh. The
   degree-days are `weather.degree_days()`'s (`weather_module_required`
   without the module); the base is the caller's, from the pack, the study or
-  the standard it cites. A day without a temperature is counted in
-  `days_missing`, never as zero; solar and internal gains are not modelled.
+  the standard it cites. A day without a temperature, or measured in part, or
+  one the period cuts, is counted in `days_missing`, never as zero; solar and
+  internal gains are not modelled.
 
 ```sql
-select building.heating_need(:building, :temperature, '2025-10-01', '2026-05-01', 15);
+select building.heating_need(:building, :temperature, '2025-10-01 00:00 Europe/Brussels', '2026-05-01 00:00 Europe/Brussels', 15);
 -- {"kwh": 9216.0, "h_t_w_per_k": 160, "degree_days": 2400, "days": 212, "days_missing": 0, …}
 ```
 

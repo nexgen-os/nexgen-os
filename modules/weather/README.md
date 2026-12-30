@@ -51,11 +51,14 @@ It publishes the attribute type `weather_source` (a participant or a project pin
   with the mean temperature of the day and its samples as `resample()`
   gives them. The base is the caller's — a pack, a study, the standard it
   cites — and the module holds none. Days are cut in the time zone of
-  `time_zone_of()`; a day without values has no degree-days. Refuses
+  `time_zone_of()`; a day without values has no degree-days, nor has one
+  measured in part (`samples` under `expected`) or cut by the period, whose
+  mean is not that of the day: give the period between two midnights of the
+  place. Refuses
   `base_required`, `degree_day_kind_unknown`, `series_not_found` (a series
   the caller cannot see too), `temperature_required` and
   `time_zone_required`:
-  `select sum(degree_days) from weather.degree_days(s, '2025-10-01', '2026-05-01', 15)`.
+  `select sum(degree_days) from weather.degree_days(s, '2025-10-01 00:00 Europe/Brussels', '2026-05-01 00:00 Europe/Brussels', 15)`.
 
 ## What stays out
 
