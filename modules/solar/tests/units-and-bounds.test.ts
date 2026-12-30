@@ -83,5 +83,12 @@ describe('solar.power_warnings()', () => {
     })]);
     await insert(db, 'building.surfaces', { organisation_id: org, building_id: building, name: 'North roof', kind: 'roof', area_m2: 15 });
     expect(await warnings(pv)).toEqual([]);
+
+    // The panels are replaced: the system taken down is kept, removed, and carries nothing on the 9 kWp of the roof.
+    const next = (await one<{ id: string }>(db, `select replace_device($1, p_name => 'Repowered PV') id`, [pv])).id;
+    await db.query('insert into solar.devices (id, kwp_dc) values ($1, 8.5)', [next]);
+    expect(await warnings(next)).toEqual([]);
+    await db.query('update solar.devices set kwp_dc = 9.5 where id = $1', [next]);
+    expect(await warnings(next)).toEqual([expect.objectContaining({ code: 'kwp_over_roof', figures: expect.objectContaining({ installed_kwp: 9.5, roof_kwp: 9 }) })]);
   });
 });

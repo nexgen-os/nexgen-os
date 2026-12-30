@@ -118,7 +118,7 @@ nothing — the figure stated may be the true one, the person decides:
 | Code | When |
 |---|---|
 | `kwp_not_modules` | an array's `kwp_dc` differs by more than 1 % from its module count × its module product's unit power |
-| `kwp_over_roof` | the PV systems of its participant carry more than its roof, carport and ground faces (`building.surfaces`) × `pv_power_per_area`; nothing is said when the building module, the faces or that parameter are missing |
+| `kwp_over_roof` | the PV systems of its participant, less those removed, carry more than its roof, carport and ground faces (`building.surfaces`) × `pv_power_per_area`; nothing is said when the building module, the faces or that parameter are missing |
 
 ## Tables
 
