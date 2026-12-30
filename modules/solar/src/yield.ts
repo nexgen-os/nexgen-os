@@ -525,12 +525,23 @@ async function estimatePvwatts(db: Db, request: YieldRequest, { device, where, p
   return { estimateId, seriesId: results.series_id as string, annualKwh, kwhPerKwp: round(annualKwh / kwp), kwp, radiationDb: WEATHER_MODEL.toUpperCase() };
 }
 
+/**
+ * The strings of an array. Two of its module count, its modules per string
+ * and its strings give the third; its module count alone is one string.
+ */
+function layoutOf(a: PvArray): { modules_per_string: number; strings: number } {
+  const { module_count: count, modules_per_string: perString, strings } = a;
+  if (perString !== null && strings !== null) return { modules_per_string: perString, strings };
+  if (count === null) throw new Error(`array_without_layout: ${a.name} has ${a.module_model} module parameters but neither its module count nor both its strings and the modules of each`);
+  const given = perString ?? strings ?? 1;
+  if (count % given !== 0) throw new Error(`array_without_layout: the ${count} modules of ${a.name} are not whole strings (${perString !== null ? 'modules_per_string' : 'strings'} ${given})`);
+  return perString !== null ? { modules_per_string: perString, strings: count / perString } : { modules_per_string: count / given, strings: given };
+}
+
 /** The engine's module and layout for an array: its module product's physics, or the PVWatts DC model on its power and γ. */
 function engineModule(a: PvArray, request: YieldRequest): Pick<PvYieldArray, 'module' | 'modules_per_string' | 'strings'> {
   if (a.module_model && a.module_model !== 'pvwatts') {
-    const perString = a.modules_per_string ?? a.module_count;
-    if (perString === null) throw new Error(`array_without_layout: ${a.name} has ${a.module_model} module parameters but no module count or strings`);
-    return { module: { model: a.module_model as PvYieldArray['module']['model'], parameters: a.module_parameters ?? {} }, modules_per_string: perString, strings: a.strings ?? 1 };
+    return { module: { model: a.module_model as PvYieldArray['module']['model'], parameters: a.module_parameters ?? {} }, ...layoutOf(a) };
   }
   // PVWatts scales linearly with pdc0: the array as one module of its whole power.
   return { module: { model: 'pvwatts', parameters: { pdc0: a.kwp * 1000, gamma_pdc: gammaOf(a, request).gamma } }, modules_per_string: 1, strings: 1 };
@@ -667,7 +678,9 @@ async function estimateWithEngine(db: Db, request: YieldRequest, profileCode: st
       },
       arrays: arrays.map((a, i) => ({
         name: a.name, kwp: a.kwp, azimuth_deg: a.azimuth_deg, tilt_deg: a.tilt_deg, mounting: a.mounting,
-        module_model: engineRequest.arrays[i].module.model, ...(a.bifacial ? { bifacial: 'not modelled' } : {}),
+        module_model: engineRequest.arrays[i].module.model,
+        ...(engineRequest.arrays[i].module.model === 'pvwatts' ? {} : { modules_per_string: engineRequest.arrays[i].modules_per_string, strings: engineRequest.arrays[i].strings }),
+        ...(a.bifacial ? { bifacial: 'not modelled' } : {}),
         ...soilingInput(profile, a),
       })),
       inverter: { ...engineRequest.inverter, ...(arrays[0].inverter_model === 'ond' ? { fitted_from: 'ond' } : {}), ...(inverterCount(arrays) > 1 ? { count: inverterCount(arrays) } : {}) },

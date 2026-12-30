@@ -136,6 +136,27 @@ describe('a yield estimate computed by an engine', () => {
     }
   });
 
+  it('computes every module of an array whose layout is said in part, and refuses one that does not add up', async () => {
+    const module = await insert(db, 'products', { organisation_id: org, device_type: 'solar', manufacturer: 'Example Solar', model: 'ES-M108-440', unit_power_kw: 0.44 });
+    await db.query(`insert into solar.module_products (id, model, parameters) values ($1, 'pvsyst', $2)`, [module, JSON.stringify({ gamma_ref: 1, mu_gamma: -0.0002, R_sh_0: 1600, R_sh_exp: 5.5 })]);
+    const layout = async (count: number | null, perString: number | null, strings: number | null) => {
+      await db.query('update solar.pv_arrays set module_product_id = $1, module_count = $2, modules_per_string = $3, strings = $4 where device_id = $5', [module, count, perString, strings, system]);
+      const result = await estimateYield(db, { deviceId: system, years: { from: 2023, to: 2023 }, profileCode: 'pvwatts', engine: fake }, { weather: openMeteo({ fetch: syntheticArchive(4.35, []) }) });
+      const { inputs } = await one<{ inputs: Record<string, any> }>(db, 'select inputs from solar.estimates where id = $1', [result.estimateId]);
+      return [inputs.arrays[0].modules_per_string, inputs.arrays[0].strings];
+    };
+    try {
+      expect(await layout(null, 10, 2)).toEqual([10, 2]);
+      expect(await layout(20, 10, null)).toEqual([10, 2]);
+      expect(await layout(20, null, 2)).toEqual([10, 2]);
+      expect(await layout(20, null, null)).toEqual([20, 1]);
+      await expect(layout(21, 10, null)).rejects.toThrow(/^array_without_layout: the 21 modules of East are not whole strings \(modules_per_string 10\)/);
+      await expect(layout(null, 10, null)).rejects.toThrow(/^array_without_layout: East has pvsyst module parameters but neither/);
+    } finally {
+      await db.query('update solar.pv_arrays set module_product_id = null, module_count = null, modules_per_string = null, strings = null where device_id = $1', [system]);
+    }
+  });
+
   it('names its refusals: no profile, an engine it cannot start', async () => {
     await expect(estimateYield(db, { deviceId: system, years: { from: 2023, to: 2023 }, engine: fake })).rejects.toThrow(/^profile_required/);
     await expect(
