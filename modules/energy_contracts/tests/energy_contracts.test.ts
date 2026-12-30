@@ -131,6 +131,46 @@ describe('a price signal', () => {
     await expect(price(market, 'energy_price', at(3))).rejects.toThrow(/index_value_missing/);
   });
 
+  it('ends a price by month or by quarter on the clock of the place, not of the session', async () => {
+    const supply = await contract({ participant_id: consumer, kind: 'supply', flow: 'offtake', priority: 20 });
+    const signal = (component: string, value: number, valid_from: string, duration: string) =>
+      insert(db, 'energy_contracts.price_signals', { organisation_id: org, contract_id: supply, component, form: 'fixed', value, valid_from, duration });
+    // February, March and April in Brussels, each from its local midnight.
+    await signal('energy_price', 102, '2026-02-01T00:00:00+01:00', 'P1M');
+    await signal('energy_price', 103, '2026-03-01T00:00:00+01:00', 'P1M');
+    await signal('energy_price', 104, '2026-04-01T00:00:00+02:00', 'P1M');
+    expect(await price(supply, 'energy_price', '2026-02-28T23:59:00+01:00')).toMatchObject({ price: 102 });
+    expect(await price(supply, 'energy_price', '2026-03-30T12:00:00+02:00')).toMatchObject({ price: 103 });
+    expect(await price(supply, 'energy_price', '2026-03-31T23:59:00+02:00')).toMatchObject({ price: 103 });
+    expect(await price(supply, 'energy_price', '2026-04-01T00:00:00+02:00')).toMatchObject({ price: 104 });
+    expect(await price(supply, 'energy_price', '2026-05-01T00:00:00+02:00')).toBeNull();
+    // Two quarters that follow each other do not overlap; one an hour early does.
+    await signal('power_price', 40, '2026-01-01T00:00:00+01:00', 'P3M');
+    await signal('power_price', 50, '2026-04-01T00:00:00+02:00', 'P3M');
+    expect(await price(supply, 'power_price', '2026-04-01T00:30:00+02:00')).toMatchObject({ price: 50 });
+    await expect(signal('power_price', 60, '2026-06-30T23:00:00+02:00', 'P3M')).rejects.toThrow(/overlapping_value/);
+    // A duration in hours is elapsed time, over the change of the clock too.
+    await signal('fixed_price', 5, '2026-03-28T12:00:00+01:00', 'PT24H');
+    expect(await price(supply, 'fixed_price', '2026-03-29T12:59:00+02:00')).toMatchObject({ price: 5 });
+    expect(await price(supply, 'fixed_price', '2026-03-29T13:00:00+02:00')).toBeNull();
+  });
+
+  it('reads an index kept by day over the whole local day, of 25 hours too', async () => {
+    const daily = (
+      await store(
+        db,
+        { object_kind: 'organisation', object_id: org, quantity_code: 'energy_price', kind: 'measured', value_kind: 'interval', step: '1 day', name: 'Daily index' },
+        [{ at: '2026-10-24T22:00:00Z', value: 70 }],
+        { unit: 'EUR-PER-MegaW-HR' },
+      )
+    ).seriesId;
+    const indexed = await contract({ participant_id: producer, kind: 'market', flow: 'injection', priority: 98 });
+    await insert(db, 'energy_contracts.price_signals', { organisation_id: org, contract_id: indexed, component: 'energy_price', form: 'indexed', index_series_id: daily, valid_from: '2026-01-01T00:00:00+01:00' });
+    expect(await price(indexed, 'energy_price', '2026-10-25T23:30:00+01:00')).toMatchObject({ price: 70 });
+    await expect(price(indexed, 'energy_price', '2026-10-26T00:00:00+01:00')).rejects.toThrow(/index_value_missing/);
+    await expect(price(indexed, 'energy_price', '2026-10-24T23:59:00+02:00')).rejects.toThrow(/index_value_missing/);
+  });
+
   it('refuses what does not hold, by name', async () => {
     const signal = (fields: Record<string, unknown>) =>
       insert(db, 'energy_contracts.price_signals', { organisation_id: org, contract_id: ppa, component: 'energy_price', form: 'fixed', value: 90, valid_from: '2026-07-01T00:00:00Z', ...fields });

@@ -33,13 +33,14 @@ stays the grid's (`grid.support_contracts`,
 | Function | Does |
 |---|---|
 | `energy_contracts.in_force(participant, flow, on)` | the contracts of a participant that price a flow on a day (today where it is when none is given), in the order of the cascade |
+| `energy_contracts.price_ends(starts, duration, time_zone)` | the instant a price ends: its months and days counted on the clock of the participant's place, its hours in elapsed time |
 | `energy_contracts.price_at(contract, component, at)` | the price a contract sets for a component at an instant, with its unit, its currency, the signal and the index read; null when no signal holds then. Refuses `index_value_missing` when the index has no value there, or one marked missing |
 
 **What a settlement program reads.** The words are those of the
 `settlement` request ([`settlement.ts`](../../packages/core/src/connectors/settlement.ts)):
 a kind is its `type`, with `physical`; a flow its `direction`; a volume mode
 its `volume_basis`; a price signal its `fixed` or `indexed` signal, from
-`valid_from` to `valid_from + duration`, the floor and the cap of an indexed
+`valid_from` to `price_ends()`, the floor and the cap of an indexed
 price its `floor` and `cap` signals over the same period, and the index
 series its `indices`.
 
@@ -69,14 +70,14 @@ values (:org, :bakery, 'ppa_physical', 'offtake', :school, 'pay_as_produced', 1,
 returning id;  -- :ppa
 
 insert into energy_contracts.price_signals (organisation_id, contract_id, component, form, value, valid_from, duration)
-values (:org, :ppa, 'energy_price', 'fixed', 95, '2026-01-01T00:00:00Z', 'P1Y');
+values (:org, :ppa, 'energy_price', 'fixed', 95, '2026-01-01T00:00:00+01:00', 'P1Y');
 
 insert into energy_contracts.contracts (organisation_id, participant_id, kind, flow, counterparty_contact_id, priority, valid_from)
 values (:org, :bakery, 'supply', 'offtake', :supplier, 10, '2026-01-01')
 returning id;  -- :supply
 
 insert into energy_contracts.price_signals (organisation_id, contract_id, component, form, factor, value, floor, index_series_id, valid_from)
-values (:org, :supply, 'energy_price', 'indexed', 1.1, 12, 0, :day_ahead, '2026-01-01T00:00:00Z');
+values (:org, :supply, 'energy_price', 'indexed', 1.1, 12, 0, :day_ahead, '2026-01-01T00:00:00+01:00');
 
 select kind, priority from energy_contracts.in_force(:bakery, 'offtake', '2026-06-01');
 select energy_contracts.price_at(:supply, 'energy_price', '2026-06-01T12:00:00Z');

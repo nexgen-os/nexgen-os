@@ -83,7 +83,7 @@
       "post": {
         "operationId": "energy_contracts.price_at",
         "summary": "energy_contracts.price_at()",
-        "description": "The price a contract sets for a component at an instant: the fixed value, or factor × the index series' value at that instant + value within floor and cap, with its unit and currency, the signal and the index read. Null when no signal holds then; contract_not_found, series_not_found, index_value_missing by name, the last one too when the index is marked missing at that instant.",
+        "description": "The price a contract sets for a component at an instant: the fixed value, or factor × the index series' value at that instant + value within floor and cap, with its unit and currency, the signal and the index read. A price and a value of the index hold until price_ends(), by the days of the place. Null when no signal holds then; contract_not_found, series_not_found, index_value_missing by name, the last one too when the index is marked missing at that instant.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -124,6 +124,63 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/rpc/price_ends": {
+      "post": {
+        "operationId": "energy_contracts.price_ends",
+        "summary": "energy_contracts.price_ends()",
+        "description": "The instant a price that starts at p_starts and lasts p_duration ends: its months and days counted on the clock of the time zone (UTC when null), its hours in elapsed time. Null without a duration, for a price that runs. Read by price_at() and by the check that two prices never overlap.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentProfile"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_starts": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "p_duration": {
+                    "type": "string",
+                    "description": "ISO 8601 duration or Postgres interval"
+                  },
+                  "p_time_zone": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "p_starts",
+                  "p_duration",
+                  "p_time_zone"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the function returns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
               }
             }
           },
