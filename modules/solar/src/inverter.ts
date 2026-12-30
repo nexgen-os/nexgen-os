@@ -124,3 +124,16 @@ export function polyfit(x: number[], y: number[], degree: number): number[] {
   }
   return m.map((row, i) => row[n] / row[i] / scale ** i);
 }
+
+/**
+ * The Sandia model of `count` identical inverters that share the DC power
+ * evenly: the powers add up, the curvature (1/W) is divided, what depends
+ * on the voltage stays.
+ */
+export function sandiaTimes(parameters: Record<string, unknown>, count: number): Record<string, unknown> {
+  if (count === 1) return parameters;
+  const scaled = { ...parameters };
+  for (const key of ['Paco', 'Pdco', 'Pso', 'Pnt']) if (key in scaled) scaled[key] = Number(scaled[key]) * count;
+  scaled.C0 = Number(scaled.C0) / count;
+  return scaled;
+}

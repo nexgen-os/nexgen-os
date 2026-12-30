@@ -11,7 +11,7 @@ import { openMeteo } from '@nexgen-os/open-meteo';
 import { hourStart } from '@nexgen-os/pvgis';
 import { PVLIB_ENGINE, type PvYieldRequest, type PvYieldResult } from '@nexgen-os/core';
 import { describeEngine, runEngine, type EngineSpec } from '@nexgen-os/core';
-import { sandiaFromOnd } from '../modules/solar/src/inverter.js';
+import { sandiaFromOnd, sandiaTimes } from '../modules/solar/src/inverter.js';
 import { alignWeather, arrayEnergy, cleanWeather, remainingAfterLosses } from '@nexgen-os/solar';
 import { estimateYield } from '../modules/solar/src/yield.js';
 import { USER_A, freshDatabase, insert, one, organisation, repoRoot, participant } from './helpers/db.js';
@@ -117,6 +117,11 @@ describe(`the pvlib engine${installed ? ` (${installed.version}, Python ${instal
       expect(gap).toBeLessThan(-0.015);
       expect(gap).toBeGreaterThan(-0.1);
     }
+    // Two such strings on two such inverters give twice the energy of one.
+    const twice = daily(energyOf((await runEngine<PvYieldRequest, PvYieldResult>(spec, request(weather, {
+      arrays: ['One', 'Two'].map((name) => ({ ...arrays[0], name })), inverter: { model: 'sandia', parameters: sandiaTimes({ ...sandiaFromOnd(ond) }, 2) },
+    }))).result));
+    for (const [i, [, kwh]] of ac.entries()) expect(twice[i][1] / kwh).toBeCloseTo(2, 5);
   });
 
   it.skipIf(!installed)(`transposes the ERA5 horizontal components with Hay-Davies, against Open-Meteo's own plane-of-array irradiance${skipped}`, async () => {

@@ -47,7 +47,7 @@ import {
   withSoiling,
   withinLocalYears,
 } from '@nexgen-os/solar';
-import { sandiaFromOnd } from './inverter.js';
+import { sandiaFromOnd, sandiaTimes } from './inverter.js';
 import { lossChain, writeEstimate, type OwnedSeries } from './estimates.js';
 
 export const ENGINE_VERSION = 'pvgis-5.3+solar-0.3.0';
@@ -549,17 +549,25 @@ function engineLosses(profile: ProfileRow, arrays: PvArray[]): { code: string; p
   return lists[0];
 }
 
+/**
+ * How many inverters the arrays of a system name together: the sum of the
+ * counts said. An array that says none adds none (the inverter of another
+ * array carries it too); when none says one, there is one inverter.
+ */
+function inverterCount(arrays: PvArray[]): number {
+  return arrays.reduce((n, a) => n + (a.inverter_count ?? 0), 0) || 1;
+}
+
 /** The one inverter of the system as the engine sees it, or none (`no_loss`) when no array names one. */
 function engineInverter(arrays: PvArray[]): PvYieldRequest['inverter'] {
   const products = new Set(arrays.map((a) => a.inverter_product_id));
   if (products.size > 1) throw new Error('inverters_differ: the arrays name different inverters; one engine request per inverter is not built yet');
   const a = arrays[0];
   if (a.inverter_product_id === null) return { model: 'no_loss' };
-  const count = a.inverter_count ?? 1;
+  const count = inverterCount(arrays);
   const parameters = { ...(a.inverter_parameters ?? {}) };
-  if (count > 1) {
-    if (a.inverter_model !== 'pvwatts') throw new Error(`inverter_count_not_runnable: ${count} ${a.inverter_model} inverters; only a pvwatts inverter scales by its count`);
-    parameters.pdc0 = Number(parameters.pdc0) * count;
+  if (count > 1 && a.inverter_model === 'adr') {
+    throw new Error(`inverter_count_not_runnable: ${count} adr inverters; a pvwatts, sandia or ond inverter scales by its count (an array fed to the inverter of another one says no count)`);
   }
   // An OND file's curves become the Sandia model, fitted as pvlib fits it.
   const model = a.inverter_model === 'ond' ? 'sandia' : (a.inverter_model as PvYieldRequest['inverter']['model']);
@@ -568,8 +576,8 @@ function engineInverter(arrays: PvArray[]): PvYieldRequest['inverter'] {
   if ((model === 'sandia' || model === 'adr') && flat) {
     throw new Error(`inverter_needs_voltage: the ${a.inverter_model} inverter reads the DC voltage, which the pvwatts module model of ${flat.name} does not give; name a module product with cec, pvsyst or sapm parameters`);
   }
-  if (a.inverter_model === 'ond') return { model, parameters: { ...sandiaFromOnd(parameters) } };
-  return { model, parameters };
+  if (model === 'sandia') return { model, parameters: sandiaTimes(a.inverter_model === 'ond' ? { ...sandiaFromOnd(parameters) } : parameters, count) };
+  return { model, parameters: count > 1 ? { ...parameters, pdc0: Number(parameters.pdc0) * count } : parameters };
 }
 
 async function estimateWithEngine(db: Db, request: YieldRequest, profileCode: string, { device, where, profile, arrays, kwp, systemLoss }: Context, weather: WeatherProvider): Promise<YieldResult> {
@@ -662,7 +670,7 @@ async function estimateWithEngine(db: Db, request: YieldRequest, profileCode: st
         module_model: engineRequest.arrays[i].module.model, ...(a.bifacial ? { bifacial: 'not modelled' } : {}),
         ...soilingInput(profile, a),
       })),
-      inverter: { ...engineRequest.inverter, ...(arrays[0].inverter_model === 'ond' ? { fitted_from: 'ond' } : {}) },
+      inverter: { ...engineRequest.inverter, ...(arrays[0].inverter_model === 'ond' ? { fitted_from: 'ond' } : {}), ...(inverterCount(arrays) > 1 ? { count: inverterCount(arrays) } : {}) },
       model: answer.result.meta,
       losses,
       ...systemLossInput(systemLoss),

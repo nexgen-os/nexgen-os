@@ -108,6 +108,34 @@ describe('a yield estimate computed by an engine', () => {
     }
   });
 
+  it('counts the inverters of every array, not of the first alone', async () => {
+    const product = async (model: string, parameters: object) => {
+      const id = await insert(db, 'products', { organisation_id: org, device_type: 'inverter', manufacturer: 'Example Power', model: `EP-${model}`, unit_power_kw: 10 });
+      await db.query('insert into solar.inverter_products (id, model, parameters) values ($1, $2, $3)', [id, model, JSON.stringify(parameters)]);
+      return id;
+    };
+    const equip = (inverter: string, east: number | null, south: number | null) => db.query(
+      `update solar.pv_arrays set inverter_product_id = $1, inverter_count = case name when 'East' then $2::int else $3::int end where device_id = $4`, [inverter, east, south, system]);
+    const compute = async () => {
+      const result = await estimateYield(db, { deviceId: system, years: { from: 2023, to: 2023 }, profileCode: 'pvwatts', gammaPdc: -0.0035, engine: fake }, { weather: openMeteo({ fetch: syntheticArchive(4.35, []) }) });
+      return (await one<{ inputs: Record<string, any> }>(db, 'select inputs from solar.estimates where id = $1', [result.estimateId])).inputs.inverter;
+    };
+    try {
+      const pvwatts = await product('pvwatts', { pdc0: 10000, eta_inv_nom: 0.96 });
+      await equip(pvwatts, 1, 2);
+      expect(await compute()).toEqual({ model: 'pvwatts', count: 3, parameters: { pdc0: 30000, eta_inv_nom: 0.96 } });
+      // An array fed to the inverters of another one says no count; no count at all is one inverter.
+      await equip(pvwatts, null, 2);
+      expect(await compute()).toEqual({ model: 'pvwatts', count: 2, parameters: { pdc0: 20000, eta_inv_nom: 0.96 } });
+      await equip(pvwatts, null, null);
+      expect(await compute()).toEqual({ model: 'pvwatts', parameters: { pdc0: 10000, eta_inv_nom: 0.96 } });
+      await equip(await product('adr', { ADRCoefficients: [0.01, 0.01, 0.01] }), 1, 1);
+      await expect(compute()).rejects.toThrow(/^inverter_count_not_runnable: 2 adr inverters/);
+    } finally {
+      await db.query('update solar.pv_arrays set inverter_product_id = null, inverter_count = null where device_id = $1', [system]);
+    }
+  });
+
   it('names its refusals: no profile, an engine it cannot start', async () => {
     await expect(estimateYield(db, { deviceId: system, years: { from: 2023, to: 2023 }, engine: fake })).rejects.toThrow(/^profile_required/);
     await expect(
