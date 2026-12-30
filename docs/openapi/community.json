@@ -147,7 +147,7 @@
       "post": {
         "operationId": "community.consents_missing",
         "summary": "community.consents_missing()",
-        "description": "The participants of a project taking part over a period that hold no consent to a purpose covering all of it. A participant takes part from its join_date to its leave_date included, days in its time zone (UTC when it has none).",
+        "description": "The participants of a project taking part in a period that hold no consent to a purpose covering all the days of it they take part in: from their join_date to their leave_date included, days in their time zone (UTC when they have none).",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

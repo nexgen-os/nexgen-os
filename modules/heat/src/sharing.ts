@@ -27,6 +27,7 @@ import {
   missedSteps,
   runEngine,
   stepsOf,
+  stepsTakingPart,
   type Db,
   type EnergySharingRequest,
   type EnergySharingResult,
@@ -122,8 +123,9 @@ export async function settleHeat(db: Db, request: HeatSettlementRequest): Promis
   // The participants the network joins, taking part in the project over the period.
   // Their days are those of their place, the leave day included.
   const participants = (
-    await db.query<{ id: string; name: string; category: SharingParticipant['category']; attributes: Record<string, unknown> }>(
-      `select p.id, p.name, p.category, attributes_of(p.id, $2::timestamptz) attributes
+    await db.query<{ id: string; name: string; category: SharingParticipant['category']; attributes: Record<string, unknown>; joins: string | Date | null; leaves: string | Date | null }>(
+      `select p.id, p.name, p.category, attributes_of(p.id, $2::timestamptz) attributes,
+              day_start('participant', p.id, p.join_date) joins, day_start('participant', p.id, p.leave_date + 1) leaves
          from heat.network_participants np
          join participants p on p.id = np.participant_id
         where np.network_id = $1
@@ -140,7 +142,10 @@ export async function settleHeat(db: Db, request: HeatSettlementRequest): Promis
 
   const sent: SharingParticipant[] = [];
   const read: Record<string, unknown> = {};
+  const starts = grid.map((g) => Date.parse(g.at));
   for (const p of participants) {
+    // Before it joins and after it leaves, a participant shares nothing.
+    const taking = stepsTakingPart(p, starts, Date.parse(to));
     const values: Record<string, number[]> = {};
     const ids: Record<string, string[]> = {};
     for (const role of ['source', 'sink'] as const) {
@@ -164,10 +169,10 @@ export async function settleHeat(db: Db, request: HeatSettlementRequest): Promis
         }
         // Meter by meter: a register beside them says nothing of what the others miss.
         for (const id of ids[role]) for (const at of await missedSteps(db, id, from, to, request.step, [...sum.keys()])) sum.delete(at);
-        const missing = grid.filter((g) => !sum.has(Date.parse(g.at))).length;
-        if (missing > 0) throw new Error(`series_incomplete: the heat ${role === 'source' ? 'given' : 'taken'} by ${p.name} misses ${missing} of ${grid.length} steps from ${from} to ${to}`);
+        const missing = [...taking].filter((at) => !sum.has(at)).length;
+        if (missing > 0) throw new Error(`series_incomplete: the heat ${role === 'source' ? 'given' : 'taken'} by ${p.name} misses ${missing} of ${taking.size} steps from ${from} to ${to}`);
       }
-      values[DIRECTION[role]] = grid.map((g) => sum.get(Date.parse(g.at)) ?? 0);
+      values[DIRECTION[role]] = starts.map((at) => (taking.has(at) ? sum.get(at) : 0) ?? 0);
     }
     read[p.id] = { sources: ids.source, sinks: ids.sink };
     sent.push({

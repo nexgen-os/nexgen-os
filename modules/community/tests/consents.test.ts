@@ -68,12 +68,14 @@ describe('the consent of a participant', () => {
 });
 
 describe('who a project still has to ask', () => {
-  it('is every participant taking part in the period without one consent over all of it', async () => {
+  it('is every participant taking part in the period without one consent over all its days in it', async () => {
     // The school joins in June and gave none; the bakery holds two, one after the other.
     expect(await missing('2026-02-01T00:00:00Z', '2026-03-01T00:00:00Z')).toEqual([]);
     expect(await missing('2026-05-01T00:00:00Z', '2026-06-01T00:00:00Z')).toEqual([]);
     expect(await missing('2026-06-01T00:00:00Z', '2026-07-01T00:00:00Z')).toEqual(['School']);
-    expect(await missing('2025-12-01T00:00:00Z', '2026-02-01T00:00:00Z')).toEqual(['Bakery']);
+    expect(await missing('2026-03-01T00:00:00Z', '2026-05-01T00:00:00Z')).toEqual(['Bakery']);
+    // The bakery joined and consented on 1 January: December asks nothing of it.
+    expect(await missing('2025-12-01T00:00:00Z', '2026-02-01T00:00:00Z')).toEqual([]);
     await give(school, 'sharing', '2026-06-15T00:00:00Z');
     expect(await missing('2026-06-01T00:00:00Z', '2026-07-01T00:00:00Z')).toEqual(['School']);
     expect(await missing('2026-07-01T00:00:00Z', '2026-08-01T00:00:00Z')).toEqual([]);
@@ -91,5 +93,12 @@ describe('who a project still has to ask', () => {
       expect(await missing('2026-09-21T07:00:00Z', '2026-09-22T07:00:00Z'), session).toEqual([]);
     }
     await db.exec(`set time zone 'UTC'`);
+    // A consent is asked over the days it takes part in, from its join day to the end of its leave day.
+    const overseas = (await one<{ id: string }>(db, `select id from participants where name = 'Overseas'`)).id;
+    await give(overseas, 'sharing', '2026-09-10T07:00:00Z');
+    expect(await missing('2026-09-01T00:00:00Z', '2026-10-01T00:00:00Z')).toEqual([]);
+    const consent = (await one<{ id: string }>(db, 'select id from community.consents where participant_id = $1', [overseas])).id;
+    await revoke(consent, '2026-09-20T07:00:00Z');
+    expect(await missing('2026-09-01T00:00:00Z', '2026-10-01T00:00:00Z')).toEqual(['Overseas']);
   });
 });

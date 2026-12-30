@@ -73,6 +73,28 @@ export interface EnergySharingResult {
 const TOLERANCE_KWH = 1e-6;
 
 /**
+ * The steps of a sharing a participant takes part in, among `steps`, the
+ * start of each in milliseconds, the last one ending at `to`: from the start
+ * of its join day to the end of its leave day, instants, null for no bound.
+ * Outside them it gives nothing and takes nothing, whatever its meters say.
+ * Refuses `participation_changes_in_step` when it joins or leaves within a
+ * step, whose energy would be in part that of days it takes no part in.
+ */
+export function stepsTakingPart(
+  participant: { name: string; joins: string | Date | null; leaves: string | Date | null }, steps: number[], to: number,
+): Set<number> {
+  const joins = participant.joins === null ? -Infinity : new Date(participant.joins).getTime();
+  const leaves = participant.leaves === null ? Infinity : new Date(participant.leaves).getTime();
+  for (const [verb, at] of [['joins', joins], ['leaves', leaves]] as const) {
+    const within = steps.findIndex((start, i) => start < at && at < (steps[i + 1] ?? to));
+    if (within >= 0) {
+      throw new Error(`participation_changes_in_step: ${participant.name} ${verb} at ${new Date(at).toISOString()}, within the step of ${new Date(steps[within]).toISOString()}; share by a shorter step`);
+    }
+  }
+  return new Set(steps.filter((start) => start >= joins && start < leaves));
+}
+
+/**
  * The physical caps of a sharing, checked on an engine's answer before
  * anything is stored, whatever the energy shared (electricity in a
  * community, heat on a network): per participant and step, what it received is at most

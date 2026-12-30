@@ -271,6 +271,64 @@ describe('a settlement where the rules require a consent to sharing', () => {
   });
 });
 
+describe.skipIf(!installed)(`a settlement of a member that joins within the period${skipped}`, () => {
+  let db: PGlite;
+  let project: string;
+  const members: Record<string, string> = {};
+  const settle = (from = '2026-06-01T00:00:00Z', to = '2026-06-03T00:00:00Z') => settleSharing(db, { projectId: project, from, to, step: '1 hour', engine: spec });
+
+  beforeAll(async () => {
+    db = await freshDatabase(['community']);
+    const org = await organisation(db, 'A cooperative');
+    project = (await one<{ id: string }>(db, `insert into projects (organisation_id, name, kind, country) values ($1, 'Harbour', 'energy_community', 'NL') returning id`, [org])).id;
+    await db.query(`insert into attributes (object_kind, object_id, attribute_type, value, source) values ('project', $1, 'allocation_key', '{"method": "proportional", "parameters": {}}', 'statutes')`, [project]);
+    // Two days read by the hour: the plant injects 3 kWh, Ann and Ben take 2 kWh each. Ben's meter was read before he joined.
+    for (const [n, name, category, quantity, value] of [[1, 'Plant', 'producer', 'injection_energy', 3], [2, 'Ann', 'consumer', 'offtake_energy', 2], [3, 'Ben', 'consumer', 'offtake_energy', 2]] as const) {
+      members[name] = (await one<{ id: string }>(db, `select join_project($1, $2, '{"country": "NL"}', $3, p_time_zone => 'UTC') id`, [project, name, category])).id;
+      const meter = (await one<{ id: string }>(db, `select declare_meter($1, $2, 'gs1_gsrn') id`, [members[name], `87100000000000000${n}`])).id;
+      await db.query(`select store(null, array(select generate_series('2026-06-01 00:00+00'::timestamptz, '2026-06-02 23:00+00', '1 hour')), array_fill($1::float8, array[48]), p_series => $2::jsonb)`,
+        [value, JSON.stringify({ object_kind: 'meter', object_id: meter, quantity_code: quantity, value_kind: 'interval', step: '1 hour' })]);
+    }
+  });
+
+  afterAll(async () => {
+    await db.close();
+  });
+
+  const total = async (series: string) => one<{ n: number; kwh: number }>(db, 'select count(*)::int n, sum(value)::float8 kwh from series_values where series_id = $1', [series]);
+
+  it('shares nothing with it before the day it joins', async () => {
+    // Worked by hand. Both there for two days: 3 kWh an hour for 4 asked, 144 shared.
+    expect((await settle()).sharedKwh).toBeCloseTo(144, 6);
+    // Ben joins on the second day. The first, Ann alone takes 2 of the 3 kWh: 48;
+    // the second, 3 shared an hour, 1.5 each: 72. In all 120, Ann 48 + 36, Ben 36.
+    await db.query(`update participants set join_date = '2026-06-02' where id = $1`, [members.Ben]);
+    const r = await settle();
+    expect(r.sharedKwh).toBeCloseTo(120, 6);
+    expect((await total(r.series[members.Ann].shared_offtake_energy)).kwh).toBeCloseTo(84, 4);
+    const ben = await total(r.series[members.Ben].shared_offtake_energy);
+    // Nothing is said of the day he was not there: his offtake then is no part of the settlement.
+    expect(ben.n).toBe(24);
+    expect(ben.kwh).toBeCloseTo(36, 4);
+    const { part } = await one<{ part: unknown }>(db, `select jsonb_path_query_first(inputs, '$.participants[*] ? (@.name == "Ben").takes_part') part from community.settlements where id = $1`, [r.settlementId]);
+    expect(part).toEqual({ from: '2026-06-02T00:00:00Z', to: '2026-06-03T00:00:00Z' });
+  });
+
+  it('nor after the day it leaves, and asks nothing of its meters then', async () => {
+    await db.query(`update participants set join_date = null, leave_date = '2026-06-01' where id = $1`, [members.Ben]);
+    // The first day 72, 36 each; the second, Ann alone, 48.
+    expect((await settle()).sharedKwh).toBeCloseTo(120, 6);
+    await db.query(`delete from series_values v using series s, meters m where v.series_id = s.id and m.id = s.object_id and m.participant_id = $1 and v.at >= '2026-06-02 00:00+00'`, [members.Ben]);
+    expect((await settle()).sharedKwh).toBeCloseTo(120, 6);
+  });
+
+  it('refuses a step it joins or leaves within', async () => {
+    // Midnight in Kolkata is 18:30 UTC.
+    await db.query(`update participants set time_zone = 'Asia/Kolkata' where id = $1`, [members.Ben]);
+    await expect(settle()).rejects.toThrow(/^participation_changes_in_step: Ben leaves at 2026-06-01T18:30:00.000Z, within the step of 2026-06-01T18:00:00.000Z/);
+  });
+});
+
 describe('a settlement of a participant with several meters', () => {
   let db: PGlite;
   let project: string;

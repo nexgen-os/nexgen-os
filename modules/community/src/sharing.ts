@@ -26,7 +26,8 @@
 // Conventions: every stamp dates the start of its step, in UTC; energy in
 // kWh per step. A participant with no series of a direction (a producer's
 // offtake) sends zeros for it; one whose series misses steps of the period
-// is refused by name, never filled: each of its meters over the days it is
+// is refused by name, never filled, over the days it takes part, outside which
+// it shares nothing (`stepsTakingPart()`): each of its meters over the days it is
 // open, and each series of a curve read in place of a meter. Two sources that
 // measured the same steps of one meter (a dongle and the operator) counted one
 // energy twice over: refused by name, `series_sources_overlap`, never added up.
@@ -42,6 +43,7 @@ import {
   missedSteps,
   runEngine,
   stepsOf,
+  stepsTakingPart,
   seriesParts,
   store,
   type Db,
@@ -100,6 +102,9 @@ interface ParticipantRow {
   attributes: Record<string, unknown>;
   /** The first day of the period, where the participant is. */
   first_day: string;
+  /** The instants its join day starts and its leave day ends, where it is; null for no bound. */
+  joins: string | Date | null;
+  leaves: string | Date | null;
 }
 
 /** A measured series of a participant or of one of its meters, with the instants that meter opens and closes. */
@@ -114,6 +119,12 @@ interface SeriesRow {
   opens: string | Date | null;
   closes: string | Date | null;
 }
+
+/** The part of the period a participant takes part in. */
+const partOf = (p: ParticipantRow, from: string, to: string) => ({
+  from: p.joins !== null && Date.parse(iso(p.joins)) > Date.parse(from) ? iso(p.joins) : from,
+  to: p.leaves !== null && Date.parse(iso(p.leaves)) < Date.parse(to) ? iso(p.leaves) : to,
+});
 
 const iso = (at: string | Date) => new Date(at).toISOString().replace('.000Z', 'Z');
 
@@ -167,7 +178,8 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
   const participants = (
     await db.query<ParticipantRow>(
       `select p.id, p.name, p.category, attributes_of(p.id, $2::timestamptz) attributes,
-              to_char($2::timestamptz at time zone coalesce(p.time_zone, 'UTC'), 'YYYY-MM-DD') first_day
+              to_char($2::timestamptz at time zone coalesce(p.time_zone, 'UTC'), 'YYYY-MM-DD') first_day,
+              day_start('participant', p.id, p.join_date) joins, day_start('participant', p.id, p.leave_date + 1) leaves
          from participants p
         where p.project_id = $1 and p.country is not null
           and (p.join_date is null or p.join_date::timestamp at time zone coalesce(p.time_zone, 'UTC') < $3::timestamptz)
@@ -193,6 +205,10 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
   if (kept.length > 0) {
     warnings.push(`producer_outside_perimeter: ${kept.map((r) => r.name).join(', ')} outside the perimeter of the operation on ${day}, kept as the production the operation stands around`);
   }
+  const absent = perimeter === null ? [] : participants.filter((p) => !perimeter.some((r) => r.participant_id === p.id));
+  if (absent.length > 0) {
+    warnings.push(`perimeter_undecided: ${absent.map((p) => p.name).join(', ')} not taking part on ${day}, the day the perimeter of the operation is read; kept`);
+  }
   if (undecided.length > 0) {
     warnings.push(`perimeter_undecided: whether ${undecided.map((r) => r.name).join(', ')} are within the perimeter cannot be decided on ${day} (a place, a municipality or a substation not said); kept`);
   }
@@ -216,7 +232,11 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
 
   const sent: SharingParticipant[] = [];
   const read: Record<string, Record<string, unknown>> = {};
+  const starts = grid.map((g) => Date.parse(g.at));
+  // The steps each participant takes part in: before it joins and after it leaves it shares nothing.
+  const taking = new Map(sharing.map((p) => [p.id, stepsTakingPart(p, starts, Date.parse(to))]));
   for (const p of sharing) {
+    const its = starts.filter((at) => taking.get(p.id)!.has(at));
     const metered: Record<string, Map<number, number>> = {};
     const ids: Record<string, string[]> = {};
     for (const quantity of SHARING_INPUTS) {
@@ -283,8 +303,8 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
           else if (opens <= at && at < closes) silent.add(at);
         }
       }
-      const missing = chosen.length === 0 ? 0 : grid.filter((g) => silent.has(Date.parse(g.at)) || !sum.has(Date.parse(g.at))).length;
-      if (missing > 0) throw new Error(`series_incomplete: ${quantity} of ${p.name} misses ${missing} of ${grid.length} steps from ${from} to ${to}`);
+      const missing = chosen.length === 0 ? 0 : its.filter((at) => silent.has(at) || !sum.has(at)).length;
+      if (missing > 0) throw new Error(`series_incomplete: ${quantity} of ${p.name} misses ${missing} of ${its.length} steps from ${from} to ${to}`);
       ids[quantity] = chosen.map((s) => s.id).filter((id) => spoke.has(id));
       metered[quantity] = sum;
     }
@@ -310,8 +330,8 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
         : null;
       if ((production?.values.size ?? 0) + (consumption?.values.size ?? 0) > 0) {
         for (const [name, c] of [['production', production], ['consumption', consumption]] as const) {
-          const missing = c && c.values.size > 0 ? grid.filter((g) => !c.values.has(Date.parse(g.at))).length : 0;
-          if (missing > 0) throw new Error(`series_incomplete: the ${name} curve of ${p.name} misses ${missing} of ${grid.length} steps from ${from} to ${to}`);
+          const missing = c && c.values.size > 0 ? its.filter((at) => !c.values.has(at)).length : 0;
+          if (missing > 0) throw new Error(`series_incomplete: the ${name} curve of ${p.name} misses ${missing} of ${its.length} steps from ${from} to ${to}`);
         }
         const off = new Map<number, number>();
         const inj = new Map<number, number>();
@@ -332,7 +352,7 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
       id: p.id, name: p.name, category: p.category, attributes: p.attributes,
       series: SHARING_INPUTS.map((quantity) => ({
         quantity_code: quantity, value_kind: 'interval' as const, step: request.step, unit: 'kWh',
-        values: grid.map((g) => ({ at: g.at, value: metered[quantity].get(Date.parse(g.at)) ?? 0 })),
+        values: grid.map((g) => ({ at: g.at, value: (taking.get(p.id)!.has(Date.parse(g.at)) ? metered[quantity].get(Date.parse(g.at)) : 0) ?? 0 })),
       })),
     });
   }
@@ -342,7 +362,7 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
     key: { method: key.value.method, parameters, valid_from: key.valid_from && iso(key.valid_from), valid_to: key.valid_to && iso(key.valid_to), source: key.source, source_code: key.source_code },
     rules: request.rules ?? {},
     period: { from, to, step: request.step },
-    participants: sharing.map((p) => ({ id: p.id, name: p.name, category: p.category, attributes: p.attributes, series: read[p.id] })),
+    participants: sharing.map((p) => ({ id: p.id, name: p.name, category: p.category, attributes: p.attributes, takes_part: partOf(p, from, to), series: read[p.id] })),
     perimeter: { on: day, participants: perimeter, left_out: [...outside] },
     power,
     conventions: { time: 'interval start, UTC', energy: 'kWh per step', missing_direction: 'zeros' },
@@ -376,7 +396,7 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
       }
       const { seriesId } = await store(db, {
         object_kind: 'participant', object_id: p.id, quantity_code: quantity, kind: 'simulated', value_kind: 'interval', step: request.step, source: `community.settlements:${settlementId}`,
-      }, s.values, { unit: s.unit ?? null });
+      }, s.values.filter((v) => taking.get(p.id)!.has(Date.parse(v.at))), { unit: s.unit ?? null });
       stored[p.id][quantity] = seriesId;
     }
   }

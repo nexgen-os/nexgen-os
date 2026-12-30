@@ -174,6 +174,16 @@ describe.skipIf(!installed)(`a settlement of heat shared${skipped}`, () => {
     expect(r.participants[flats]).toEqual({ given_kwh: 0, taken_kwh: 80, shared_given_kwh: 0, shared_taken_kwh: 75.555556 });
   });
 
+  it('shares nothing with a participant before the day it joins', async () => {
+    await db.query(`update participants set join_date = '2026-01-13' where id = $1`, [flats]);
+    const r = await settle(sharingExample, settlementId);
+    // 12 January: given 100, the school alone takes 60. 13 January, as above: 80, the flats 35.555556.
+    expect(r.sharedKwh).toBe(140);
+    expect(r.participants[flats]).toEqual({ given_kwh: 0, taken_kwh: 40, shared_given_kwh: 0, shared_taken_kwh: 35.555556 });
+    await db.query('update participants set join_date = null where id = $1', [flats]);
+    await settle(sharingExample, settlementId);
+  });
+
   it('settles by the days of the place, the one of 25 hours too', async () => {
     const away = await insert(db, 'projects', { organisation_id: org, name: 'Heat in Brussels', country: 'ZZ' });
     await db.query(`insert into attributes (object_kind, object_id, attribute_type, value, quality)

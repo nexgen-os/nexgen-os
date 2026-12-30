@@ -290,7 +290,8 @@ and the module reads, checks and keeps.
   joins over the period, what each one gave (the measured `heat_energy` of
   its sources) and took (that of its sinks) on one grid of steps by the
   core's `aggregate()` — a day is one of the project's place, and the period
-  starts at a midnight there (`stepsOf()`) —, and hands them with the key, their attributes and
+  starts at a midnight there (`stepsOf()`); before the day it joins and after
+  the day it leaves a participant gives and takes nothing —, and hands them with the key, their attributes and
   the caller's `rules` to an engine of the `energy_sharing` kind, the heat
   given as the injection of the contract and the heat taken as its offtake;
 - the answer is checked against physics before anything is kept, by the
@@ -325,7 +326,8 @@ one has no value or a part of its values, is refused by name, never filled. Refu
 engine starts: `network_not_found` (also for a network the person cannot
 read), `period_empty`, `period_misaligned`, `key_required`,
 `key_changes_in_period`, `key_outside_period`, `key_invalid`,
-`engine_kind_unsupported`, `participants_missing`, `series_incomplete`;
+`engine_kind_unsupported`, `participants_missing`,
+`participation_changes_in_step`, `series_incomplete`;
 after it, `settlement_exceeds_physics`; then the engine's own, passed on as
 they come. The value of the heat shared, in the currency of the place when
 a price is handed, comes next.

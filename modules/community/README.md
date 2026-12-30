@@ -30,7 +30,10 @@ The module keeps the model and an engine shares:
   refused, `series_incomplete`, whatever the others say, and a step two sources
   measured on one meter is refused, `series_sources_overlap`, never counted
   twice; an energy one source gives a meter at several steps is read at the
-  shortest, and never at one longer than the grid's — and hands them with the key, the
+  shortest, and never at one longer than the grid's; before the day it joins
+  and after the day it leaves a participant shares nothing, whatever its
+  meters say, and one that joins or leaves within a step is refused,
+  `participation_changes_in_step` — and hands them with the key, the
   participants' attributes and the caller's `rules` to an engine of the
   `energy_sharing` kind ([packages/connectors/README.md](../../packages/connectors/README.md#programs-in-any-language));
 - a participant with no metered series of its own (a study, a scenario)
@@ -76,7 +79,7 @@ await settleSharing(db, {
 Refusals before an engine starts: `project_not_found`, `period_empty`,
 `period_misaligned`, `key_required`, `key_changes_in_period`,
 `key_outside_period`, `key_invalid`, `engine_kind_unsupported`,
-`consent_missing`, `participants_missing`, `series_incomplete`, `series_sources_overlap`; after it,
+`consent_missing`, `participants_missing`, `participation_changes_in_step`, `series_incomplete`, `series_sources_overlap`; after it,
 `settlement_exceeds_physics`; then the engine's own
 (`key_unknown`, `rule_unknown`…), passed on as they come.
 [`packages/connectors/sharing-example`](../../packages/connectors/sharing-example/README.md) shares
@@ -98,13 +101,14 @@ overlap (`consent_already_given`).
 - `community.revoke_consent(consent, at, reason, revoked_by)` — refuses
   `consent_not_found`, `consent_already_closed`, `consent_revoked_before_given`;
 - `community.consents_missing(project, purpose, from, to)` — the participants
-  taking part over a period without a consent covering it. A participant
+  taking part in a period without a consent covering the days of it they take
+  part in. A participant
   takes part from its `join_date` to its `leave_date` included, days in its
   time zone (UTC when it has none), and the settlement reads its participants
   the same way.
 
 `settleSharing()` refuses `consent_missing`, naming them, the participants
-without a consent to `sharing` over the period where `sharing_consent_required`
+without a consent to `sharing` over their part of the period where `sharing_consent_required`
 is true for them: a default of their pack, or an attribute of their project
 or organisation — data, never code.
 
