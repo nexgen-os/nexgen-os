@@ -198,6 +198,11 @@ with its power from `battery_c_rate` and its efficiency from
 | `net_present_value` | the greatest net present value of the savings of a year less its operating cost over `battery_lifetime` years at `discount_rate`, less the capex; none when no capacity has a positive one (`reason`). With a discount rate of 0 it is the net benefit the rule taken from maximised, times the lifetime |
 | `max_power` | the smallest capacity giving the lowest peak of offtake, the battery run for peak shaving under `peakThresholdKw` |
 
+The rates of a point are those of the place or the project with every
+battery it has, the one sized and those already there, over the whole of
+what it produces and consumes; the energy the point serves, its savings and
+its cost are those of the battery sized alone.
+
 When `battery_end_of_life_capacity` and `battery_lifetime` are both said,
 the capacity fades linearly from full in the first year to that share after
 the last, each year counted at its start and dispatched again at what is

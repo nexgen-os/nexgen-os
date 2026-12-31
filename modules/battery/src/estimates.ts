@@ -476,6 +476,7 @@ export interface SizeRequest extends PeriodRequest {
 export interface SizePoint {
   capacity_kwh: number;
   discharge_kwh: number;
+  /** Of the perimeter with this battery and those it already has, over all it produces and all it consumes. */
   self_consumption_rate: number | null;
   self_sufficiency: number | null;
   peak_kw: number;
@@ -548,6 +549,16 @@ export async function size(db: Db, request: SizeRequest): Promise<SizeResult> {
   // What the batteries already there leave.
   const chain = dispatchChain(read.flows, existing.map((b) => b.battery));
   const left: Flows = chain.length ? { ...read.flows, production: chain.at(-1)!.injection, consumption: chain.at(-1)!.offtake } : read.flows;
+  // The rates of a point are those of the perimeter with every battery it has: what the ones already
+  // there keep of its production counts, over the whole of what it produces and consumes.
+  const total = (values: number[]) => values.reduce((s, v) => s + v, 0);
+  const produced = total(read.flows.production);
+  const consumed = total(read.flows.consumption);
+  const kept = total(chain.map((d, n) => {
+    const seen = n === 0 ? read.flows : { ...read.flows, production: chain[n - 1].injection, consumption: chain[n - 1].offtake };
+    return indicators(seen, existing[n].battery, d).self_consumed_with_kwh;
+  }));
+  const rate = (k: Indicators, of: number) => (of > 0 ? round(Math.min((kept + k.self_consumed_with_kwh) / of, 1), 9) : null);
 
   const { kind, id } = request.perimeter;
   const need = async (property: string) => {
@@ -653,8 +664,8 @@ export async function size(db: Db, request: SizeRequest): Promise<SizeResult> {
     curve.push({
       capacity_kwh: round(capacity, 3),
       discharge_kwh: k.discharge_kwh,
-      self_consumption_rate: k.self_consumption_rate_with,
-      self_sufficiency: k.self_sufficiency_with,
+      self_consumption_rate: rate(k, produced),
+      self_sufficiency: rate(k, consumed),
       peak_kw: k.peak_with_kw,
       savings_per_year: perYear,
       opex_per_year: opexPerYear,

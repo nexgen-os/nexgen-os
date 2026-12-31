@@ -141,7 +141,7 @@ describe('dispatch() on a participant\'s place', () => {
     expect(r.savings).toBe(2.5);
     const e = await one<{ device_id: string; participant_id: string | null; provenance: string; inputs: any; results: any; organisation_id: string }>(
       db, 'select * from battery.estimates where id = $1', [r.estimateId]);
-    expect([e.device_id, e.participant_id, e.organisation_id, e.provenance]).toEqual([battery, null, org, 'battery-dispatch-0.3.5']);
+    expect([e.device_id, e.participant_id, e.organisation_id, e.provenance]).toEqual([battery, null, org, 'battery-dispatch-0.3.6']);
     expect(e.inputs.period).toEqual({ from: FROM, to: TO, step: '01:00:00', intervals: 24 });
     expect(e.inputs.battery.usable_capacity_kwh).toEqual({ value: 10, level: 'device' });
     expect(e.inputs.prices.read.energy_price_household).toMatchObject({ value: 200, level: 'organisation' });
@@ -534,6 +534,20 @@ describe('size()', () => {
     // Four hours at 3 kW around midnight UTC, 1 kWh above in each: 4 kWh to serve, 4 / √0.9 to hold, not the half of one day.
     const night = await sized('A night shift', two({ 22: 3, 23: 3, 24: 3, 25: 3 }));
     expect(night.recommended).toMatchObject({ capacity_kwh: 4.216, peak_kw: 2 });
+  });
+
+  it('gives the rates of the place with the batteries it already has', async () => {
+    const project = await insert(db, 'projects', { organisation_id: org, name: 'One more', country: 'BE' });
+    const id = await place(project, 'With a battery');
+    await series('participant', id, 'production_energy', SUN);
+    await series('participant', id, 'consumption_energy', EVENING);
+    await newBattery(id, 'The first one', { usable_capacity_kwh: 10, round_trip_efficiency: 1 });
+    // The first battery serves 10 of the 12 kWh of the evening and leaves 2 in its last hour, where 2 kWh more give 1 kW.
+    const r = await size(db, { perimeter: { kind: 'participant', id }, from: FROM, to: TO, criterion: 'self_sufficiency' });
+    expect(r.recommended!.capacity_kwh).toBe(2);
+    expect(r.recommended!.discharge_kwh).toBeCloseTo(1, 6);
+    expect(r.recommended!.self_sufficiency).toBeCloseTo(11 / 12, 6);
+    expect(r.recommended!.self_consumption_rate).toBeCloseTo(11 / 16, 6);
   });
 
   it('says when the period is under a year, whose season weighs on what it recommends', async () => {
