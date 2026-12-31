@@ -12,7 +12,7 @@ command line, the MCP server and the Python client it is the start of the
 line or of the `error` they report. A named refusal is fixed, never retried
 as it is.
 
-This page lists the 343 names the schema of the core and of the modules raise, from
+This page lists the 344 names the schema of the core and of the modules raise, from
 their migrations. "What it says" is the text after the name, `…` standing
 for the value the database puts in at the time. The refusals of a format
 library, a connector, an engine and the command line are named in their
@@ -27,7 +27,7 @@ own README.
 - [Module `community`](#module-community) — 13
 - [Module `consumption`](#module-consumption) — 6
 - [Module `energy_contracts`](#module-energy_contracts) — 18
-- [Module `flexibility`](#module-flexibility) — 35
+- [Module `flexibility`](#module-flexibility) — 36
 - [Module `forecast`](#module-forecast) — 11
 - [Module `grid`](#module-grid) — 28
 - [Module `heat`](#module-heat) — 12
@@ -324,6 +324,7 @@ own README.
 | `delivery_values_required` | `flexibility.settle()` | … of … intervals of … have a value from … to …<br>… of … intervals of … have a whole value from … to … |
 | `device_not_flexible` | `flexibility.activate()`, `flexibility.device_asked_kwh()`, `flexibility.monthly()` | … has no row in flexibility.devices |
 | `device_not_found` | `flexibility.device_cost()`, `flexibility.devices_organisation()` | … |
+| `device_retired` | `flexibility.activate()` | … was removed on … |
 | `direction_invalid` | `flexibility.activate()`, `flexibility.device_asked_kwh()`, `flexibility.device_cost()` | … |
 | `household_limit_exceeded` | `flexibility.activations_household()`, `flexibility.activations_power()` | … kW asked … of … from … to …, its household allows … kW<br>… kW asked … of … from … to …, … kW already asked of the … kW its household allows |
 | `module_required` | `flexibility.activate()`, `flexibility.device_cost()` | an activation is a command of the actions module, which is not installed<br>the cost of flexibility reads the price of the household as the kpis module does, which is not installed |

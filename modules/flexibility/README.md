@@ -102,6 +102,16 @@ from flexibility.power_down_available('<production series>', '2026-06-01T06:00:0
   `offer_devices`: what it was asked and delivered stays its history, and a
   household that comes back is not asked again.
 
+- A device taken out is asked nothing. From the day of its removal
+  (`devices.removal_date`, by `retire_device()` or `replace_device()`),
+  `participation_gaps()` names it as it names a household that left: it no
+  longer counts in the capacity, the forecast and the quarter hours of the
+  offers that pool it, an order on them is split over the others, an
+  activation under an offer is refused `activation_outside_participation`
+  and one outside any offer `device_retired`. The commands still waiting of
+  its activations that end after that day starts are dismissed, each saying
+  why. The device that replaces it is pooled by whoever offers.
+
 - A household says what its devices give, and every order respects it.
   On its device, with the consent it already gives and withdraws
   (`account.consent`), the account of a participant writes the most power
@@ -176,7 +186,7 @@ select flexibility.offer_device_kw('<offer>', '<battery>', '2026-06-01T18:00:00Z
 ```
 
 - `flexibility.offer_capacity(offer)`: the power an offer can give in its
-  direction now, kW — the sum over its devices of what the offer may ask of
+  direction now, kW — the sum over its devices that take part now of what the offer may ask of
   each (`offer_device_kw()`: the lesser of what the offer allows, what the
   device declares in that direction and what its household allows now);
   null when one device says none of the three, zero without a device; with the number
@@ -189,7 +199,7 @@ select devices, capacity_kw, volume_kw from flexibility.offer_capacity('<offer>'
 
 - `flexibility.offer_capacity_by_type(offer)`: the same power, device type
   by device type (`devices.device_type`) — per type, the number of devices
-  the offer pools and the sum of what it may ask of each now (kW), null when
+  the offer pools that take part now and the sum of what it may ask of each now (kW), null when
   one device of the type says none of the three. Its rows sum to
   `offer_capacity()`, which reads them: so many charging points, so many
   batteries, so many heat pumps, and what each kind can give, the figure the

@@ -1302,6 +1302,65 @@ describe('an offer of a group', () => {
     await db.query(`update participants set join_date = null where id = $1`, [street]);
   });
 
+  it('no longer counts nor asks a device that is taken out, its history kept', async () => {
+    // House 1 adds a battery; an offer of the group in five days pools it with that of House 2, 3 kW each.
+    const now = new Date();
+    const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 5));
+    const date = (offset: number) => new Date(day.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
+    const hour = (h: number) => new Date(day.getTime() + h * 3_600_000).toISOString();
+    const battery = await device(houses[0], 'Battery to replace');
+    const offer = (await one<{ id: string }>(db,
+      `insert into flexibility.offers (participant_id, product_code, direction, window_start, window_end, volume_kw, price_per_mwh, status)
+       values ($1, 'zz_reserve_down', 'down', $2, $3, 6, 120, 'accepted') returning id`, [group, hour(18), hour(19)])).id;
+    await db.query(`insert into flexibility.offer_devices (offer_id, device_id) values ($1, $2), ($1, $3)`, [offer, battery, batteries[1]]);
+    const capacity = async () => {
+      const r = await one<{ devices: number; kw: number }>(db, 'select devices, capacity_kw::float8 kw from flexibility.offer_capacity($1)', [offer]);
+      return [r.devices, r.kw];
+    };
+    const forecast = async () => (await db.query<{ devices: number; kw: number }>(
+      `select devices, capacity_kw::float8 kw from flexibility.offer_forecast($1, '30 minutes') order by bucket`, [offer])).rows.map((r) => [r.devices, r.kw]);
+    const commands = async (id: string) => (await db.query<{ status: string; notes: string | null }>(
+      `select c.status, c.notes from flexibility.activations a join actions.actions c on c.id = a.command_id where a.device_id = $1 order by a.start_at`, [id])).rows;
+    expect(await capacity()).toEqual([2, 6]);
+    expect(await forecast()).toEqual([[2, 6], [2, 6]]);
+    await db.query(`select * from flexibility.activate_offer($1, $2, $3, 4, null, 'balance_responsible', 'GONE-1')`, [offer, hour(18), hour(18.5)]);
+    // Asked outside an offer too, the day before.
+    await db.query(`select flexibility.activate($1, 'down', $2, $3, 1)`, [battery, hour(-6), hour(-5)]);
+    expect((await commands(battery)).map((c) => c.status)).toEqual(['proposed', 'proposed']);
+
+    // Its removal is planned for the day after the window: it is there until then.
+    await db.query(`update devices set status = 'removed', removal_date = $2 where id = $1`, [battery, date(1)]);
+    expect(await forecast()).toEqual([[2, 6], [2, 6]]);
+    expect((await commands(battery)).map((c) => c.status)).toEqual(['proposed', 'proposed']);
+    // Taken out on the day of the window: what it was asked for that day is dismissed, not what comes before.
+    await db.query(`update devices set removal_date = $2 where id = $1`, [battery, date(0)]);
+    const after = await commands(battery);
+    expect(after.map((c) => c.status)).toEqual(['proposed', 'dismissed']);
+    expect(after[1]!.notes).toContain(`Battery to replace is taken out on ${date(0)}`);
+    expect(await capacity()).toEqual([2, 6]);
+    expect(await forecast()).toEqual([[1, 3], [1, 3]]);
+    expect((await commands(batteries[1])).at(-1)!.status).toBe('proposed');
+
+    // Taken out today: gone from the capacity of now, from every order, and asked of nobody.
+    await db.query(`update devices set removal_date = day_at('device', id, now()) where id = $1`, [battery]);
+    expect((await commands(battery)).map((c) => c.status)).toEqual(['dismissed', 'dismissed']);
+    expect(await capacity()).toEqual([1, 3]);
+    const split = await db.query<{ device_id: string }>(
+      `select device_id from flexibility.activate_offer($1, $2, $3, 3, null, 'balance_responsible', 'GONE-2')`, [offer, hour(18.5), hour(19)]);
+    expect(split.rows.map((r) => r.device_id)).toEqual([batteries[1]]);
+    expect(await refusal(() => db.query(`select flexibility.activate($1, 'down', $2, $3, 1, null, null, null, 'person', $4)`, [battery, hour(18.5), hour(19), offer])))
+      .toBe('activation_outside_participation');
+    expect(await refusal(() => db.query(`select flexibility.activate($1, 'down', $2, $3, 1)`, [battery, hour(18.5), hour(19)]))).toBe('device_retired');
+  });
+
+  it('counts now only the households that take part now', async () => {
+    const capacity = async () => (await one<{ devices: number; kw: number }>(db, 'select devices, capacity_kw::float8 kw from flexibility.offer_capacity($1)', [pooled]));
+    expect(await capacity()).toEqual({ devices: 2, kw: 6 });
+    await db.query(`update participants set leave_date = '2026-05-31' where id = $1`, [houses[0]]);
+    expect(await capacity()).toEqual({ devices: 1, kw: 3 });
+    await db.query(`update participants set leave_date = null where id = $1`, [houses[0]]);
+  });
+
   it('is no longer asked of a household that moves to another group, its history kept', async () => {
     // An offer of the group in four days, 5 kW downwards from 18:00 to 19:00;
     // one order on it, 2 kW of each battery.

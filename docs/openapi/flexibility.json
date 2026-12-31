@@ -25,7 +25,7 @@
       "post": {
         "operationId": "flexibility.activate",
         "summary": "flexibility.activate()",
-        "description": "An activation of a flexible device: its direction (up or down), its start and end, the power asked (kW), who asked, in which role, with which reference, and the offer it is asked under, if any. Checked against what the device declares (power up or down, minimum step, shortest and longest activation, the notice it needs from the moment it is asked to its start) and against its offer (accepted, one of its devices, its direction, inside its window), kept in flexibility.activations, and carried out as a command of the actions module on the setpoint series of power of the device at its start (actions.command(), source ref flexibility.activations:<id>). Refuses device_not_flexible, module_required, direction_invalid, activation_period_invalid, activation_duration_invalid, activation_notice_short, activation_power_invalid, activation_step_invalid, offer_not_accepted, activation_outside_offer, and what actions.command() refuses. Returns its id.",
+        "description": "An activation of a flexible device: its direction (up or down), its start and end, the power asked (kW), who asked, in which role, with which reference, and the offer it is asked under, if any. Checked against what the device declares (power up or down, minimum step, shortest and longest activation, the notice it needs from the moment it is asked to its start) and against its offer (accepted, one of its devices, its direction, inside its window), kept in flexibility.activations, and carried out as a command of the actions module on the setpoint series of power of the device at its start (actions.command(), source ref flexibility.activations:<id>). Refuses device_not_flexible, device_retired (a device taken out before it ends), module_required, direction_invalid, activation_period_invalid, activation_duration_invalid, activation_notice_short, activation_power_invalid, activation_step_invalid, offer_not_accepted, activation_outside_offer, and what actions.command() refuses. Returns its id.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -617,7 +617,7 @@
       "post": {
         "operationId": "flexibility.offer_capacity",
         "summary": "flexibility.offer_capacity()",
-        "description": "The power an offer can give in its direction now, kW: the sum over the devices it pools of what the offer may ask of each (flexibility.offer_device_kw(): the lesser of offer_devices.max_kw, what the device declares in that direction and what its household allows now); null when one device says none of the three; zero without a device. With the number of devices and the volume offered. The sum of the rows of flexibility.offer_capacity_by_type(). Read each time, stored nowhere. Refuses offer_not_found (also for an offer the person cannot read).",
+        "description": "The power an offer can give in its direction now, kW: the sum over the devices it pools that take part now (flexibility.participation_gaps()) of what the offer may ask of each (flexibility.offer_device_kw(): the lesser of offer_devices.max_kw, what the device declares in that direction and what its household allows now); null when one device says none of the three; zero without a device. With the number of these devices and the volume offered. The sum of the rows of flexibility.offer_capacity_by_type(). Read each time, stored nowhere. Refuses offer_not_found (also for an offer the person cannot read), time_zone_required (a period without a time zone).",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -685,7 +685,7 @@
       "post": {
         "operationId": "flexibility.offer_capacity_by_type",
         "summary": "flexibility.offer_capacity_by_type()",
-        "description": "The power an offer can give in its direction now, device type by device type (devices.device_type): per type, the number of devices it pools and the sum of what the offer may ask of each (flexibility.offer_device_kw(): the lesser of offer_devices.max_kw, what the device declares in that direction and what its household allows now), kW; null when one device of the type says none of the three. No row without a device. A figure of the pool, never a household, read by whoever reads the offer (offer_read(): data.read or flexibility.read), as its owner; offer_capacity() sums its rows. Read each time, stored nowhere. Refuses offer_not_found (also for an offer the person cannot read).",
+        "description": "The power an offer can give in its direction now, device type by device type (devices.device_type): per type, the number of devices it pools that take part now (flexibility.participation_gaps()) and the sum of what the offer may ask of each (flexibility.offer_device_kw(): the lesser of offer_devices.max_kw, what the device declares in that direction and what its household allows now), kW; null when one device of the type says none of the three. No row without a device. A figure of the pool, never a household, read by whoever reads the offer (offer_read(): data.read or flexibility.read), as its owner; offer_capacity() sums its rows. Read each time, stored nowhere. Refuses offer_not_found (also for an offer the person cannot read), time_zone_required (a period without a time zone).",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -1775,7 +1775,7 @@
       "post": {
         "operationId": "flexibility.participation_gaps",
         "summary": "flexibility.participation_gaps()",
-        "description": "The participants that do not take part when a device is asked from a start to an end under an offer of a participant: the participant of the device, and each group between it and the one that offers, whose join_date is after the day it starts or whose leave_date is before the day it ends, in its time zone (a group has no place: that of the participant of the device), the leave day included (held true); and the participant of the device when the one that offers no longer holds it, moved to another group (held false). Empty when all take part. Refuses time_zone_required for a period without a time zone.",
+        "description": "The participants that do not take part when a device is asked from a start to an end under an offer of a participant: the participant of the device, and each group between it and the one that offers, whose join_date is after the day it starts or whose leave_date is before the day it ends, in its time zone (a group has no place: that of the participant of the device), the leave day included (held true); and the participant of the device when the one that offers no longer holds it, moved to another group (held false). And the device itself, by its name, from the day it is taken out (devices.removal_date), its last day as leave_date (held true). Empty when all take part. Refuses time_zone_required for a period without a time zone.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
