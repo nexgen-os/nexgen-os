@@ -31,6 +31,7 @@ const SINCE_0_4_0 = [
   'modules/community/supabase/migrations/0009_rules_on_the_day_of_the_place.sql',
   'modules/community/supabase/migrations/0011_the_consent_of_the_days_taken_part.sql',
   'modules/community/supabase/migrations/0012_an_unknown_is_not_decided.sql',
+  'modules/community/supabase/migrations/0013_a_consent_renewed.sql',
 ];
 
 let old: string;

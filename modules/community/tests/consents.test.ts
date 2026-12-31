@@ -68,12 +68,12 @@ describe('the consent of a participant', () => {
 });
 
 describe('who a project still has to ask', () => {
-  it('is every participant taking part in the period without one consent over all its days in it', async () => {
-    // The school joins in June and gave none; the bakery holds two, one after the other.
+  it('is every participant taking part in the period without a consent over all its days in it', async () => {
+    // The school joins in June and gave none; the bakery holds two, the second from the instant the first closed.
     expect(await missing('2026-02-01T00:00:00Z', '2026-03-01T00:00:00Z')).toEqual([]);
     expect(await missing('2026-05-01T00:00:00Z', '2026-06-01T00:00:00Z')).toEqual([]);
     expect(await missing('2026-06-01T00:00:00Z', '2026-07-01T00:00:00Z')).toEqual(['School']);
-    expect(await missing('2026-03-01T00:00:00Z', '2026-05-01T00:00:00Z')).toEqual(['Bakery']);
+    expect(await missing('2026-03-01T00:00:00Z', '2026-05-01T00:00:00Z')).toEqual([]);
     // The bakery joined and consented on 1 January: December asks nothing of it.
     expect(await missing('2025-12-01T00:00:00Z', '2026-02-01T00:00:00Z')).toEqual([]);
     await give(school, 'sharing', '2026-06-15T00:00:00Z');
@@ -100,5 +100,17 @@ describe('who a project still has to ask', () => {
     const consent = (await one<{ id: string }>(db, 'select id from community.consents where participant_id = $1', [overseas])).id;
     await revoke(consent, '2026-09-20T07:00:00Z');
     expect(await missing('2026-09-01T00:00:00Z', '2026-10-01T00:00:00Z')).toEqual(['Overseas']);
+  });
+  it('counts a consent renewed without a gap as held all along, and one renewed a day later as missing', async () => {
+    const consented = (await one<{ id: string }>(db, `select join_project($1, 'Library', '{"country": "NL"}', p_join_date => '2026-10-01', p_time_zone => 'UTC') id`, [project])).id;
+    const first = await give(consented, 'sharing', '2026-10-01T00:00:00Z');
+    await revoke(first, '2026-11-01T00:00:00Z');
+    expect(await missing('2026-10-15T00:00:00Z', '2026-11-15T00:00:00Z')).toEqual(['Library']);
+    const second = await give(consented, 'sharing', '2026-11-01T00:00:00Z');
+    expect(await missing('2026-10-15T00:00:00Z', '2026-11-15T00:00:00Z')).toEqual([]);
+    await revoke(second, '2026-12-01T00:00:00Z');
+    await give(consented, 'sharing', '2026-12-02T00:00:00Z');
+    expect(await missing('2026-10-15T00:00:00Z', '2026-12-01T00:00:00Z')).toEqual([]);
+    expect(await missing('2026-10-15T00:00:00Z', '2026-12-15T00:00:00Z')).toEqual(['Library']);
   });
 });
