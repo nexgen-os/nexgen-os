@@ -54,6 +54,19 @@ describe('the installed power of a participant and a project', () => {
     expect(Number(await power(farm, '2024-06-01'))).toBe(120.5);
   });
 
+  it('is that of the devices there on the day, and of those planned', async () => {
+    const mill = await participant(db, { organisation_id: org, name: 'Mill', country: 'ES', city: 'Sevilla' });
+    const panels = await insert(db, 'devices', { organisation_id: org, participant_id: mill, name: 'Panels', device_type: 'solar', rated_power_kw: 10, status: 'in_service', installation_date: '2025-06-01' });
+    expect(await power(mill, '2025-05-01')).toBeNull();
+    expect(Number(await power(mill, '2025-07-01'))).toBe(10);
+    // Replaced: one or the other.
+    await db.query(`select replace_device($1, '2026-02-01')`, [panels]);
+    expect(Number(await power(mill, '2026-01-15'))).toBe(10);
+    expect(Number(await power(mill, '2026-03-01'))).toBe(10);
+    await insert(db, 'devices', { organisation_id: org, participant_id: mill, name: 'A study', device_type: 'solar', rated_power_kw: 7, status: 'planned', installation_date: '2099-01-01' });
+    expect(Number(await power(mill, '2026-03-01'))).toBe(17);
+  });
+
   it('is what parameter_of() answers, before any attribute declared by hand', async () => {
     await db.query(`select set_attribute('participant', $1, 'installed_power', '25'::jsonb)`, [school]);
     const p = await parameter('participant', school);

@@ -765,3 +765,66 @@ describe('the light of several roofs of a project', () => {
     expect((await ratio('participant', some)).variables.irradiation).toBeCloseTo(5000, 6);
   });
 });
+
+describe('the power of a place that changes', () => {
+  // Eight hours of light, W/m², on a day; what `kwp` gives of it at 80 %.
+  const DAYS: Array<[string, number]> = [['2025-06-01', 500], ['2026-01-10', 250], ['2026-07-10', 750]];
+  const hoursOf = (day: string) => Array.from({ length: 8 }, (_, h) => `${day}T${String(8 + h).padStart(2, '0')}:00:00.000Z`);
+  const place = async (name: string, devices: Array<Record<string, unknown>>, kwp: number[]) => {
+    const site = await insert(db, 'projects', { organisation_id: org, name, country: 'ZZ' });
+    const id = await insert(db, 'participants', { organisation_id: org, project_id: site, name, country: 'ZZ', time_zone: 'UTC' });
+    for (const d of devices) await insert(db, 'devices', { organisation_id: org, participant_id: id, name: 'Panels', device_type: 'solar', status: 'in_service', ...d });
+    await storeObject('participant', id, {
+      production_energy: DAYS.flatMap(([day, light], i) => (kwp[i] ? hoursOf(day).map((t) => [t, (0.8 * kwp[i] * light) / 1000] as [string, number]) : [])),
+      poa_irradiance: DAYS.flatMap(([day, light]) => hoursOf(day).map((t) => [t, light] as [string, number])),
+    });
+    return { id, site };
+  };
+  const over = async (kind: string, id: string, indicator: string, year: number, granularity: string | null = null) => (await one<{ m: any }>(
+    db, `select kpis.measure($1, $2, $3, $4, $5, $6) m`, [kind, id, indicator, `${year}-01-01T00:00:00Z`, `${year + 1}-01-01T00:00:00Z`, granularity])).m;
+  const both = async (id: string, year: number) => [
+    (await over('participant', id, 'specific_yield', year)).total.value, (await over('participant', id, 'performance_ratio', year)).total.value];
+
+  it('is that of the devices there: panels added a year later say nothing of the year before', async () => {
+    const { id, site } = await place('Extended', [{ rated_power_kw: 10, installation_date: '2024-05-01' }, { rated_power_kw: 10, installation_date: '2026-04-01' }], [10, 10, 20]);
+    // 32 kWh of 10 kWp under 4 kWh/m².
+    const [yield2025, ratio2025] = await both(id, 2025);
+    expect(yield2025).toBeCloseTo(3.2, 9);
+    expect(ratio2025).toBeCloseTo(0.8, 9);
+    // 16 + 96 kWh; 10 kWp for 90 days and 20 for 275, and the light each received: 10 x 2 + 20 x 6.
+    const [yield2026, ratio2026] = await both(id, 2026);
+    expect(yield2026).toBeCloseTo(112 / ((10 * 90 + 20 * 275) / 365), 9);
+    expect(ratio2026).toBeCloseTo(0.8, 9);
+    expect((await over('project', site, 'performance_ratio', 2026)).total.value).toBeCloseTo(0.8, 9);
+    // Month by month, each at the power of its days.
+    const months = (await over('participant', id, 'specific_yield', 2026, '1 month')).buckets;
+    expect(months.map((b: any) => b.variables.installed_power)).toEqual([10, 10, 10, 20, 20, 20, 20, 20, 20, 20, 20, 20]);
+    expect(months[0].value).toBeCloseTo(1.6, 9);
+    expect(months[6].value).toBeCloseTo(4.8, 9);
+  });
+
+  it('is that of the days it has one, the year a plant opens or closes', async () => {
+    const opened = await place('Opened', [{ rated_power_kw: 10, installation_date: '2026-04-01' }], [0, 0, 10]);
+    const [firstYield, firstRatio] = await both(opened.id, 2026);
+    expect(firstYield).toBeCloseTo(4.8, 9);
+    // The light of January fell on no panel.
+    expect(firstRatio).toBeCloseTo(0.8, 9);
+    const closed = await place('Closed', [{ rated_power_kw: 10, installation_date: '2020-04-01', removal_date: '2026-04-01', status: 'removed' }], [10, 10, 0]);
+    const [lastYield, lastRatio] = await both(closed.id, 2026);
+    expect(lastYield).toBeCloseTo(1.6, 9);
+    expect(lastRatio).toBeCloseTo(0.8, 9);
+  });
+
+  it('counts a system or the one that replaced it, never both', async () => {
+    const { id } = await place('Replaced', [
+      { rated_power_kw: 10, installation_date: '2015-01-01', removal_date: '2026-04-01', status: 'removed' },
+      { rated_power_kw: 12, installation_date: '2026-04-01' }], [10, 10, 12]);
+    expect((await both(id, 2025))[1]).toBeCloseTo(0.8, 9);
+    expect((await both(id, 2026))[1]).toBeCloseTo(0.8, 9);
+  });
+
+  it('is what is described where nothing is dated, or is still planned', async () => {
+    const { id } = await place('Undated', [{ rated_power_kw: 10 }, { rated_power_kw: 10, status: 'planned', installation_date: '2030-01-01' }], [20, 20, 20]);
+    expect(await both(id, 2025)).toEqual([expect.closeTo(3.2, 9), expect.closeTo(0.8, 9)]);
+  });
+});

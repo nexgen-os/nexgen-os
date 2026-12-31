@@ -2258,7 +2258,7 @@
       "post": {
         "operationId": "nexgen.installed_power",
         "summary": "nexgen.installed_power()",
-        "description": "The installed power of a participant or of a project at a moment, in kW: the sum of the rated powers of the electricity-producing devices (type generator and its refinements) behind the participant, or behind the participants of the project, that are not removed at that moment. A planned device counts: a project under study describes what will be installed. Null when no such device carries a power.",
+        "description": "The installed power of a participant or of a project at a moment, in kW: the sum of the rated powers of the electricity-producing devices (type generator and its refinements) behind the participant, or behind the participants of the project, that are there at that moment: from the day of their installation to that of their removal, at their place; one without a date is. A planned device counts, whatever its date: a project under study describes what will be installed. Null when no such device carries a power.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
@@ -3313,7 +3313,7 @@
       "post": {
         "operationId": "nexgen.parameter_changes",
         "summary": "nexgen.parameter_changes()",
-        "description": "The moments within a period, its bounds excluded, at which a value parameter_of() may read for an object starts or ends: the attributes of the object, its parents and its organisation, and what its country decides, by the days of the place. What a condition of the pack reads and the days devices are removed count too: between two of them a parameter holds one value.",
+        "description": "The moments within a period, its bounds excluded, at which a value parameter_of() may read for an object starts or ends: the attributes of the object, its parents and its organisation, and what its country decides, by the days of the place. What a condition of the pack reads and the days devices are installed and removed count too: between two of them a parameter holds one value.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

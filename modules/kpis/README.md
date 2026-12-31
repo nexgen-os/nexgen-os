@@ -78,7 +78,8 @@ A variable reads one of two things:
   (`read`), with the price series read (`prices`).
 - `{"parameter": "<attribute type>"}`: `parameter_of()` of the object at the
   start of each bucket, and from the day it changes within one for an
-  additive figure (below) — its own attribute, its parents', its
+  additive figure (below); the installed power as the last rule of the
+  figures says — its own attribute, its parents', its
   organisation's, then the region's and the country's of its pack; for a
   project, its own country's. A factor or a price is never a literal of a
   formula.
@@ -152,7 +153,7 @@ Refusals: `indicator_unknown`, `indicator_not_applicable`, `period_invalid`,
 `parameter_of()` (`parameter_missing`, `parameter_not_decided`),
 `resample()` and `store()` refuse.
 
-## Two rules of the figures
+## Three rules of the figures
 
 - **A rate over a period is the formula over the period's amounts**, never
   the mean of the rates of its months: a self-consumption rate of 3/4 in
@@ -166,6 +167,13 @@ Refusals: `indicator_unknown`, `indicator_not_applicable`, `period_invalid`,
   the amounts of the whole bucket and the parameters of its start. An
   indicator that averages a variable, or has a term no amount carries (a
   subscription), reads its parameters at the start of the bucket.
+- **A yield is read at the power that gave it.** A device counts in the
+  installed power from the day it is installed to the day it is removed.
+  Over a period in which that power changes, `performance_ratio` reads the
+  power its light fell on — a plant opened in April owes nothing to the sun
+  of January — and `specific_yield`, which reads no light, the mean over the
+  days the place has a power: 10 kWp until the end of June and 20 kWp from
+  July are 15 over the year.
 
 ## The indicators it publishes
 

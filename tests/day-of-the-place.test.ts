@@ -126,6 +126,11 @@ describe('the moments a parameter may change', () => {
       await insert(db, 'devices', { organisation_id: org, participant_id: mill, name: `Panels ${removed}`, device_type: 'solar', rated_power_kw: 5, removal_date: removed, status: removed ? 'removed' : 'in_service' });
     }
     expect(await changes('installed_power')).toEqual(['2025-05-31T22:00:00.000Z']);
+    // The day one is installed too, not the one a device is planned for.
+    for (const [day, status] of [['2025-03-01', 'in_service'], ['2025-04-01', 'planned']]) {
+      await insert(db, 'devices', { organisation_id: org, participant_id: mill, name: `Panels of ${day}`, device_type: 'solar', rated_power_kw: 5, installation_date: day, status });
+    }
+    expect(await changes('installed_power')).toEqual(['2025-02-28T23:00:00.000Z', '2025-05-31T22:00:00.000Z']);
     await db.query(`delete from defaults where attribute_type = 'electricity_excise'`);
     await db.query(`delete from attributes where source = 'the project'`);
   });
@@ -166,6 +171,10 @@ describe('what is computed with it', () => {
     const power = (at: string) => everywhere(async () => (await one<{ p: string | null }>(db, 'select installed_power($1, $2) p', [old, at])).p);
     expect(Number(await power('2025-05-31T21:59:59Z'))).toBe(5);
     expect(await power('2025-05-31T22:00:00Z')).toBeNull();
+    // Its successor counts from that same moment.
+    await insert(db, 'devices', { organisation_id: org, participant_id: old, name: 'New PV', device_type: 'solar', rated_power_kw: 8, installation_date: '2025-06-01', status: 'in_service' });
+    expect(Number(await power('2025-05-31T21:59:59Z'))).toBe(5);
+    expect(Number(await power('2025-05-31T22:00:00Z'))).toBe(8);
   });
 
   it('the injection of a period is paid by the contract in force on its first day', async () => {
