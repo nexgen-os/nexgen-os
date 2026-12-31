@@ -92,6 +92,18 @@ describe('sessions from the logs of two stations', () => {
     expect((await one<{ m: Record<string, unknown> }>(db, 'select metadata->\'boot\' m from charging.devices where id = $1', [ac])).m).toMatchObject({ vendor: 'ExampleVendor', model: 'AC22-2' });
   });
 
+  it('keeps the current a vehicle draws, not the one the station offers beside it', async () => {
+    // 16 A offered, 10 drawn, read at the same instant, the offer last.
+    const sampledValue = [
+      { value: '10', measurand: 'Current.Import', unit: 'A' }, { value: '16', measurand: 'Current.Offered', unit: 'A' }, { value: '16', measurand: 'Current.Offered' },
+    ];
+    const frame = [2, 'offered', 'MeterValues', { connectorId: 2, meterValue: [{ timestamp: '2026-06-20T08:00:00Z', sampledValue }] }];
+    const r = await importStationLog(db, dc, [{ frame }], '1.6');
+    expect(r.series.map((s) => [s.quantity, s.values])).toEqual([['current', 1]]);
+    expect(r.skipped).toBe(2);
+    expect((await one<{ value: number }>(db, 'select value from series_values where series_id = $1', [r.series[0]!.seriesId])).value).toBe(10);
+  });
+
   it('records a 2.0.1 session folded from its transaction events, and completes it from a later message', async () => {
     const r = await importStationLog(db, dc, log('2.0.1'), '2.0.1');
     const s = await one<Record<string, unknown>>(db, 'select transaction_id, energy_kwh, peak_power_kw, id_token_type, vehicle from charging.sessions where id = $1', [r.sessions[0]]);

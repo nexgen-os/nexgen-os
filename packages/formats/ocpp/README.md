@@ -25,7 +25,9 @@ dependency, no connection, no clock, no database.
 the quantity that holds it (`consumption_energy` for the register of
 energy imported, `consumption_power`, `current`, `charge_level`…), whether
 it is a register or an instant, and its unit. A measurand absent from it
-(voltage, frequency, reactive power) is still read, with no quantity.
+(voltage, frequency, reactive power, and the current or the power the
+station offers, a limit rather than what the vehicle draws) is still read,
+with no quantity.
 
 ```ts
 import { readStationLog, writeSetChargingProfile, readAnswer, writeRemoteStart } from '@nexgen-os/ocpp';

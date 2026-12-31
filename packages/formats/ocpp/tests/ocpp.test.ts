@@ -51,6 +51,12 @@ describe('a station speaking OCPP 1.6J', () => {
     expect(log.readings.find((r) => r.at === '2026-06-01T08:30:00Z' && r.measurand === 'Power.Active.Import')).toMatchObject({ value: 7.36, unit: 'kW', transactionId: '4711', evseId: 1 });
     expect(MEASURANDS['Energy.Active.Import.Register']).toEqual({ quantity: 'consumption_energy', valueKind: 'cumulative', unit: 'Wh' });
     expect(MEASURANDS.Voltage).toBeUndefined();
+    // What a station offers is not what the vehicle draws: one quantity never holds both.
+    expect(MEASURANDS['Current.Offered']).toBeUndefined();
+    expect(MEASURANDS['Power.Offered']).toBeUndefined();
+    const offered = [2, 'a', 'MeterValues', { connectorId: 1, meterValue: [{ timestamp: '2026-06-01T08:15:00Z', sampledValue: [{ value: '16', measurand: 'Current.Offered' }] }] }];
+    expect(readStationLog([{ frame: offered }], '1.6').readings).toMatchObject([{ measurand: 'Current.Offered', value: 16, unit: 'A' }]);
+    expect(new Set(Object.values(MEASURANDS).map((m) => m.quantity)).size).toBe(Object.keys(MEASURANDS).length);
   });
 
   it('folds StartTransaction, its result, the meter values and StopTransaction into one session', () => {

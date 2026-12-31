@@ -162,7 +162,8 @@ export interface Reading {
  * Where a measurand goes in a model of devices and series: the quantity
  * that holds it, whether the value is a register (cumulative) or an
  * instant, and the unit symbol it is read in. A measurand absent here is
- * read and kept in the readings, with no quantity.
+ * read and kept in the readings, with no quantity: what the station offers
+ * (`Current.Offered`, `Power.Offered`) is a limit, not what the vehicle draws.
  */
 export const MEASURANDS: Record<string, { quantity: string; valueKind: 'cumulative' | 'instant'; unit: string }> = {
   'Energy.Active.Import.Register': { quantity: 'consumption_energy', valueKind: 'cumulative', unit: 'Wh' },
@@ -170,7 +171,6 @@ export const MEASURANDS: Record<string, { quantity: string; valueKind: 'cumulati
   'Power.Active.Import': { quantity: 'consumption_power', valueKind: 'instant', unit: 'W' },
   'Power.Active.Export': { quantity: 'production_power', valueKind: 'instant', unit: 'W' },
   'Current.Import': { quantity: 'current', valueKind: 'instant', unit: 'A' },
-  'Current.Offered': { quantity: 'current', valueKind: 'instant', unit: 'A' },
   SoC: { quantity: 'charge_level', valueKind: 'instant', unit: '%' },
   Temperature: { quantity: 'temperature', valueKind: 'instant', unit: '°C' },
 };
@@ -182,6 +182,9 @@ const UNIT_SYMBOLS: Record<string, string> = {
 };
 
 const DEFAULT_MEASURAND = 'Energy.Active.Import.Register';
+
+/** The unit of a value whose station names none: that of its measurand, amperes for every current. */
+const unsaidUnit = (measurand: string): string => MEASURANDS[measurand]?.unit ?? (measurand.startsWith('Current.') ? 'A' : '');
 
 /** The readings of the `meterValue` array of a MeterValues request, a StopTransaction's `transactionData` or a TransactionEvent. */
 export function readMeterValues(meterValue: unknown, version: OcppVersion): Reading[] {
@@ -200,11 +203,11 @@ export function readMeterValues(meterValue: unknown, version: OcppVersion): Read
       if (version === '1.6') {
         if (s.format === 'SignedData') continue;
         value = Number(s.value);
-        unit = str(s.unit) ?? (MEASURANDS[measurand]?.unit === 'Wh' ? 'Wh' : MEASURANDS[measurand]?.unit ?? '');
+        unit = str(s.unit) ?? unsaidUnit(measurand);
       } else {
         const u = isObject(s.unitOfMeasure) ? s.unitOfMeasure : {};
         value = Number(s.value) * 10 ** Number(u.multiplier ?? 0);
-        unit = str(u.unit) ?? (MEASURANDS[measurand]?.unit === 'Wh' ? 'Wh' : MEASURANDS[measurand]?.unit ?? '');
+        unit = str(u.unit) ?? unsaidUnit(measurand);
       }
       if (!Number.isFinite(value)) throw new Error(`value_invalid: ${String(s.value)} of ${measurand} at ${at} is not a number`);
       out.push({ at, measurand, phase: str(s.phase), location: str(s.location), context: str(s.context), value, unit: UNIT_SYMBOLS[unit] ?? unit });

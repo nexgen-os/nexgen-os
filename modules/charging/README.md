@@ -49,8 +49,8 @@ through `store()`, one per quantity and EVSE (`consumption_energy` from the
 register of energy imported, `consumption_power`, `current`,
 `charge_level`, `production_*` when a vehicle gives energy back), each
 converted from the unit the station gave to the unit of its quantity. A
-value per phase, and a measurand with no quantity (voltage, frequency), is
-counted as skipped.
+value per phase, and a measurand with no quantity (voltage, frequency, the
+current the station offers), is counted as skipped.
 
 `recordCharger(db, { organisationId, deviceId }, reading)`
 (`src/collect.ts`) writes what a charging station's connector read of a
