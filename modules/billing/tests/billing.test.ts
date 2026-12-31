@@ -64,7 +64,7 @@ afterAll(async () => {
 
 describe('billing without Ekwo OS', () => {
   it('registers the module and adds no foreign key to Ekwo', async () => {
-    expect((await one<{ v: string }>(db, `select version v from modules where code = 'billing'`)).v).toBe('0.6.0');
+    expect((await one<{ v: string }>(db, `select version v from modules where code = 'billing'`)).v).toBe('0.7.0');
     const keys = await db.query<{ conname: string }>(
       `select conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace
          join pg_class f on f.oid = c.confrelid join pg_namespace fn on fn.oid = f.relnamespace
@@ -227,6 +227,11 @@ describe('one source for each fact, without Ekwo OS: Nexgen OS holds its own', (
     await alone.query(`select add_identifier('organisation', $1, 'siren', '552081317')`, [company]);
     expect((await alone.query('select * from billing.legal_identifiers($1, $2)', ['organisation', company])).rows)
       .toEqual([{ scheme: 'siren', icd: '0002', value: '552081317', held_by: 'nexgen' }]);
+    // The number of a change of company to come, and one that ended, are not its number today.
+    await alone.query(`insert into identifiers (organisation_id, object_kind, object_id, scheme, value, valid_from, valid_to) values
+                         ($1, 'organisation', $1, 'siren', '732829320', now() + interval '1 month', null),
+                         ($1, 'organisation', $1, 'siren', '404833048', null, now() - interval '1 month')`, [company]);
+    expect((await alone.query<{ value: string }>(`select value from billing.legal_identifiers('organisation', $1)`, [company])).rows).toEqual([{ value: '552081317' }]);
     await expect(alone.query(`select * from billing.legal_identifiers('participant', $1)`, [household])).rejects.toThrow(/^kind_unknown/);
   });
 

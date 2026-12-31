@@ -546,7 +546,7 @@
       "post": {
         "operationId": "billing.legal_identifiers",
         "summary": "billing.legal_identifiers()",
-        "description": "The legal numbers of an organisation or a contact — scheme, ISO 6523 code, value, and who holds them (ekwo or nexgen) — read from Ekwo OS when the party is linked to it on this database, from the identifiers of the organisation otherwise; never from both. Refuses organisation_not_found, contact_not_found, kind_unknown.",
+        "description": "The legal numbers of an organisation or a contact — scheme, ISO 6523 code, value, and who holds them (ekwo or nexgen) — read from Ekwo OS when the party is linked to it on this database, from the identifiers the organisation holds now otherwise; never from both. Refuses organisation_not_found, contact_not_found, kind_unknown.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
