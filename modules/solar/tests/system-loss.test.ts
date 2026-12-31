@@ -90,11 +90,11 @@ describe('system_loss', () => {
   });
 
   it('takes zero as a value, not as unset', async () => {
-    await db.query(`select set_attribute('device', $1, 'system_loss', '0'::jsonb, now(), null, 'a loss counted elsewhere', 'estimated')`, [system]);
+    await db.query(`select set_attribute('device', $1, 'system_loss', '0'::jsonb, '2025-06-01T00:00:00Z', null, 'a loss counted elsewhere', 'estimated')`, [system]);
     // The year asked starts before the zero was set: the system's 5 % held then.
     await estimateYield(db, { deviceId: system, years: { from: 2023, to: 2023 } }, answering(recorded));
     expect(lossAsked()).toBe('5');
-    await estimateYield(db, { deviceId: system, years: { from: new Date().getUTCFullYear() + 1, to: new Date().getUTCFullYear() + 1 } }, answering(recorded));
+    await estimateYield(db, { deviceId: system, years: { from: 2026, to: 2026 } }, answering(recorded));
     expect(lossAsked()).toBe('0');
   });
 });
