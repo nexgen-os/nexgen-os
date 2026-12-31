@@ -35,6 +35,30 @@ describe('reading an EPW file', () => {
     expect(Object.is(valuesOf(file, 'dni')[0].value, -0)).toBe(false); // PVGIS prints -0.00 at night
   });
 
+  it('reads the offset the irradiance implies where the day runs past midnight of the file, or the date line lies between', async () => {
+    const text = await fixture('pvgis-tmy-brussels-3-days.epw');
+    // The same sun at another longitude: the header moved, the values `later` hours further down.
+    const elsewhere = (lon: number, offset: number, later: number) => {
+      const lines = text.trimEnd().split(/\r?\n/);
+      const location = lines[0]!.split(',');
+      location[7] = String(lon);
+      location[8] = String(offset);
+      const rows = lines.slice(8).map((l) => l.split(','));
+      const moved = rows.map((r, i) => [...r.slice(0, 5), ...rows[(i - later + rows.length) % rows.length]!.slice(5)].join(','));
+      return [location.join(','), ...lines.slice(1, 8), ...moved].join('\n');
+    };
+    const implied = (file: string) => readEpw(file).warnings.map((w) => w.implied_utc_offset_hours);
+    // Eight hours west of the place of the file the sun sets after midnight UTC; ten hours east it is highest at 02:00.
+    expect(implied(elsewhere(-115.65, 0, 8))).toEqual([]);
+    expect(implied(elsewhere(154.35, 0, -10))).toEqual([]);
+    // Hours in UTC under the header of the place, as PVGIS writes them.
+    expect(implied(elsewhere(-115.65, -8, 8))).toEqual([0]);
+    expect(implied(elsewhere(154.35, 10, -10))).toEqual([0]);
+    // In the hours of the place: nothing to say, on either side of the date line.
+    expect(implied(elsewhere(-115.65, -8, 0))).toEqual([]);
+    expect(implied(elsewhere(-175.65, 13, 1))).toEqual([]);
+  });
+
   it('says by name when the irradiance peaks an hour away from the header, and reads a PVGIS file at UTC when told', async () => {
     const text = await fixture('pvgis-tmy-brussels-3-days.epw');
     expect(readEpw(text).warnings).toEqual([expect.objectContaining({ code: 'time_offset_suspect', implied_utc_offset_hours: 0 })]);

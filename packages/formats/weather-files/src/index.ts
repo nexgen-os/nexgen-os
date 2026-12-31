@@ -379,21 +379,26 @@ function toWeatherFile(format: WeatherFile['format'], location: WeatherFileLocat
 /**
  * The offset the irradiance implies: the irradiance-weighted middle of the
  * hours, against the solar noon of the longitude (12 h + offset − lon/15 in
- * standard time, the equation of time averaging out over the days). Null
- * without irradiance; the header's offset when they agree within half an hour.
+ * standard time, the equation of time averaging out over the days). Both are
+ * hours of a clock: the middle is that of the directions on its dial, since
+ * a day may run past the midnight of the file, and they are at most twelve
+ * hours apart. Null without irradiance; the header's offset when they agree
+ * within half an hour.
  */
 function impliedOffset(rows: Row[], location: WeatherFileLocation): number | null {
-  let weight = 0;
-  let sum = 0;
+  const turn = (2 * Math.PI) / 24;
+  let x = 0;
+  let y = 0;
   for (const r of rows) {
     const g = r.values.ghi;
     if (g === null || g === undefined || g <= 0) continue;
-    weight += g;
-    sum += g * (r.hour - 0.5);
+    x += g * Math.cos((r.hour - 0.5) * turn);
+    y += g * Math.sin((r.hour - 0.5) * turn);
   }
-  if (weight === 0) return null;
+  if (x === 0 && y === 0) return null;
   const solarNoon = 12 + location.utc_offset_hours - location.lon / 15;
-  const shift = sum / weight - solarNoon;
+  const apart = Math.atan2(y, x) / turn - solarNoon;
+  const shift = apart - 24 * Math.round(apart / 24);
   return Math.abs(shift) <= 0.5 ? location.utc_offset_hours : location.utc_offset_hours + Math.round(shift);
 }
 
