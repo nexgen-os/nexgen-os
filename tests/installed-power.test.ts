@@ -79,6 +79,19 @@ describe('the installed power of a participant and a project', () => {
     expect(stored.value).toBe(25);
   });
 
+  it('of a project is not that of a participant whose own is not known', async () => {
+    const barn = await participant(db, { organisation_id: org, project_id: project, name: 'Barn', country: 'ES', city: 'Sevilla' });
+    const panels = await insert(db, 'devices', { organisation_id: org, participant_id: barn, name: 'Panels', device_type: 'solar' });
+    expect((await parameter('project', project)).value).toBe(142.5);
+    await expect(parameter('participant', barn)).rejects.toThrow(/^parameter_missing: installed_power/);
+    await expect(parameter('device', panels)).rejects.toThrow(/^parameter_missing: installed_power/);
+    // What a project declares still holds below it.
+    const farmstead = await insert(db, 'projects', { organisation_id: org, name: 'Farmstead', country: 'ES' });
+    await db.query(`select set_attribute('project', $1, 'installed_power', '12'::jsonb)`, [farmstead]);
+    const house = await participant(db, { organisation_id: org, project_id: farmstead, name: 'House', country: 'ES', city: 'Sevilla' });
+    expect(await parameter('participant', house)).toMatchObject({ value: 12, level: 'project' });
+  });
+
   it('is the declared attribute where no device carries a power', async () => {
     await db.query(`select set_attribute('participant', $1, 'installed_power', '640'::jsonb)`, [hall]);
     const p = await parameter('participant', hall);

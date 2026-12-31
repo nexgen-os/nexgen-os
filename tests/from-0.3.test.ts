@@ -24,6 +24,7 @@ const SINCE_0_4_0 = [
   'supabase/migrations/20261224233000_core_parameter_changes.sql',
   'supabase/migrations/20261225010000_core_today_where_the_object_is.sql',
   'supabase/migrations/20261229234000_core_power_of_the_days.sql',
+  'supabase/migrations/20261229234100_core_a_power_of_its_own.sql',
   'modules/solar/supabase/migrations/0005_system_loss.sql',
   'modules/community/supabase/migrations/0005_derogation.sql',
   'modules/community/supabase/migrations/0006_power_cap_by_place.sql',
