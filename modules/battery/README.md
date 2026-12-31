@@ -186,8 +186,9 @@ await size(db, { perimeter: { kind: 'project', id: projectId }, from, to, criter
 It sweeps the capacity — without bounds, from 1/40th up to what one cycle a
 day can move (the mean over the days of the period of the smaller of the
 day's surplus and residual, as the rule it was taken from bounded it) in 40
-steps; for peak shaving, up to what holds the most a day takes above the
-threshold — with its power from `battery_c_rate` and its efficiency from
+steps; for peak shaving, up to what holds the most any 24 hours take above
+the threshold and gives, at `battery_c_rate`, the highest power above it —
+with its power from `battery_c_rate` and its efficiency from
 `round_trip_efficiency`, and recommends, by criterion:
 
 | Criterion | Recommended point |

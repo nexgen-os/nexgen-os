@@ -525,7 +525,9 @@ const SAME_POWER_KW = 1e-3;
  *
  * The capex is the capacity at `battery_cost`. Without bounds the sweep
  * goes up to the mean over the days of the period of the smaller of the
- * day's surplus and residual — what one cycle a day can move — in 40 steps.
+ * day's surplus and residual — what one cycle a day can move — in 40 steps;
+ * for peak shaving, up to what holds the most any 24 hours take above the
+ * threshold and gives, at `battery_c_rate`, the highest power above it.
  */
 export async function size(db: Db, request: SizeRequest): Promise<SizeResult> {
   const known = (await db.query<{ code: string }>('select code from sizing_criteria where code = $1', [request.criterion])).rows[0];
@@ -574,28 +576,35 @@ export async function size(db: Db, request: SizeRequest): Promise<SizeResult> {
 
   // The bounds of the sweep: by blocks of 24 hours from the start, what one
   // cycle a day can move — the smaller of the day's surplus and residual,
-  // on average — or, for peak shaving, what holds the most a day takes
-  // above the threshold once the efficiency is lost.
+  // on average — or, for peak shaving, what holds the most any 24 hours take
+  // above the threshold once the efficiency is lost, and gives the highest
+  // power above it: the power of a battery comes with its capacity.
   const perDay = Math.round(24 / left.stepHours);
   const above = (request.peakThresholdKw ?? 0) * left.stepHours;
   let movable = 0;
-  let peakDay = 0;
   let days = 0;
   for (let start = 0; start < left.production.length; start += perDay) {
     let surplus = 0;
     let residual = 0;
-    let over = 0;
     for (let i = start; i < Math.min(start + perDay, left.production.length); i++) {
       const net = left.consumption[i] - left.production[i];
       surplus += Math.max(-net, 0);
       residual += Math.max(net, 0);
-      over += Math.max(net - above, 0);
     }
     movable += Math.min(surplus, residual);
-    peakDay = Math.max(peakDay, over);
     days++;
   }
-  const maxKwh = request.bounds?.maxKwh ?? (objective === 'peak_shaving' ? peakDay / Math.sqrt(efficiency.value) : movable / days);
+  const over = left.consumption.map((c, i) => Math.max(c - left.production[i] - above, 0));
+  let within = 0;
+  let most = 0;
+  let highest = 0;
+  over.forEach((v, i) => {
+    within += v - (i >= perDay ? over[i - perDay] : 0);
+    most = Math.max(most, within);
+    highest = Math.max(highest, v);
+  });
+  const shaving = Math.max(most / Math.sqrt(efficiency.value), highest / left.stepHours / cRate.value);
+  const maxKwh = request.bounds?.maxKwh ?? (objective === 'peak_shaving' ? shaving : movable / days);
   const points = request.bounds?.points ?? SWEEP_POINTS;
   const stepKwh = request.bounds?.stepKwh ?? maxKwh / points;
   const minKwh = request.bounds?.minKwh ?? stepKwh;

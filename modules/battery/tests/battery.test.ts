@@ -141,7 +141,7 @@ describe('dispatch() on a participant\'s place', () => {
     expect(r.savings).toBe(2.5);
     const e = await one<{ device_id: string; participant_id: string | null; provenance: string; inputs: any; results: any; organisation_id: string }>(
       db, 'select * from battery.estimates where id = $1', [r.estimateId]);
-    expect([e.device_id, e.participant_id, e.organisation_id, e.provenance]).toEqual([battery, null, org, 'battery-dispatch-0.3.4']);
+    expect([e.device_id, e.participant_id, e.organisation_id, e.provenance]).toEqual([battery, null, org, 'battery-dispatch-0.3.5']);
     expect(e.inputs.period).toEqual({ from: FROM, to: TO, step: '01:00:00', intervals: 24 });
     expect(e.inputs.battery.usable_capacity_kwh).toEqual({ value: 10, level: 'device' });
     expect(e.inputs.prices.read.energy_price_household).toMatchObject({ value: 200, level: 'organisation' });
@@ -517,6 +517,23 @@ describe('size()', () => {
     // One kWh an hour above 2 kW for four hours: 4 kWh to serve, 4 / √0.9 = 4.216 kWh to hold.
     expect(r.recommended).toMatchObject({ capacity_kwh: 4.216, peak_kw: 2 });
     expect(r.curve.at(-2)!.peak_kw).toBeGreaterThan(2);
+  });
+
+  it('sizes for a short peak on its power, and for one that runs past midnight on the whole of it', async () => {
+    const project = await insert(db, 'projects', { organisation_id: org, name: 'Two peaks', country: 'BE' });
+    const sized = async (name: string, load: number[]) => {
+      const id = await place(project, name);
+      await store(db, { object_kind: 'participant', object_id: id, quantity_code: 'production_energy', kind: 'measured', value_kind: 'interval', step: '1 hour' }, points(load.map(() => 0)));
+      await store(db, { object_kind: 'participant', object_id: id, quantity_code: 'consumption_energy', kind: 'measured', value_kind: 'interval', step: '1 hour' }, points(load));
+      return size(db, { perimeter: { kind: 'participant', id }, from: FROM, to: at(load.length), criterion: 'max_power', peakThresholdKw: 2 });
+    };
+    const two = (peaks: Record<number, number>) => Array.from({ length: 48 }, (_, h) => peaks[h] ?? 1);
+    // One hour at 10 kW: 8 kWh to serve, 8.43 to hold, but 8 kW to give, which a battery of 0.5 kW per kWh has at 16 kWh.
+    const short = await sized('An hour of welding', two({ 12: 10 }));
+    expect(short.recommended).toMatchObject({ capacity_kwh: 16, peak_kw: 2 });
+    // Four hours at 3 kW around midnight UTC, 1 kWh above in each: 4 kWh to serve, 4 / √0.9 to hold, not the half of one day.
+    const night = await sized('A night shift', two({ 22: 3, 23: 3, 24: 3, 25: 3 }));
+    expect(night.recommended).toMatchObject({ capacity_kwh: 4.216, peak_kw: 2 });
   });
 
   it('says when the period is under a year, whose season weighs on what it recommends', async () => {
