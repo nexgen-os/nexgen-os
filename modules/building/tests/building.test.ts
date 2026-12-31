@@ -157,6 +157,25 @@ describe('the orientation of a face read from its geometry', () => {
     expect(plan).toEqual({ azimuth_deg: null, tilt_deg: null });
   });
 
+  it('reads the outside of a facade from the way its polygon turns, though its wall is a hair off the vertical', async () => {
+    // A facade 11 m wide and 3 m high that looks south, counter-clockwise seen from outside; its top stands `off` degrees further north.
+    const read = async (off: number) => {
+      const o = await one<{ azimuth_deg: string; tilt_deg: string }>(db, `select azimuth_deg, tilt_deg from building.surface_orientation(ST_GeomFromText($1, 4326))`,
+        [`POLYGON Z ((4.9 52.37 0, 4.90016 52.37 0, 4.90016 ${52.37 + off} 3, 4.9 ${52.37 + off} 3, 4.9 52.37 0))`]);
+      return { azimuth: Number(o.azimuth_deg), tilt: Number(o.tilt_deg) };
+    };
+    // Upright, then 1 cm in or out at the top: 0.2 degrees.
+    for (const off of [0, 1e-7, -1e-7]) {
+      const { azimuth, tilt } = await read(off);
+      expect(azimuth, `${off}`).toBeCloseTo(180, 0);
+      expect(tilt, `${off}`).toBeGreaterThan(89.7);
+      expect(tilt, `${off}`).toBeLessThanOrEqual(90);
+    }
+    // A face that clearly leans is a roof's: it looks up, whichever way it was drawn.
+    expect((await read(-1e-5)).azimuth % 360).toBeCloseTo(0, 0);
+    expect((await read(1e-5)).azimuth).toBeCloseTo(180, 0);
+  });
+
   it('calls no function newer than PostGIS 3.3, the version a hosted Postgres often runs', async () => {
     const { def } = await one<{ def: string }>(
       db, `select pg_get_functiondef('building.surface_orientation(geometry)'::regprocedure) def`);

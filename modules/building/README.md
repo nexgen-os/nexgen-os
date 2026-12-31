@@ -48,7 +48,8 @@ so that an export gives it back as it came.
 - `building.add_space(building, kind, name, parent, level, geometry, elevation, height, source, metadata, global_id)`
 - `building.add_surface(host, kind, name, geometry, azimuth, tilt, source, metadata, global_id)` — on a
   building or a ground; a roof or a facade without an orientation takes the
-  one of its 3D polygon (`building.surface_orientation()`)
+  one of its 3D polygon (`building.surface_orientation()`): a wall looks where
+  its polygon turns counter-clockwise, any other face looks up
 - `building.building_volume(building)`, `building.participant_of(kind, id)`,
   `building.building_of(kind, id)`
 - `building.add_model(host, name, format, uri, origin, srid, heading, scale, unit, up_axis, vertical_datum, bounds, lod, checksum, …)` —

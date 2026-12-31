@@ -866,7 +866,7 @@
       "post": {
         "operationId": "building.surface_orientation",
         "summary": "building.surface_orientation()",
-        "description": "Azimuth (degrees clockwise from true north) and tilt (degrees from horizontal) of a planar 3D polygon. Null when the polygon has no height; the azimuth of a flat face is null.",
+        "description": "Azimuth (degrees clockwise from true north) and tilt (degrees from horizontal) of a planar 3D polygon: a face looks up whichever way it is drawn, and one within a degree of the vertical looks where its polygon turns counter-clockwise. Null when the polygon has no height; the azimuth of a flat face is null.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"
