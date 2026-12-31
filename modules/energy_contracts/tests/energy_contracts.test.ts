@@ -131,6 +131,16 @@ describe('a price signal', () => {
     await expect(price(market, 'energy_price', at(3))).rejects.toThrow(/index_value_missing/);
   });
 
+  it('sets no price outside the days of its contract, those of the place', async () => {
+    // June in Brussels, from 31 May 22:00 UTC to 30 June 22:00 UTC; its price has no end of its own.
+    const june = await contract({ participant_id: consumer, kind: 'supply', flow: 'offtake', valid_from: '2026-06-01', valid_to: '2026-07-01', priority: 5 });
+    await insert(db, 'energy_contracts.price_signals', { organisation_id: org, contract_id: june, component: 'energy_price', form: 'fixed', value: 120, valid_from: '2026-05-01T00:00:00Z' });
+    expect(await price(june, 'energy_price', '2026-05-31T21:59:00Z')).toBeNull();
+    expect(await price(june, 'energy_price', '2026-05-31T22:00:00Z')).toMatchObject({ price: 120 });
+    expect(await price(june, 'energy_price', '2026-06-30T21:59:00Z')).toMatchObject({ price: 120 });
+    expect(await price(june, 'energy_price', '2026-06-30T22:00:00Z')).toBeNull();
+  });
+
   it('ends a price by month or by quarter on the clock of the place, not of the session', async () => {
     const supply = await contract({ participant_id: consumer, kind: 'supply', flow: 'offtake', priority: 20 });
     const signal = (component: string, value: number, valid_from: string, duration: string) =>

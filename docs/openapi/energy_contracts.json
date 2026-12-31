@@ -83,7 +83,7 @@
       "post": {
         "operationId": "energy_contracts.price_at",
         "summary": "energy_contracts.price_at()",
-        "description": "The price a contract sets for a component at an instant: the fixed value, or factor × the index series' value at that instant + value within floor and cap, with its unit and currency, the signal and the index read. A price and a value of the index hold until price_ends(), by the days of the place. Null when no signal holds then; contract_not_found, series_not_found, index_value_missing by name, the last one too when the index is marked missing at that instant.",
+        "description": "The price a contract sets for a component at an instant: the fixed value, or factor × the index series' value at that instant + value within floor and cap, with its unit and currency, the signal and the index read. Null when no signal holds then, and outside the days of the contract (valid_from to the day before valid_to, where its participant is); contract_not_found, series_not_found, index_value_missing by name, the last one too when the index is marked missing at that instant.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

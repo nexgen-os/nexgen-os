@@ -34,7 +34,7 @@ stays the grid's (`grid.support_contracts`,
 |---|---|
 | `energy_contracts.in_force(participant, flow, on)` | the contracts of a participant that price a flow on a day (today where it is when none is given), in the order of the cascade |
 | `energy_contracts.price_ends(starts, duration, time_zone)` | the instant a price ends: its months and days counted on the clock of the participant's place, its hours in elapsed time |
-| `energy_contracts.price_at(contract, component, at)` | the price a contract sets for a component at an instant, with its unit, its currency, the signal and the index read; null when no signal holds then. Refuses `index_value_missing` when the index has no value there, or one marked missing |
+| `energy_contracts.price_at(contract, component, at)` | the price a contract sets for a component at an instant, with its unit, its currency, the signal and the index read; null when no signal holds then, and outside the days of the contract. Refuses `index_value_missing` when the index has no value there, or one marked missing |
 
 **What a settlement program reads.** The words are those of the
 `settlement` request ([`settlement.ts`](../../packages/core/src/connectors/settlement.ts)):
