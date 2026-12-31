@@ -98,7 +98,7 @@
       "post": {
         "operationId": "grid.connect_to_operator",
         "summary": "grid.connect_to_operator()",
-        "description": "Says which operator runs a connection point of the core, at which voltage level it is connected and the substation it sits downstream of; a second call updates it. Refuses meter_not_found, grid_operator_unknown, substation_not_found, substation_of_other_operator.",
+        "description": "Says which operator runs a connection point of the core, at which voltage level it is connected and the substation it sits downstream of; a second call updates what it names and leaves the rest, but the substation of another operator than the one it names. Refuses meter_not_found, grid_operator_unknown, substation_not_found, substation_of_other_operator.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

@@ -98,6 +98,22 @@ describe('grid.substations', () => {
   });
 });
 
+describe('grid.connect_to_operator', () => {
+  it('leaves what a second call does not name, and a substation goes with its operator', async () => {
+    const sub = (await one<{ id: string }>(db,
+      `insert into grid.substations (operator, code, name, published_by) values ('west_grid', 'WG-09', 'West Nine', 'pack:zz') returning id`)).id;
+    const meter = await meterOf('Workshop', '871000000000000021', { country: 'ZZ', region: 'ZZ-WE' });
+    const kept = () => one(db, 'select grid_operator, voltage_level, substation_id from grid.meters where id = $1', [meter]);
+    await db.query(`select grid.connect_to_operator($1, null, null, $2)`, [meter, sub]);
+    await db.query(`select grid.connect_to_operator($1, null, 'lv')`, [meter]);
+    expect(await kept()).toEqual({ grid_operator: 'west_grid', voltage_level: 'lv', substation_id: sub });
+    await db.query(`select grid.connect_to_operator($1, 'west_grid')`, [meter]);
+    expect(await kept()).toEqual({ grid_operator: 'west_grid', voltage_level: 'lv', substation_id: sub });
+    await db.query(`select grid.connect_to_operator($1, 'millbrook_power')`, [meter]);
+    expect(await kept()).toEqual({ grid_operator: 'millbrook_power', voltage_level: 'lv', substation_id: null });
+  });
+});
+
 describe('grid.mandates', () => {
   let meter: string;
   let connector: string;
