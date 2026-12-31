@@ -137,7 +137,7 @@
       "post": {
         "operationId": "charging.report",
         "summary": "charging.report()",
-        "description": "What a charger answered to a charging profile: accepted at an instant, its command is done and the periods still to come are stored in its setpoint series (kW or A), the one running at that instant from that instant; with a failure (refused, not supported, timeout), the command failed and says why. Refuses profile_not_found, and what actions.report() refuses.",
+        "description": "What a charger answered to a charging profile: accepted at an instant, its command is done and the periods still to come are stored in its setpoint series (kW or A), each when it starts, the one running at that instant from that instant; nothing before the profile starts or is valid, a recurring one on the recurrence running then, or the next; with a failure (refused, not supported, timeout), the command failed and says why. Refuses profile_not_found, and what actions.report() refuses.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ContentProfile"

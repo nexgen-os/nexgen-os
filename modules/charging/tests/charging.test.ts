@@ -146,6 +146,33 @@ describe('a charging profile is a command', () => {
     expect(values.map((v) => [v.at.toISOString(), v.value])).toEqual([['2026-06-03T18:10:00.000Z', 7.4], ['2026-06-03T19:00:00.000Z', 22]]);
   });
 
+  it('keeps a limit from the instant it runs: not before its start, nor on the first day of a recurrence', async () => {
+    // Told at 10:00 UTC, on an EVSE of its own: what the setpoint series then holds of the profile.
+    const told = async (s: Record<string, unknown>, day: string) => {
+      const action = (await one<{ id: string }>(db, 'select charging.limit($1, $2::jsonb) id', [ac, JSON.stringify({ evse_id: 0, rate_unit: 'W', ...s })])).id;
+      await db.query(`select actions.move($1, 'validated')`, [action]);
+      await db.query('select charging.report($1, $2)', [action, `${day}T10:00:00Z`]);
+      const a = await one<{ status: string; ack: Date; done: string }>(db, 'select status, acknowledged_at ack, actual_end::text done from actions.actions where id = $1', [action]);
+      expect([a.status, a.ack.toISOString(), a.done]).toEqual(['done', `${day}T10:00:00.000Z`, day]);
+      const rows = (await db.query<{ at: Date; value: number }>(
+        `select v.at, v.value from series_values v join charging.profiles p on p.series_id = v.series_id
+          where p.action_id = $1 and v.at >= $2::timestamptz and v.at < $2::timestamptz + interval '40 hours' order by v.at`, [action, `${day}T00:00:00Z`])).rows;
+      return rows.map((v) => [v.at.toISOString().slice(0, 16), v.value]);
+    };
+    // 4 kW from 22:00: nothing at 10:00.
+    expect(await told({ starts_at: '2026-07-01T22:00:00Z', periods: [{ start_s: 0, limit: 4000 }] }, '2026-07-01')).toEqual([['2026-07-01T22:00', 4]]);
+    // Not valid before the next day at noon.
+    expect(await told({ starts_at: '2026-07-05T00:00:00Z', valid_from: '2026-07-06T12:00:00Z', periods: [{ start_s: 0, limit: 6000 }] }, '2026-07-05'))
+      .toEqual([['2026-07-06T12:00', 6]]);
+    // Every day 11 kW, 4 kW from 06:00 to 22:00, since 1 June: 4 kW runs at 10:00.
+    const daily = { kind: 'recurring', recurrency: 'daily', starts_at: '2026-06-01T00:00:00Z',
+      periods: [{ start_s: 0, limit: 11000 }, { start_s: 21600, limit: 4000 }, { start_s: 79200, limit: 11000 }] };
+    expect(await told(daily, '2026-07-10')).toEqual([['2026-07-10T10:00', 4], ['2026-07-10T22:00', 11]]);
+    // Every day for eight hours from 22:00: over at 10:00, it runs again tonight.
+    expect(await told({ kind: 'recurring', recurrency: 'daily', starts_at: '2026-06-01T22:00:00Z', duration_s: 28800, periods: [{ start_s: 0, limit: 7000 }] }, '2026-07-15'))
+      .toEqual([['2026-07-15T22:00', 7]]);
+  });
+
   it('refused or unanswered, failed and says why', async () => {
     const amps = { ...schedule, rate_unit: 'A', periods: [{ start_s: 0, limit: 16, phases: 3 }] };
     const refused = (await one<{ id: string }>(db, 'select charging.limit($1, $2::jsonb) id', [ac, JSON.stringify(amps)])).id;

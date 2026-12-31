@@ -82,7 +82,11 @@ select charging.report(:action, '2026-06-03T17:00:30Z', 'timeout');   -- or fail
 charger's setpoint series of `power` (kW) or `current` (A), named after the
 EVSE, with the limit of the first period as its value, and keeps the
 schedule. `charging.report()` hands the answer to `actions.report()`;
-accepted, it stores every period still to come in the setpoint series.
+accepted, it stores every period still to come in the setpoint series, each
+at its start, and nothing before the profile starts or is valid. A recurring
+profile is stored for the recurrence running at the answer, or for the next
+one when the duration of that one is over; a recurrence is 24 hours, or
+seven times 24, as the station counts it.
 
 ## Sizing: `charging.size()`
 
