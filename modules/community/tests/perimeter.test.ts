@@ -131,6 +131,24 @@ describe('Wallonia: a renewable energy community', () => {
   });
 });
 
+describe('a rule read around the producers', () => {
+  it('is not decided while a producer has no point on the map, unless a known one is near enough', async () => {
+    const acc = (await one<{ id: string }>(db, `insert into projects (organisation_id, name, kind, country) values ($1, 'ACC radius', 'fr_acc', 'FR') returning id`, [org])).id;
+    await db.query(`select set_attribute('project', $1, 'sharing_perimeter', '["radius_around_producer"]'::jsonb, null, null, 'statutes')`, [acc]);
+    await db.query(`select set_attribute('project', $1, 'sharing_radius_m', '2000'::jsonb, null, null, 'statutes')`, [acc]);
+    await join(acc, 'Plant', 'producer', { country: 'FR', region: 'FR-01', municipality: '01013', geometry: east(5.4, 45.8, 0) });
+    await join(acc, 'Near', 'consumer', { country: 'FR', region: 'FR-01', municipality: '01013', geometry: east(5.4, 45.8, 1) });
+    await join(acc, 'Far', 'consumer', { country: 'FR', region: 'FR-01', municipality: '01013', geometry: east(5.4, 45.8, 5) });
+    const said = async () => Object.fromEntries(Object.entries(await check(acc)).map(([name, r]) => [name, r.in_perimeter]));
+    expect(await said()).toEqual({ Plant: true, Near: true, Far: false });
+    const barn = await join(acc, 'Barn', 'producer', { country: 'FR', region: 'FR-01', municipality: '01013' });
+    expect(await said()).toEqual({ Plant: true, Near: true, Far: null, Barn: null });
+    // Known, the point decides.
+    await db.query('update participants set geometry = ST_GeomFromGeoJSON($2) where id = $1', [barn, JSON.stringify(east(5.4, 45.8, 6))]);
+    expect(await said()).toEqual({ Plant: true, Near: true, Far: true, Barn: true });
+  });
+});
+
 describe('the power of an operation', () => {
   it('is the sum of the installed powers of its producers, read against the smallest cap its rules say at their places', async () => {
     const acc = (await one<{ id: string }>(db, `insert into projects (organisation_id, name, kind, country) values ($1, 'ACC power', 'fr_acc', 'FR') returning id`, [org])).id;
@@ -163,5 +181,29 @@ describe('the power of an operation', () => {
     expect(await power()).toMatchObject({ max_kw: 300, installed_kw: 286, within: true, value_from: { level: 'project', value: 300 } });
     await db.query(`update attributes set value = '250' where object_id = $1 and attribute_type = 'sharing_max_power_kw'`, [acc]);
     expect(await power()).toMatchObject({ max_kw: 250, within: false });
+  });
+
+  it('is not said within the cap while the power of a producer is not known', async () => {
+    const acc = (await one<{ id: string }>(db, `insert into projects (organisation_id, name, kind, country) values ($1, 'ACC unknown', 'fr_acc', 'FR') returning id`, [org])).id;
+    const place = { country: 'FR', region: 'FR-01', municipality: '01013' };
+    const plant = await join(acc, 'Plant', 'producer', place);
+    const farm = await join(acc, 'Farm', 'prosumer', place);
+    const power = async () => (await one<{ p: Record<string, any> }>(db, `select community.check_power($1, '2026-06-01') p`, [acc])).p;
+    await db.query(`select install_device($1, 'solar', 'Field', p_rated_power_kw => 4900)`, [plant]);
+    const roof = (await one<{ id: string }>(db, `select install_device($1, 'solar', 'Barn') id`, [farm])).id;
+    expect(await power()).toMatchObject({ max_kw: 5000, installed_kw: 4900, within: null, producers: [{ name: 'Farm', installed_kw: null }, { name: 'Plant', installed_kw: 4900 }] });
+    await db.query('update devices set rated_power_kw = 200 where id = $1', [roof]);
+    expect(await power()).toMatchObject({ installed_kw: 5100, within: false });
+    // Two devices, one without its power: what the farm produces is not known either; removed, it no longer matters.
+    await db.query('update devices set rated_power_kw = 50 where id = $1', [roof]);
+    expect(await power()).toMatchObject({ installed_kw: 4950, within: true });
+    const mast = (await one<{ id: string }>(db, `select install_device($1, 'wind', 'Mast') id`, [farm])).id;
+    expect(await power()).toMatchObject({ installed_kw: 4950, within: null });
+    await db.query(`update devices set status = 'removed', removal_date = '2026-05-01' where id = $1`, [mast]);
+    expect(await power()).toMatchObject({ installed_kw: 4950, within: true });
+    // What is known is over the cap: the rest cannot bring it back.
+    await db.query('update devices set rated_power_kw = null where id = $1', [roof]);
+    await db.query(`update devices set rated_power_kw = 5001 where participant_id = $1`, [plant]);
+    expect(await power()).toMatchObject({ installed_kw: 5001, within: false });
   });
 });

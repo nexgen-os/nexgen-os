@@ -146,7 +146,8 @@ Each row is a figure that says where it comes from: `in_perimeter`, each
 criterion with its answer, its value, its distance and the default it was
 read from (level, conditions, source, reference), and the rule with its
 own. A criterion that cannot be decided — no point on the map, no
-municipality, no substation said, an adjacent municipality reached by an
+municipality, no substation said, a producer without a point while the known
+ones are too far, an adjacent municipality reached by an
 extension whose limits the model does not hold — answers `null`, never
 guessed. Producers are the participants producing or self-producing.
 Refusals: `project_not_found`, `participants_missing`, `producer_missing`,
@@ -164,6 +165,8 @@ a participant taking part, the project's is read. In France the pack gives
 5 MW on the mainland and 0.5 MW in the non-interconnected zones. The power is never entered, it is the sum of
 `installed_power()` of the producers and prosumers taking part, computed
 from their devices ([0065](../../docs/decisions/0065-a-value-is-written-once.md)).
-`within` is null when either is missing.
+`within` is null when either is missing, and while the power of a producer,
+or of one of its producing devices, is not known — unless what is known is
+already over the cap.
 
 Install: `npx nexgen-os init --modules community`.
