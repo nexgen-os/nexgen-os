@@ -473,23 +473,38 @@ export function deliveryBilling(lines: readonly Delivery[], periodKwh: number | 
 
 // ── Taxes and contributions ──────────────────────────────────────────────────
 
-/** The per-kWh taxes as one rate: each tax weighted over its own sub-periods, distinct taxes added up (they are levied on the same kWh). */
-export function taxPerKwh(lines: ReadonlyArray<{ label: string | null; kwh: number | null; price: number | null }>): number | null {
+/**
+ * The per-kWh taxes as one rate: each tax weighted over its own sub-periods,
+ * distinct taxes added up, for they are levied on the same kWh. Taxes that
+ * each bill a part of the kWh of the bill, and together all of them (the
+ * brackets of one tax under two names, one tax taking the place of another),
+ * count for the part each bills. Parts that do not make up the kWh are added
+ * up as printed, and said.
+ */
+export function taxPerKwh(
+  lines: ReadonlyArray<{ label: string | null; kwh: number | null; price: number | null }>,
+  billedKwh: number | null = null,
+  report: Report = () => {},
+): number | null {
   const byLabel = new Map<string, typeof lines[number][]>();
   for (const line of lines) {
     const key = line.label ? normalizeLabel(line.label) : '';
     byLabel.set(key, [...(byLabel.get(key) ?? []), line]);
   }
-  let total = 0;
-  let found = false;
-  for (const group of byLabel.values()) {
-    const { price } = weightedMean(group);
-    if (price !== null) {
-      total += price;
-      found = true;
-    }
+  const taxes = [...byLabel.values()]
+    .map((group) => ({ price: weightedMean(group).price, kwh: volumeOf(group) }))
+    .filter((tax): tax is { price: number; kwh: number | null } => tax.price !== null);
+  if (taxes.length === 0) return null;
+  const all = billedKwh ?? 0;
+  const parts = taxes.filter((tax): tax is { price: number; kwh: number } => tax.kwh !== null && tax.kwh > 0 && tax.kwh < all && !sameVolume(tax.kwh, all));
+  const covered = parts.reduce((sum, tax) => sum + tax.kwh, 0);
+  const times = Math.round(covered / all);
+  const whole = parts.length > 1 && times >= 1 && sameVolume(covered / times, all);
+  if (parts.length > 1 && !whole) {
+    report('tax_other_kwh', `${parts.length} taxes per kWh are each billed on a part of the ${all} kWh of the bill, ${round(covered, 3)} kWh in all: their rates are added up as printed, to be checked.`);
   }
-  return found ? round(total, 5) : null;
+  const shares = new Set<unknown>(whole ? parts : []);
+  return round(taxes.reduce((sum, tax) => sum + (shares.has(tax) ? (tax.price * (tax.kwh as number)) / all : tax.price), 0), 5);
 }
 
 /** Contributions on a fixed base as one rate, weighted by base, and one amount; a lump sum has an amount and no rate. */

@@ -113,6 +113,45 @@ describe('a bill in another currency, priced per MWh', () => {
   });
 });
 
+describe('the taxes per kWh of a bill of 4,000 kWh', () => {
+  const taxed = (...taxes: [name: string, quantity: number, price: number][]) => readEnergyBill({
+    invoice: invoice({
+      number: 'T-1', issueDate: '2026-02-01', currency: 'EUR', seller: 'S', buyer: 'B', vatRate: 6,
+      lines: [
+        { id: 'E', name: 'Energy', quantity: 4000, unit: 'KWH', price: 0.1, start: '2026-01-01', end: '2026-01-31' },
+        ...taxes.map(([name, quantity, price], i) => ({ id: `T${i}`, name, quantity, unit: 'KWH', price })),
+      ],
+    }),
+    energy: { meter: null, lines: [{ line: 'E', role: 'energy' }, ...taxes.map((_, i) => ({ line: `T${i}`, role: 'tax' as const }))] },
+  });
+
+  it('add up when they are levied on the same kWh', () => {
+    expect(taxed(['Excise', 4000, 0.05], ['Levy', 4000, 0.002]).taxes.perKwh).toBe(0.052);
+  });
+
+  it('count each bracket for the kWh it bills, beside a tax on them all', () => {
+    // (3000 × 0.05 + 1000 × 0.03) / 4000
+    const r = taxed(['Excise up to 3,000 kWh', 3000, 0.05], ['Excise above 3,000 kWh', 1000, 0.03]);
+    expect(r.taxes).toMatchObject({ perKwh: 0.045, amount: 180 });
+    expect(r.remarks).toEqual([]);
+    expect(taxed(['Excise up to 3,000 kWh', 3000, 0.05], ['Levy', 4000, 0.002], ['Excise above 3,000 kWh', 1000, 0.03]).taxes.perKwh).toBe(0.047);
+    // Two taxes, each in two brackets.
+    expect(taxed(['A low', 3000, 0.05], ['A high', 1000, 0.03], ['B low', 2500, 0.004], ['B high', 1500, 0.002]).taxes.perKwh).toBe(0.04825);
+  });
+
+  it('are added up as printed, and said, when their parts do not make up the kWh', () => {
+    const r = taxed(['A', 3000, 0.05], ['B', 2500, 0.03]);
+    expect(r.taxes.perKwh).toBe(0.08);
+    expect(codes(r, 'warning')).toEqual(['tax_other_kwh']);
+  });
+
+  it('leave out of their rate what an earlier bill is given back', () => {
+    const r = taxed(['Excise', 4000, 0.05], ['Excise', -1000, 0.02]);
+    expect(r.taxes).toMatchObject({ perKwh: 0.05, amount: 180 });
+    expect(codes(r, 'note')).toEqual(['correction_set_aside']);
+  });
+});
+
 describe('the figures of a bill against one another', () => {
   it('puts a misread price right when the energy subtotal confirms amounts and volumes', () => {
     const misread: EnergyBillInput = {

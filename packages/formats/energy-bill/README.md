@@ -59,8 +59,11 @@ const reading = readEnergyBill({ invoice, energy });
 - A revised price leaves two figures, `billed` and `latest`; a `fixed`
   contract, printed as such, projects the latest, any other the billed.
 - A season is a grid of its own only when it names every band.
-- A negative line takes back an earlier bill: no price, volume or period
-  of this one.
+- A negative line takes back an earlier bill: no price, volume, period or
+  tax rate of this one.
+- Distinct taxes per kWh add up, for they are levied on the same kWh. Taxes
+  that each bill a part of the kWh and together all of them, as the brackets
+  of an excise, count for the part each bills.
 - Network delivery is billed apart when lines of the total bill it,
   included in the energy price when it is only stated.
 - Units: energy in `WHR`, `KWH`, `MWH`, `GWH` becomes kWh; a price per MWh a
@@ -70,7 +73,7 @@ const reading = readEnergyBill({ invoice, energy });
   subtotal confirms its amount and its kWh), `line_disagrees`,
   `energy_stated_differs`, `lines_disagree_with_total`, `totals_disagree`,
   `network_kind_unknown`, `all_hours_undecided`, `components_disagree`,
-  `price_without_volumes`; notes: `correction_set_aside`,
+  `price_without_volumes`, `tax_other_kwh`; notes: `correction_set_aside`,
   `season_grid_incomplete`, `contract_without_evidence`,
   `energy_from_statement`, `credit_note`. Refusals: `line_unknown`,
   `meter_scheme_required`.

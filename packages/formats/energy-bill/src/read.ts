@@ -164,7 +164,10 @@ export function readEnergyBill(input: EnergyBillInput): EnergyBillReading {
   for (const line of taxLines.filter(lineDisagrees)) {
     report('tax_line_disagrees', `Tax line ${line.id}: ${line.kwh} kWh at ${line.price} do not give the ${line.amount} printed — rate kept, to be checked.`, 'warning', line.id);
   }
-  const perKwhTaxes = taxLines.filter((line) => line.price !== null);
+  // A negative volume takes back a tax an earlier bill billed: in the amount of the taxes, never in the rate of this bill.
+  const perKwhTaxes = taxLines.filter((line) => line.price !== null && !(line.kwh !== null && line.kwh < 0));
+  const takenBack = taxLines.filter((line) => line.kwh !== null && line.kwh < 0).length;
+  if (takenBack > 0) report('correction_set_aside', `${takenBack} tax line(s) with a negative volume (an earlier bill taken back) left out of the rate per kWh.`, 'note');
   const taxAmount = taxLines.length > 0 ? round(taxLines.reduce((s, line) => s + (line.amount ?? 0), 0), 2) : null;
   const contributionLines = ofRole('contribution').map((line) => {
     const fact = facts.get(line.id)!;
@@ -220,7 +223,7 @@ export function readEnergyBill(input: EnergyBillInput): EnergyBillReading {
     power,
     bands: (energy.bands ?? []).map((band) => ({ code: band.code, label: band.label ?? null, hours: band.hours ?? null })),
     network,
-    taxes: { perKwh: taxPerKwh(perKwhTaxes), label: distinctLabels(perKwhTaxes), amount: taxAmount },
+    taxes: { perKwh: taxPerKwh(perKwhTaxes, kwh, report), label: distinctLabels(perKwhTaxes), amount: taxAmount },
     contributions: { ...contributions, label: distinctLabels(contributionLines) },
     subscription: { amount: subscription },
     totals: { lines, lineTotal, taxExclusive, tax: taxTotal, taxInclusive, payable: figure(t.payable) as number, agree },
