@@ -259,8 +259,9 @@ export function projectsOfRows(rows: SheetRow[], decimalComma: boolean, problems
     const date = (c: ProjectSheetColumn): string | undefined => {
       const raw = get(c);
       if (raw === undefined) return undefined;
-      const valid = /^\d{4}-\d{2}-\d{2}$/.test(raw) && new Date(`${raw}T00:00:00Z`).toISOString().startsWith(raw);
-      if (!valid) { report('invalid_date', line, c, raw); return undefined; }
+      // A month or a day past the calendar gives no date at all; a 30 February, the 2 March.
+      const day = new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T00:00:00Z` : NaN);
+      if (Number.isNaN(day.getTime()) || !day.toISOString().startsWith(raw)) { report('invalid_date', line, c, raw); return undefined; }
       return raw;
     };
     const identifiers = (c: ProjectSheetColumn): SheetIdentifier[] => {

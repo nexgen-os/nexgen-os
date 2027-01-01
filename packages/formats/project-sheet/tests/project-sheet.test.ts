@@ -56,6 +56,14 @@ describe('reading a project sheet', () => {
     expect(sheet.projects[0]!.participants.map((p) => [p.name, p.devices.length])).toEqual([['A', 0], ['C', 1]]);
   });
 
+  it('names a date past the calendar, a day and a month exchanged, as any other', () => {
+    const dated = (day: string) => readProjectSheet(`project,participant,project_start_date\nOne,A,${day}\n`);
+    for (const day of ['2026-13-01', '2026-02-32', '2026-00-10', '2026-02-30', '31/12/2026']) {
+      expect(dated(day).problems).toEqual([{ code: 'invalid_date', level: 'error', line: 2, column: 'project_start_date', value: day }]);
+    }
+    expect(dated('2028-02-29')).toMatchObject({ problems: [], projects: [{ start_date: '2028-02-29' }] });
+  });
+
   it('gives no project without the columns that name one, and says which', () => {
     const sheet = readProjectSheet('name,country\nOne,FR\n');
     expect(sheet.projects).toEqual([]);
