@@ -10,7 +10,7 @@ here but has not been tested on a file yet.
 
 | IFC | `IfcModel` | Notes |
 |---|---|---|
-| `IfcMapConversion` + `IfcProjectedCRS` | `georeference` `map_conversion`: the transform from model metres to the projected CRS (`srid`) | |
+| `IfcMapConversion` + `IfcProjectedCRS` | `georeference` `map_conversion`: the transform from model metres to the projected CRS (`srid`) | its scale with or without the conversion of units, and what the projection stretches |
 | else `IfcSite.RefLatitude` / `RefLongitude` / `RefElevation` | `site_coordinates`: a transverse Mercator centred on the site's origin (`proj`); north from the context's `TrueNorth`, else the site's X axis taken as east | |
 | else `options.origin` | `none`: the same, from `{ lon, lat, rotationDeg, elevation }` | without it, `georeference_missing` |
 | (each of the three) | `georeference.placement`: the same transform as values — where the model's origin lands, the direction of its X axis and the scale — for a row that places the model | |

@@ -30,6 +30,22 @@ describe('an IFC4 model with an IfcMapConversion', () => {
     expect(scale).toBeCloseTo(1, 9);
   });
 
+  it('places the house in millimetres at its size, whatever its map conversion puts in the scale', async () => {
+    const house = new TextDecoder().decode(await fixture('ifc-house-site-coordinates.ifc'));
+    const placed = async (scale: string, mapUnit = '$') => {
+      const lines = `#9001=IFCPROJECTEDCRS('EPSG:28992',$,$,$,$,$,${mapUnit});\n#9002=IFCMAPCONVERSION(#11,#9001,121000.,487000.,0.,1.,0.,${scale});\n#9003=IFCSIUNIT(*,.LENGTHUNIT.,.KILO.,.METRE.);\nENDSEC;\nEND-ISO`;
+      return (await readIfc(new TextEncoder().encode(house.replace(/ENDSEC;\s*END-ISO/, lines)))).georeference.placement.scale;
+    };
+    // The unit alone, left out, and with what the projection stretches there.
+    expect(await placed('0.001')).toBeCloseTo(1, 9);
+    expect(await placed('$')).toBeCloseTo(1, 9);
+    expect(await placed('0.0009996')).toBeCloseTo(0.9996, 9);
+    expect(await placed('0.9996')).toBeCloseTo(0.9996, 9);
+    // A map in kilometres, its unit said or not.
+    expect(await placed('0.000001', '#9003')).toBeCloseTo(0.001, 9);
+    expect(await placed('1.', '#9003')).toBeCloseTo(0.001, 9);
+  });
+
   it('gives the box its meshes fit in, in model metres: the slab 0.3 m below the ground floor, the roof\'s top at 9.464 m', () => {
     expect(model.bounds!.map((v) => Math.round(v * 1000) / 1000 + 0)).toEqual([0, 0, -0.3, 10, 6, 9.464]);
   });

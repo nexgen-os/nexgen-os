@@ -492,11 +492,14 @@ function placementOf(m: Model, units: { length: number }, options: ReadOptions):
     const ay = num(conversion.XAxisOrdinate) ?? 0;
     const norm = Math.hypot(ax, ay) || 1;
     const [a, b] = [ax / norm, ay / norm];
-    // Scale converts the model's length unit to the map's. Many files put
-    // the unit conversion there (0.001 for millimetres); since the model is
-    // read in metres already, that factor is not applied twice.
+    // Scale converts the model's length unit to the map's (0.001 from
+    // millimetres to metres), times what the projection stretches there, a few
+    // parts in a thousand. The model is read in metres already: what is left is
+    // the stretch, and the map's own unit. Many files leave the unit out.
     const declared = num(conversion.Scale) ?? 1;
-    const scale = units.length !== 1 && Math.abs(declared - units.length / mapUnit) < 1e-9 ? 1 / mapUnit : declared;
+    const unitScale = units.length / mapUnit;
+    const stretch = Math.abs(declared / unitScale - 1) < 0.01 ? declared / unitScale : declared;
+    const scale = stretch / mapUnit;
     return {
       kind: 'map_conversion',
       crs: `EPSG:${srid}`,
