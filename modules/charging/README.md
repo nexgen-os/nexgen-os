@@ -44,7 +44,8 @@ it comes from.
 `importStationLog(db, device, entries, version)` (`src/import.ts`) reads a
 log of frames with [`@nexgen-os/ocpp`](../../packages/formats/ocpp/README.md),
 records its sessions through `charging.record()` (a second import changes
-nothing), and stores its meter values as `measured` series of the charger
+nothing; a session that runs from one log to the next is completed by the
+later one, on the EVSE the earlier one named), and stores its meter values as `measured` series of the charger
 through `store()`, one per quantity and EVSE (`consumption_energy` from the
 register of energy imported, `consumption_power`, `current`,
 `charge_level`, `production_*` when a vehicle gives energy back), each

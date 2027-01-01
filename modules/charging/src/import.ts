@@ -26,7 +26,8 @@ export interface ImportedLog {
  * its sessions through `charging.record()` (a second import changes
  * nothing), its readings as `measured` series of the device, one per
  * quantity and EVSE (EVSE 0 is the station), and the identity it booted
- * with into the charger's metadata.
+ * with into the charger's metadata. A session may run from one log to the
+ * next: the later one completes it, on the EVSE the earlier one named.
  */
 export async function importStationLog(
   db: Db,
@@ -38,9 +39,19 @@ export async function importStationLog(
   const log = readStationLog(entries, version);
   const source = origin.source ?? 'station';
   const sessions: string[] = [];
+  const evseOf = new Map<string, number | null>();
   for (const s of log.sessions) {
     const r = await db.query<{ id: string }>('select charging.record($1, $2::jsonb, $3, $4) id', [deviceId, JSON.stringify(s), source, origin.sourceRef ?? null]);
-    sessions.push(r.rows[0].id);
+    const id = r.rows[0].id;
+    // A session an earlier log opened: its EVSE was said there, and its energy
+    // is the register at its end less the one at its start, unless it went back.
+    const known = await db.query<{ evse_id: number | null }>(
+      `update charging.sessions
+          set energy_kwh = coalesce(energy_kwh, case when (metadata->>'meter_stop_wh')::numeric >= (metadata->>'meter_start_wh')::numeric
+                then round(((metadata->>'meter_stop_wh')::numeric - (metadata->>'meter_start_wh')::numeric) / 1000, 6) end)
+        where id = $1 returning evse_id`, [id]);
+    evseOf.set(s.transaction_id, known.rows[0]?.evse_id ?? null);
+    sessions.push(id);
   }
 
   const groups = new Map<string, { quantity: string; valueKind: string; evseId: number; unit: string; points: Map<string, number> }>();
@@ -51,8 +62,9 @@ export async function importStationLog(
       skipped++;
       continue;
     }
-    const key = `${m.quantity}|${r.evseId}|${r.unit}`;
-    const g = groups.get(key) ?? { quantity: m.quantity, valueKind: m.valueKind, evseId: r.evseId, unit: r.unit, points: new Map() };
+    const evseId = r.evseId ?? evseOf.get(r.transactionId ?? '') ?? 0;
+    const key = `${m.quantity}|${evseId}|${r.unit}`;
+    const g = groups.get(key) ?? { quantity: m.quantity, valueKind: m.valueKind, evseId, unit: r.unit, points: new Map() };
     g.points.set(r.at, r.value);
     groups.set(key, g);
   }

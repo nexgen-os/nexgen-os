@@ -131,6 +131,44 @@ describe('sessions from the logs of two stations', () => {
     expect(await asUser(db, USER_A, async () => (await db.query('select id from charging.sessions')).rows.length)).toBe(3);
     expect(await asUser(db, USER_B, async () => (await db.query('select id from charging.sessions')).rows.length)).toBe(0);
   });
+
+  it('follows a charge from one log to the next: its EVSE and its energy', async () => {
+    const energy = (r: Awaited<ReturnType<typeof importStationLog>>) => r.series.filter((x) => x.quantity === 'consumption_energy').map((x) => [x.evseId, x.values]);
+    const session = (id: string) => one<Record<string, unknown>>(db, 'select evse_id, energy_kwh from charging.sessions where id = $1', [id]);
+    // 2.0.1 names the EVSE in the first event only; the log of the next day opens on the events that follow.
+    const event = (id: string, eventType: string, at: string, wh: number, context: string, more: Record<string, unknown> = {}): LogEntry => ({
+      frame: [2, id, 'TransactionEvent', {
+        eventType, timestamp: at, triggerReason: 'MeterValuePeriodic', seqNo: 0, transactionInfo: { transactionId: 'tx-overnight' },
+        meterValue: [{ timestamp: at, sampledValue: [{ value: wh, context }] }], ...more,
+      }],
+    });
+    const evening = await importStationLog(db, dc, [event('n1', 'Started', '2026-06-05T22:00:00Z', 50_000, 'Transaction.Begin', { evse: { id: 1, connectorId: 1 } })], '2.0.1');
+    const morning = await importStationLog(db, dc, [
+      event('n2', 'Updated', '2026-06-06T00:30:00Z', 70_000, 'Sample.Periodic'), event('n3', 'Ended', '2026-06-06T02:00:00Z', 81_000, 'Transaction.End'),
+    ], '2.0.1');
+    expect([energy(evening), energy(morning)]).toEqual([[[1, 1]], [[1, 2]]]);
+    expect(morning.series[0]!.seriesId).toBe(evening.series[0]!.seriesId);
+    expect(morning.sessions).toEqual(evening.sessions);
+    expect(await session(morning.sessions[0]!)).toEqual({ evse_id: 1, energy_kwh: 31 });
+
+    // The next charge, on the same EVSE: the register of the device counts what was delivered since the first, once.
+    await importStationLog(db, dc, [event('n4', 'Started', '2026-06-06T09:00:00Z', 81_000, 'Transaction.Begin', { evse: { id: 1, connectorId: 1 }, transactionInfo: { transactionId: 'tx-next' } })], '2.0.1');
+    const delivered = await one<{ kwh: number }>(db, `select sum(r.value) kwh from series se cross join lateral resample(se.id, '2026-06-05T22:00:00Z', '2026-06-06T10:00:00Z', '1 hour') r
+      where se.object_id = $1 and se.quantity_code = 'consumption_energy' and se.kind = 'measured'`, [dc]);
+    expect(Number(delivered.kwh)).toBeCloseTo(31, 6);
+
+    // 1.6 never names it when a transaction stops.
+    const start = await importStationLog(db, ac, [
+      { frame: [2, 's1', 'StartTransaction', { connectorId: 1, idTag: 'TAG-EXAMPLE-02', meterStart: 2_000_000, timestamp: '2026-06-05T22:00:00Z' }] },
+      { frame: [3, 's1', { transactionId: 4800, idTagInfo: { status: 'Accepted' } }] },
+    ], '1.6');
+    const stop = await importStationLog(db, ac, [{ frame: [2, 's2', 'StopTransaction', {
+      transactionId: 4800, meterStop: 2_018_500, timestamp: '2026-06-06T02:00:00Z', transactionData: [{ timestamp: '2026-06-06T02:00:00Z', sampledValue: [{ value: '2018500' }] }],
+    }] }], '1.6');
+    expect(energy(stop)).toEqual([[1, 1]]);
+    expect(stop.sessions).toEqual(start.sessions);
+    expect(await session(stop.sessions[0]!)).toEqual({ evse_id: 1, energy_kwh: 18.5 });
+  });
 });
 
 describe('a charging profile is a command', () => {

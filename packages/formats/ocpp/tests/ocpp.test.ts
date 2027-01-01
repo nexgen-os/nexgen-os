@@ -91,6 +91,16 @@ describe('a station speaking OCPP 2.0.1', () => {
     expect(log.readings.find((r) => r.measurand === 'SoC')).toMatchObject({ value: 62, unit: '%', location: 'EV' });
   });
 
+  it('does not take the station for the EVSE of a transaction the log opens in the middle of', () => {
+    const at = '2026-06-06T02:00:00Z';
+    const stop = [2, 's', 'StopTransaction', { transactionId: 4800, meterStop: 18500, timestamp: at, transactionData: [{ timestamp: at, sampledValue: [{ value: '18500' }] }] }];
+    const event = [2, 'e', 'TransactionEvent', {
+      eventType: 'Updated', timestamp: at, triggerReason: 'MeterValuePeriodic', seqNo: 4, transactionInfo: { transactionId: 'tx' }, meterValue: [{ timestamp: at, sampledValue: [{ value: 18500 }] }],
+    }];
+    expect(readStationLog([{ frame: stop }], '1.6').readings.map((r) => [r.evseId, r.transactionId])).toEqual([[null, '4800']]);
+    expect(readStationLog([{ frame: event }], '2.0.1').readings.map((r) => [r.evseId, r.transactionId])).toEqual([[null, 'tx']]);
+  });
+
   it('folds the TransactionEvents of a transaction into one session, its energy from the register at its begin and end', () => {
     expect(log.sessions).toEqual([{
       transaction_id: 'tx-2026-06-02-a', evse_id: 1, connector_id: 1,

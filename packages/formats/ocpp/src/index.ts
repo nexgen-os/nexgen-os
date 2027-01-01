@@ -539,8 +539,13 @@ export interface LogEntry {
 export interface StationLog {
   identity: StationIdentity | null;
   states: ConnectorState[];
-  /** Readings of MeterValues, StopTransaction and TransactionEvent, each with the EVSE it came from (0: the station) and its transaction when known. */
-  readings: (Reading & { evseId: number; transactionId: string | null })[];
+  /**
+   * Readings of MeterValues, StopTransaction and TransactionEvent, each with
+   * the EVSE it came from (0: the station) and its transaction when known. The
+   * EVSE is null when the log opens after the message that named it: a
+   * transaction says it as it starts, never again.
+   */
+  readings: (Reading & { evseId: number | null; transactionId: string | null })[];
   /** One per transaction, every message of it folded in order. */
   sessions: SessionRecord[];
   /** The profiles asked, each with what the station answered (`failure` null when accepted, undefined when no answer was logged). */
@@ -608,7 +613,7 @@ export function readStationLog(entries: LogEntry[], version: OcppVersion): Stati
       case 'StopTransaction': {
         const tx = String(f.payload.transactionId);
         fold(readStopTransaction(f.payload, sessions.get(tx)?.metadata?.meter_start_wh));
-        const evseId = sessions.get(tx)?.evse_id ?? 0;
+        const evseId = sessions.get(tx)?.evse_id ?? null;
         for (const r of readMeterValues(f.payload.transactionData, version)) log.readings.push({ ...r, evseId, transactionId: tx });
         break;
       }
@@ -617,7 +622,7 @@ export function readStationLog(entries: LogEntry[], version: OcppVersion): Stati
         const info = obj(f.payload.transactionInfo, 'transactionInfo');
         if (info.remoteStartId !== undefined) remoteStarts.set(num(info.remoteStartId, 'transactionInfo.remoteStartId'), s.transaction_id);
         fold(s);
-        const evseId = sessions.get(s.transaction_id)?.evse_id ?? 0;
+        const evseId = sessions.get(s.transaction_id)?.evse_id ?? null;
         for (const r of readMeterValues(f.payload.meterValue, version)) log.readings.push({ ...r, evseId, transactionId: s.transaction_id });
         break;
       }
