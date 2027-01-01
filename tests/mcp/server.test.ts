@@ -127,6 +127,22 @@ describe('the server', () => {
     expect(placed.value.place).toMatchObject({ country: 'BE', location_precision: 'rooftop', location_source_code: 'nominatim' });
   });
 
+  it('gives the estimates of a participant with those of its devices, where a yield is kept', async () => {
+    const [project] = (await call(writer, 'list_projects', { organisation_id: org })).value;
+    const people = (await call(writer, 'list_participants', { project_id: project.id })).value as { id: string; name: string }[];
+    const idOf = (name: string) => people.find((p) => p.name === name)!.id;
+    const [library, school] = [idOf('Library'), idOf('School')];
+    const [roof] = (await call(writer, 'list_devices', { participant_id: school })).value;
+    for (const [subject, id, kind] of [['device_id', roof.id, 'yield'], ['participant_id', school, 'sizing'], ['participant_id', library, 'sizing']]) {
+      await db.query(`insert into solar.estimates (${subject}, kind, provenance, inputs, results) values ($1, $2, 'a fake 1.0', '{}', '{}')`, [id, kind]);
+    }
+    const of = async (filters: Record<string, string>) => ((await call(writer, 'solar_estimates', filters)).value as { kind: string }[]).map((e) => e.kind).sort();
+    expect(await of({ participant_id: school })).toEqual(['sizing', 'yield']);
+    expect(await of({ participant_id: school, kind: 'yield' })).toEqual(['yield']);
+    expect(await of({ participant_id: library })).toEqual(['sizing']);
+    expect(await of({ device_id: roof.id })).toEqual(['yield']);
+  });
+
   it('proposes an action as an agent and moves it on the person\'s word', async () => {
     const [project] = (await call(writer, 'list_projects', { organisation_id: org })).value;
     const [school] = (await call(writer, 'list_participants', { project_id: project.id })).value;

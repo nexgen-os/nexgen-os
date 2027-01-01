@@ -145,13 +145,13 @@ export async function kpisOf(db: Db, kind: string, id: string, from: string, to:
   return rows(db, 'select * from kpis.of($1, $2, $3, $4)', [kind, id, from, to]);
 }
 
-/** The estimates of a module (`solar.estimates`, `battery.estimates`) about a participant or a device. */
+/** The estimates of a module (`solar.estimates`, `battery.estimates`) about a device, or about a participant and its devices: a yield and a dispatch are kept on the device. */
 export async function estimatesOf(db: Db, module: 'solar' | 'battery', filters: { participant_id?: string; device_id?: string; kind?: string }, limit = 20) {
   await requireModule(db, module);
   const params: unknown[] = [filters.participant_id ?? null, filters.device_id ?? null, filters.kind ?? null, limit];
   return rows(db, `select id, participant_id, device_id, ${module === 'solar' ? 'kind' : 'criterion as kind'}, provenance, inputs, results, created_at
     from ${module}.estimates
-    where ($1::uuid is null or participant_id = $1) and ($2::uuid is null or device_id = $2) and ($3::text is null or ${module === 'solar' ? 'kind' : 'criterion'} = $3)
+    where ($1::uuid is null or participant_id = $1 or device_id in (select d.id from devices d where d.participant_id = $1)) and ($2::uuid is null or device_id = $2) and ($3::text is null or ${module === 'solar' ? 'kind' : 'criterion'} = $3)
     order by created_at desc limit $4`, params);
 }
 
