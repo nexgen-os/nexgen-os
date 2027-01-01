@@ -9,9 +9,9 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
-import { runEngine, type EnergySharingRequest, type EnergySharingResult, type EngineSpec } from '@nexgen-os/core';
+import { personSession, runEngine, type EnergySharingRequest, type EnergySharingResult, type EngineSpec } from '@nexgen-os/core';
 import { settleSharing } from '../modules/community/src/sharing.js';
-import { USER_B, asUser, freshDatabase, one, organisation, repoRoot } from './helpers/db.js';
+import { USER_A, USER_B, asUser, freshDatabase, one, organisation, repoRoot } from './helpers/db.js';
 import { installed as engineInstalled, sharingExample } from './helpers/engines.js';
 
 const PROJECT = '00000000-0000-4000-8000-000300000020';
@@ -140,6 +140,16 @@ describe('energy sharing in a project, as a settlement', () => {
     await db.query('delete from community.settlements where id = any ($1)', [[before.settlementId, after.settlementId]]);
     await db.query('delete from series where object_id = $1', [gas]);
     await db.query('delete from meters where id = $1', [gas]);
+  });
+
+  it.skipIf(!installed)('settles within the transaction of a person where no rule says a perimeter, as the surfaces do', async () => {
+    await db.query(`insert into auth.users (id) values ($1) on conflict do nothing`, [USER_A]);
+    await db.query(`insert into organisation_members (organisation_id, user_id, role) select organisation_id, $2, 'owner' from projects where id = $1 on conflict do nothing`, [PROJECT, USER_A]);
+    const client = { exec: (sql: string) => db.exec(sql).then(() => undefined), query: async (sql: string, params?: unknown[]) => (await db.query(sql, params)).rows, close: async () => undefined };
+    const session = personSession(client as never, { kind: 'user', userId: USER_A }, { writable: true });
+    const r = await session.run((as) => settleSharing(as, { projectId: PROJECT, ...day, engine: spec }));
+    expect(await one(db, `select inputs->'perimeter'->'participants' p from community.settlements where id = $1`, [r.settlementId])).toEqual({ p: null });
+    await db.query('delete from community.settlements where id = $1', [r.settlementId]);
   });
 
   it('refuses by name an answer no grid could deliver, and stores nothing of it', async () => {

@@ -97,6 +97,16 @@ describe('receiving activations', () => {
     expect(unnamed.received[0]).toMatchObject({ status: 'refused', refusal: 'external_ref_required' });
   });
 
+  it("inside the caller's transaction, keeps what follows a refused one", async () => {
+    await db.exec('begin');
+    const { received } = await collectActivations(db, provider([], [
+      { ...ASKED[1]!, external_ref: 'ACT-201' },
+      { ...ASKED[0]!, start_at: '2026-06-01T15:00:00Z', end_at: '2026-06-01T15:15:00Z', external_ref: 'ACT-202' },
+    ]), { connectorId: connector, from: '2026-06-01T00:00:00Z', to: '2026-06-02T00:00:00Z' });
+    expect(received.map((r) => [r.external_ref, r.status, r.refusal])).toEqual([['ACT-201', 'refused', 'activation_power_invalid'], ['ACT-202', 'kept', null]]);
+    await db.exec('rollback');
+  });
+
   it('refuses by name a connector of another source or one that does not exist', async () => {
     await expect(collectActivations(db, { ...provider(), source_code: 'open_meteo' }, { connectorId: connector, from: '2026-06-01T00:00:00Z', to: '2026-06-02T00:00:00Z' }))
       .rejects.toThrow(/^connector_source_mismatch/);

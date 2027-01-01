@@ -38,6 +38,7 @@ import {
   SHARING_OUTPUTS,
   aggregate,
   assertPhysical,
+  atomically,
   describeEngine,
   isWhole,
   missedSteps,
@@ -418,8 +419,9 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
  */
 async function perimeterOf(db: Db, projectId: string, day: string): Promise<PerimeterRow[] | null> {
   try {
-    return (await db.query<PerimeterRow>(
-      'select participant_id, name, in_perimeter, criteria, rule from community.check_perimeter($1, $2::date)', [projectId, day])).rows;
+    // Under a savepoint: a refusal read here as « no perimeter » leaves the caller's transaction going.
+    return (await atomically(db, () => db.query<PerimeterRow>(
+      'select participant_id, name, in_perimeter, criteria, rule from community.check_perimeter($1, $2::date)', [projectId, day]))).rows;
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     if (/^(parameter_missing|parameter_not_decided): sharing_perimeter\b/.test(message)) return null;

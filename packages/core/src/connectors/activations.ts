@@ -13,7 +13,7 @@
 // validates. What the device delivered is never sent back from here: it is
 // read from the series of its meter.
 
-import type { Db } from '../db.js';
+import { atomically, type Db } from '../db.js';
 import { GestureError } from '../refusal.js';
 import { connectorOf, type DeviceOfSource } from './devices.js';
 
@@ -125,10 +125,11 @@ export async function collectActivations(
       continue;
     }
     try {
-      const { id } = (await db.query<{ id: string }>(
+      // Under a savepoint: one refused leaves the others, and the caller's transaction, going.
+      const { id } = (await atomically(db, () => db.query<{ id: string }>(
         `select flexibility.activate($1, $2, $3::timestamptz, $4::timestamptz, $5, null, $6, $7, 'detector') id`,
         [deviceId, activation.direction, activation.start_at, activation.end_at, activation.requested_kw,
-          provider.role, activation.external_ref])).rows[0]!;
+          provider.role, activation.external_ref]))).rows[0]!;
       received.push({ ...base, activation_id: id, status: 'kept', refusal: null });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
