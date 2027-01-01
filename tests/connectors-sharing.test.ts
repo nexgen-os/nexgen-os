@@ -128,6 +128,20 @@ describe('energy sharing in a project, as a settlement', () => {
     expect(series).toEqual({ kind: 'simulated', object_id: VAN_DIJK, source: `community.settlements:${r.settlementId}` });
   });
 
+  it.skipIf(!installed)('shares electricity alone: what the gas meter of a participant measures takes no part', async () => {
+    const before = await settleSharing(db, { projectId: PROJECT, ...day, engine: spec });
+    const gas = (await one<{ id: string }>(db, `select declare_meter($1, '871000000000000900', 'gs1_gsrn', 'gas', 'offtake', '2025-01-01') id`, [VAN_DIJK])).id;
+    await db.query(
+      `select store(null, array_agg(t), array_agg(1::float8), p_series => jsonb_build_object('object_kind', 'meter', 'object_id', $1::uuid, 'quantity_code', 'offtake_energy', 'kind', 'measured', 'step', '15 minutes'))
+         from generate_series($2::timestamptz, $3::timestamptz - interval '15 minutes', '15 minutes') t`, [gas, day.from, day.to]);
+    const after = await settleSharing(db, { projectId: PROJECT, ...day, engine: spec });
+    const received = async (r: typeof before) => (await one<{ v: number }>(db, `select sum(value)::float8 v from series_values where series_id = $1`, [r.series[VAN_DIJK].shared_offtake_energy])).v;
+    expect(await received(after)).toBeCloseTo(await received(before), 6);
+    await db.query('delete from community.settlements where id = any ($1)', [[before.settlementId, after.settlementId]]);
+    await db.query('delete from series where object_id = $1', [gas]);
+    await db.query('delete from meters where id = $1', [gas]);
+  });
+
   it('refuses by name an answer no grid could deliver, and stores nothing of it', async () => {
     const greedy: EngineSpec = { name: 'fake', command: [process.execPath, join(repoRoot, 'tests', 'fixtures', 'connectors', 'fake.mjs'), 'greedy'] };
     const before = await one<{ n: number }>(db, 'select count(*)::int n from community.settlements');

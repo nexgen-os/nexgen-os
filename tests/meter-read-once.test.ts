@@ -265,3 +265,30 @@ describe('a meter one source gives at several steps', () => {
     expect((await curve(home, '2026-06-01', '2026-07-01', '1 month'))[0]).toBeCloseTo(300, 6);
   });
 });
+
+describe('a participant with a gas meter', () => {
+  const gasMeter = (home: string) => insert(db, 'meters', { organisation_id: org, participant_id: home, scheme: 'gs1_gsrn', identifier: gsrn(++meters), resource: 'gas' });
+  const peak = async (kind: string, id: string) => {
+    const figure = (await one<{ id: string }>(db, `select kpis.compute($1, $2, 'peak_offtake_power', $3, $4, '1 day') id`, [kind, id, FROM, TO])).id;
+    return (await one<{ v: number }>(db, `select (results->'total'->>'value')::float8 v from kpis.figures where id = $1`, [figure])).v;
+  };
+
+  it('takes and consumes its electricity alone; the gas is read on its meter', async () => {
+    const home = await participant();
+    const gas = await gasMeter(home);
+    for (const quantity of ['offtake_energy', 'consumption_energy']) await read(gas, 'operator', 1, [0, 24], { quantity });
+    // No electricity meter said anything yet: nothing, rather than the gas.
+    expect(await seriesOf(home)).toEqual([]);
+    const electricity = await meterOf(home);
+    for (const quantity of ['offtake_energy', 'consumption_energy']) await read(electricity, 'operator', 0.5, [0, 24], { quantity });
+    expect(await total(home)).toBeCloseTo(48, 6);
+    expect(await seriesOf(home, 'consumption_energy')).toHaveLength(1);
+    expect([await peak('participant', home), await peak('meter', electricity), await peak('meter', gas)]).toEqual([2, 2, 4]);
+  });
+
+  it('keeps the other quantities of every meter', async () => {
+    const home = await participant();
+    await read(await gasMeter(home), 'operator', 1, [0, 24], { quantity: 'volume' });
+    expect(await seriesOf(home, 'volume')).toHaveLength(1);
+  });
+});

@@ -2,9 +2,9 @@
 //
 // The module reads, it does not share: it gathers the participants of a
 // project taking part over the period, the offtake and injection metered
-// behind each one on one grid of steps, the allocation key the project
-// holds as its attribute, what each participant carries for a key (its
-// attributes) and the rules the caller passes (a country's pack, the
+// behind each one by its electricity meters, on one grid of steps, the
+// allocation key the project holds as its attribute, what each participant
+// carries for a key (its attributes) and the rules the caller passes (a country's pack, the
 // project's statutes); it hands them to an engine of the `energy_sharing`
 // kind (packages/core/src/connectors/sharing.ts) and stores what the engine
 // answers — for each participant, what it received from the sharing and
@@ -245,7 +245,7 @@ export async function settleSharing(db: Db, request: SettlementRequest): Promise
           `select se.id, se.object_id, se.source_code, se.value_kind, extract(epoch from se.step)::float8 step, extract(epoch from $3::interval)::float8 asked, day_start('meter', m.id, m.valid_from) opens, day_start('meter', m.id, m.valid_to) closes
              from series se left join meters m on se.object_kind = 'meter' and m.id = se.object_id
             where se.quantity_code = $2 and se.kind = 'measured'
-              and (se.object_id = $1 or se.object_id in (select meter_id from participant_meters($1)))
+              and (se.object_id = $1 or (m.resource = 'electricity' and m.id in (select meter_id from participant_meters($1))))
             order by se.id`,
           [p.id, quantity, request.step],
         )
