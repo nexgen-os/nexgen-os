@@ -39,25 +39,54 @@ afterAll(async () => {
 describe('solar.size()', () => {
   it('meets a target self-consumption rate, and writes the sizing as an estimate about the participant', async () => {
     const r = await size(db, { ...base, criterion: 'self_consumption_rate', target: 0.8 });
-    expect(r.recommended.kwp).toBeCloseTo(2.5, 6);
-    expect(r.recommended.selfConsumptionRate).toBeCloseTo(0.8, 4);
+    expect(r.recommended!.kwp).toBeCloseTo(2.5, 6);
+    expect(r.recommended!.selfConsumptionRate).toBeCloseTo(0.8, 4);
     expect(r.curve).toHaveLength(100);
     expect(r.limit).toEqual({ maxKwp: 10, by: 'stated', source: 'the owner' });
     const row = await one<{ kind: string; participant_id: string; device_id: string | null; provenance: string; inputs: Record<string, any> }>(db,
       'select kind, participant_id, device_id, provenance, inputs from solar.estimates where id = $1', [r.estimateId]);
-    expect(row).toMatchObject({ kind: 'sizing', participant_id: home, device_id: null, provenance: 'solar-size-0.5.2' });
+    expect(row).toMatchObject({ kind: 'sizing', participant_id: home, device_id: null, provenance: 'solar-size-0.6.0' });
     expect(row.inputs).toMatchObject({ criterion: { code: 'self_consumption_rate', aim: 'target', target: 0.8 }, production_shape: { series_id: shapeSeries, kwp: 1 }, consumption: { series: { [consumptionSeries]: 'measured' }, kwh: 48 } });
   });
 
   it('meets a target self-sufficiency, the largest power the limit allows, and the best net present value', async () => {
-    expect((await size(db, { ...base, criterion: 'self_sufficiency', target: 0.25 })).recommended.kwp).toBeCloseTo(1.5, 6);
-    expect((await size(db, { ...base, criterion: 'max_power' })).recommended.kwp).toBe(10);
+    expect((await size(db, { ...base, criterion: 'self_sufficiency', target: 0.25 })).recommended!.kwp).toBeCloseTo(1.5, 6);
+    expect((await size(db, { ...base, criterion: 'max_power' })).recommended!.kwp).toBe(10);
     // Each kWp self-consumed earns more than it costs, each kWp injected less: 2 kWp.
     const npv = await size(db, { ...base, criterion: 'net_present_value', economics });
-    expect(npv.recommended.kwp).toBeCloseTo(2, 6);
-    expect(npv.recommended.netPresentValue).toBeGreaterThan(0);
+    expect(npv.recommended!.kwp).toBeCloseTo(2, 6);
+    expect(npv.recommended!.netPresentValue).toBeGreaterThan(0);
     const payback = await size(db, { ...base, criterion: 'payback', economics });
-    expect(payback.recommended.paybackYears).toBeCloseTo(2.74, 2);
+    expect(payback.recommended!.paybackYears).toBeCloseTo(2.74, 2);
+  });
+
+  it('recommends no power when none is worth building, and says why', async () => {
+    // A kWp all consumed on the spot saves 365.25 a year: 20 000 are not covered in 20 years.
+    const dear = { ...economics, costPerKwp: 20_000 };
+    const npv = await size(db, { ...base, criterion: 'net_present_value', economics: dear });
+    expect(npv.recommended).toBeNull();
+    expect(npv.reason).toMatch(/^no_power_pays_back: .* positive net present value/);
+    expect(npv.curve).toHaveLength(100);
+    expect(npv.curve.every((p) => p.netPresentValue! < 0)).toBe(true);
+    const row = await one<{ results: Record<string, any> }>(db, 'select results from solar.estimates where id = $1', [npv.estimateId]);
+    expect(row.results).toMatchObject({ recommended: null, reason: npv.reason });
+    // They are in 55 years, which the payback says; an energy worth nothing never covers them.
+    const slow = await size(db, { ...base, criterion: 'payback', economics: dear });
+    expect(slow.reason).toBeNull();
+    expect(slow.recommended!.paybackYears).toBeCloseTo(54.76, 1);
+    const never = await size(db, { ...base, criterion: 'payback', economics: { ...economics, offtakePricePerKwh: 0, injectionPricePerKwh: 0 } });
+    expect(never.recommended).toBeNull();
+    expect(never.reason).toMatch(/^no_power_pays_back: .* within 100 years/);
+    // Any other criterion recommends the power it asks for, whatever it costs.
+    expect(await size(db, { ...base, criterion: 'max_power', economics: dear })).toMatchObject({ reason: null, recommended: { kwp: 10 } });
+  });
+
+  it('finds a power worth building below the first of the sweep', async () => {
+    // Up to 1000 kWp the sweep starts at 10, which loses money when what is injected earns nothing; 2 kWp does not.
+    const r = await size(db, { ...base, bounds: { maxKwp: 1000 }, criterion: 'net_present_value', economics: { ...economics, injectionPricePerKwh: 0 } });
+    expect(r.curve[0]!.netPresentValue).toBeLessThan(0);
+    expect(r.recommended!.kwp).toBe(2);
+    expect(r.recommended!.netPresentValue).toBeGreaterThan(0);
   });
 
   it('reads the limit from the roof faces of the participant, the power a square metre carries a parameter', async () => {
@@ -67,7 +96,7 @@ describe('solar.size()', () => {
     await db.query(`select set_attribute('organisation', $1, 'pv_power_per_area', '0.2'::jsonb, null, null, 'installer datasheets')`, [org]);
     const r = await size(db, { ...base, bounds: undefined, criterion: 'max_power' });
     expect(r.limit).toMatchObject({ maxKwp: 8, by: 'roof', roof_m2: 40, per_area: { value: 0.2, level: 'organisation' } });
-    expect(r.recommended.kwp).toBe(8);
+    expect(r.recommended!.kwp).toBe(8);
   });
 
   it('counts the ageing of the modules in the payback and the net present value, year after year', async () => {
@@ -77,15 +106,15 @@ describe('solar.size()', () => {
     const aged = await size(db, { ...capped, economics: { ...economics, degradationPctPerYear: 0.5 } });
     const first = (16 * 0.25 * 365.25) / 2;
     const npv = Array.from({ length: 20 }, (_, i) => (first * 0.995 ** i) / 1.04 ** (i + 1)).reduce((a, b) => a + b, -2000);
-    expect(aged.recommended.kwp).toBe(2);
-    expect(aged.recommended.netPresentValue).toBeCloseTo(npv, 1);
+    expect(aged.recommended!.kwp).toBe(2);
+    expect(aged.recommended!.netPresentValue).toBeCloseTo(npv, 1);
     // Two years bring 1457.35, the third 723.2 of which 542.65 are still owed.
-    expect(aged.recommended.paybackYears).toBeCloseTo(2.75, 2);
+    expect(aged.recommended!.paybackYears).toBeCloseTo(2.75, 2);
     expect(aged.warnings).toEqual([]);
 
     const flat = await size(db, { ...capped, economics });
-    expect(flat.recommended.paybackYears).toBeCloseTo(2.74, 2);
-    expect(flat.recommended.netPresentValue!).toBeGreaterThan(aged.recommended.netPresentValue!);
+    expect(flat.recommended!.paybackYears).toBeCloseTo(2.74, 2);
+    expect(flat.recommended!.netPresentValue!).toBeGreaterThan(aged.recommended!.netPresentValue!);
     expect(flat.warnings).toEqual([expect.stringMatching(/^degradation_not_counted/)]);
     const row = await one<{ inputs: Record<string, any>; results: Record<string, any> }>(db, 'select inputs, results from solar.estimates where id = $1', [aged.estimateId]);
     expect(row.inputs.economics).toMatchObject({ degradationPctPerYear: 0.5 });
@@ -94,7 +123,7 @@ describe('solar.size()', () => {
     // Past 2 kWp, the share consumed on the spot grows as the output falls:
     // the best net present value moves up, never down.
     const best = await size(db, { ...base, criterion: 'net_present_value', economics: { ...economics, degradationPctPerYear: 2 } });
-    expect(best.recommended.kwp).toBeGreaterThanOrEqual(2);
+    expect(best.recommended!.kwp).toBeGreaterThanOrEqual(2);
     await expect(size(db, { ...capped, economics: { ...economics, degradationPctPerYear: 50 } })).rejects.toThrow(/^degradation_out_of_range/);
   });
 
@@ -107,10 +136,10 @@ describe('solar.size()', () => {
     const asked = { ...base, criterion: 'net_present_value', economics: { ...economics, degradationPctPerYear: 0.5 } };
     const whole = await size(db, asked);
     const half = await size(db, { ...asked, participantId: silent });
-    expect(half.recommended.kwp).toBe(whole.recommended.kwp);
-    expect(half.recommended.netPresentValue).toBeCloseTo(whole.recommended.netPresentValue!, 2);
-    expect(half.recommended.paybackYears).toBe(whole.recommended.paybackYears);
-    expect(half.recommended.productionKwh).toBeCloseTo(whole.recommended.productionKwh / 2, 3);
+    expect(half.recommended!.kwp).toBe(whole.recommended!.kwp);
+    expect(half.recommended!.netPresentValue).toBeCloseTo(whole.recommended!.netPresentValue!, 2);
+    expect(half.recommended!.paybackYears).toBe(whole.recommended!.paybackYears);
+    expect(half.recommended!.productionKwh).toBeCloseTo(whole.recommended!.productionKwh / 2, 3);
     expect(whole.warnings).toEqual([]);
     expect(half.warnings).toEqual([expect.stringMatching(/^steps_missing: 24 of the 48 steps/)]);
     const row = await one<{ inputs: Record<string, any> }>(db, 'select inputs from solar.estimates where id = $1', [half.estimateId]);
@@ -132,7 +161,7 @@ describe('solar.size()', () => {
     const hourly = await sized('1 hour', '2025-12-31T23:00:00Z', '2026-12-31T23:00:00Z');
     const monthly = await sized('1 month', '2025-12-31T23:00:00Z', '2026-12-31T23:00:00Z');
     expect(monthly.warnings).toEqual([]);
-    expect(monthly.recommended.netPresentValue).toBeCloseTo(hourly.recommended.netPresentValue!, 1);
+    expect(monthly.recommended!.netPresentValue).toBeCloseTo(hourly.recommended!.netPresentValue!, 1);
     // October has 31 days, one of them of 25 hours.
     expect((await sized('1 day', '2026-09-30T22:00:00Z', '2026-10-31T23:00:00Z')).warnings).toEqual([]);
   });
@@ -180,7 +209,7 @@ describe('solar.size()', () => {
       [[hours[0], hours[24]], [24, 24], JSON.stringify({ object_kind: 'participant', object_id: daily, quantity_code: 'consumption_energy', step: '1 day' })]);
     await expect(size(db, { ...asked, participantId: daily })).rejects.toThrow(/^series_step_too_long: the consumption series .* is kept by 1 day/);
     // By a longer step than its series, a sizing reads the whole of each.
-    expect((await size(db, { ...asked, step: '2 hours' })).recommended.paybackYears).toBeCloseTo(2.74, 2);
+    expect((await size(db, { ...asked, step: '2 hours' })).recommended!.paybackYears).toBeCloseTo(2.74, 2);
   });
 
   it('refuses by name what it cannot size', async () => {

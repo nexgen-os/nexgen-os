@@ -39,12 +39,16 @@
 // `sizing`: its inputs (the criterion, the bounds and where the limit came
 // from, the series read, the economics), its provenance, and its results —
 // the curve of the sweep and the recommended point. Nothing else is written.
+//
+// Not building is worth zero (decision 0045): when no power has a positive net
+// present value, or none pays its cost back, no power is recommended and the
+// sizing says why; the curve stays.
 
 import type { Db } from '@nexgen-os/core';
 import { missedSteps, resample } from '@nexgen-os/core';
 import { writeEstimate } from './estimates.js';
 
-export const SIZING_ENGINE_VERSION = 'solar-size-0.5.2';
+export const SIZING_ENGINE_VERSION = 'solar-size-0.6.0';
 const SWEEP_POINTS = 100;
 const YEAR_MS = 365.25 * 86_400_000;
 /** The longest payback a sweep looks for, in years: beyond it, a power does not pay back. */
@@ -102,7 +106,9 @@ export interface SizingPoint {
 
 export interface SizingResult {
   estimateId: string;
-  recommended: SizingPoint;
+  /** Null when an economic criterion finds no power worth building; `reason` says why. */
+  recommended: SizingPoint | null;
+  reason: string | null;
   curve: SizingPoint[];
   limit: { maxKwp: number; by: string };
   /** What the figures do not count, each starting with its name. */
@@ -247,6 +253,8 @@ export async function size(db: Db, request: SizingRequest): Promise<SizingResult
     .filter((k) => k > 0 && k <= limit.maxKwp)
     .map(point);
   best = pick([best, ...fine], criterion, request.target);
+  const reason = unpaid(best, criterion);
+  const recommended = reason === null ? best : null;
 
   const { estimateId } = await writeEstimate(db, {
     provenance: SIZING_ENGINE_VERSION,
@@ -263,9 +271,9 @@ export async function size(db: Db, request: SizingRequest): Promise<SizingResult
         + 'year t of the economics produces the curve times (1 - degradation)^(t-1), split again step by step',
       conventions: { energy: 'kWh over the steps read', money: 'the currency of the economics, per year, scaled by the time the steps read cover' },
     },
-    results: () => ({ recommended: best, curve, warnings }),
+    results: () => ({ recommended, reason, curve, warnings }),
   });
-  return { estimateId, recommended: best, curve, limit, warnings };
+  return { estimateId, recommended, reason, curve, limit, warnings };
 }
 
 /** The best point for a criterion: the closest to its target, the largest or the smallest value it reads. */
@@ -288,6 +296,17 @@ function pick(points: SizingPoint[], criterion: Criterion, target?: number): Siz
   };
   // Ties go to the smaller power: what costs less for the same answer.
   return points.reduce((a, b) => (value(b) > value(a) + 1e-12 || (Math.abs(value(b) - value(a)) <= 1e-12 && b.kwp < a.kwp) ? b : a));
+}
+
+/** Why the best point of an economic criterion is not worth building; null when it is. */
+function unpaid(best: SizingPoint, criterion: Criterion): string | null {
+  if (criterion.code === 'net_present_value' && !(best.netPresentValue! > 0)) {
+    return 'no_power_pays_back: no power of the sweep has a positive net present value';
+  }
+  if (criterion.code === 'payback' && best.paybackYears === null) {
+    return `no_power_pays_back: no power of the sweep covers its cost within ${PAYBACK_MAX_YEARS} years`;
+  }
+  return null;
 }
 
 /** The limit of the power: the stated one, else the roof faces of the participant times the power a square metre carries. */

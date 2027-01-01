@@ -56,7 +56,7 @@ export const MODULE_TOOLS: Tool[] = [
     name: 'solar_size',
     title: 'Size a PV system',
     module: 'solar',
-    description: 'The PV power that best meets a named criterion for a participant (solar.size(), decision 0045), within the limit of its roof or a stated maximum. The criterion is a code of sizing_criteria the person chose — never assume one. Keeps a sizing estimate and returns it.',
+    description: 'The PV power that best meets a named criterion for a participant (solar.size(), decision 0045), within the limit of its roof or a stated maximum. The criterion is a code of sizing_criteria the person chose — never assume one. Keeps a sizing estimate and returns it; `recommended` is null, with its `reason`, when an economic criterion finds no power worth building.',
     input: z.object({
       participantId: uuid, criterion: z.string(), target: z.number().min(0).max(1).optional(),
       from: instant, to: instant, step: z.string(),

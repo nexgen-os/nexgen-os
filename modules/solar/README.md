@@ -73,7 +73,9 @@ answers the PV power that best meets a criterion of the core's
   their target, `net_present_value` the largest value (prices, cost per kWp,
   horizon and discount rate from the caller, in the currency of the place),
   `payback` the shortest, `max_power` the limit; ties go to the smaller
-  power. The economics count the ageing of the modules when the caller
+  power. Not building is worth zero: when no power has a positive net present
+  value, or none covers its cost, `recommended` is null and `reason` says
+  `no_power_pays_back`; the curve is kept. The economics count the ageing of the modules when the caller
   gives `degradationPctPerYear` (percent a year, 0 to 5, the unit of
   `solar.devices.degradation_pct_per_year`): year t produces the first
   year's curve times (1 − d/100)^(t−1), split again step by step, and the
