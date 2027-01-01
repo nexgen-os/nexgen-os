@@ -30,7 +30,7 @@
 
 import type { Db } from '@nexgen-os/core';
 
-export const CHARGING_ENGINE_VERSION = 'charging-size-0.3.2';
+export const CHARGING_ENGINE_VERSION = 'charging-size-0.3.3';
 export const RECOMMENDED_FOR = ['demand_served', 'max_power'] as const;
 export type Criterion = (typeof RECOMMENDED_FOR)[number];
 
@@ -142,17 +142,19 @@ export function simulate(vehicles: Vehicles[], points: number, powerKw: number, 
  * The power of the connection: stated, or the subscribed power of the
  * electricity meters the subject takes from the grid through today, with
  * where it came from. A meter closed or not open yet, one that only injects
- * and one of gas, heat or water carry no power a charge point could draw.
+ * and one of gas, heat or water carry no power a charge point could draw, nor
+ * does, for a project, that of a participant that left it or has yet to join.
  */
 async function connectionOf(db: Db, request: SizeRequest): Promise<{ kw: number; from: unknown }> {
   if (request.bounds.connectionKw !== undefined) return { kw: request.bounds.connectionKw, from: { level: 'request' } };
   const meters = (await db.query<{ id: string }>(
-    `select m.id from meters m cross join lateral day_at('meter', m.id, now()) today
+    `select m.id from meters m join participants p on p.id = m.participant_id cross join lateral day_at('meter', m.id, now()) today
       where m.${request.subject.kind === 'participant' ? 'participant_id' : 'project_id'} = $1
         and m.resource = 'electricity' and m.direction <> 'injection'
         and (m.valid_from is null or m.valid_from <= today) and (m.valid_to is null or m.valid_to > today)
+        and ($2 = 'participant' or ((p.join_date is null or p.join_date <= today) and (p.leave_date is null or p.leave_date >= today)))
       order by m.id`,
-    [request.subject.id])).rows;
+    [request.subject.id, request.subject.kind])).rows;
   let kw = 0;
   const from: unknown[] = [];
   for (const m of meters) {

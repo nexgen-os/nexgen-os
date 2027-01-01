@@ -246,7 +246,7 @@ describe('the charge points of a small car park', () => {
     expect(r.recommended!.points).toBe(8);
     expect(r.recommended!.peak_kw).toBeLessThanOrEqual(40);
     const row = await one<Record<string, any>>(db, 'select criterion, provenance, inputs from charging.estimates where id = $1', [r.estimateId]);
-    expect(row.provenance).toBe('charging-size-0.3.2');
+    expect(row.provenance).toBe('charging-size-0.3.3');
     expect(row.inputs.connection_kw).toBe(40);
     expect(row.inputs.connection_from).toEqual([{ meter_id: meter, attribute: 'subscribed_power', value: 40 }]);
   });
@@ -269,6 +269,28 @@ describe('the charge points of a small car park', () => {
         .toMatchObject({ connection_kw: 40, connection_from: [{ meter_id: meter }] });
     }
     await db.query('delete from meters where id = any($1)', [added]);
+  });
+
+  it('counts, for a project, the connections of those who take part in it today', async () => {
+    const sized = async (subject: { kind: 'participant' | 'project'; id: string }) => {
+      const r = await size(db, { subject, criterion: 'max_power', vehicles, bounds: { powersKw: [11], maxPoints: 20 } });
+      return (await one<{ kw: number }>(db, `select (inputs->>'connection_kw')::float8 kw from charging.estimates where id = $1`, [r.estimateId])).kw;
+    };
+    const shop = await insert(db, 'participants', { organisation_id: org, project_id: project, name: 'Shop', country: 'ZZ', time_zone: 'UTC' });
+    const its = await insert(db, 'meters', { organisation_id: org, participant_id: shop, identifier: '2006', scheme: 'zz_ean' });
+    await db.query(`select set_attribute('meter', $1, 'subscribed_power', '25'::jsonb, null, null, 'the connection contract')`, [its]);
+    expect(await sized({ kind: 'project', id: project })).toBe(65);
+    // The leave day is the last it takes part; its meter stays open.
+    const today = (await one<{ d: string }>(db, `select day_at('participant', $1, now())::text d`, [shop])).d;
+    await db.query('select leave_project($1, $2::date)', [shop, today]);
+    expect(await sized({ kind: 'project', id: project })).toBe(65);
+    await db.query('update participants set leave_date = $2::date - 1 where id = $1', [shop, today]);
+    expect(await sized({ kind: 'project', id: project })).toBe(40);
+    await db.query('update participants set leave_date = null, join_date = $2::date + 1 where id = $1', [shop, today]);
+    expect(await sized({ kind: 'project', id: project })).toBe(40);
+    // Sized for itself, a place has its own connection.
+    expect(await sized({ kind: 'participant', id: shop })).toBe(25);
+    await db.query('delete from participants where id = $1', [shop]);
   });
 
   it('recommends the largest installed power the connection allows for max_power', async () => {

@@ -103,7 +103,8 @@ needs. Everything it reads is data, said in its inputs:
   (`bounds.maxPoints`, the number of vehicles by default);
 - the **power of the connection**: `bounds.connectionKw`, or the sum of the
   `subscribed_power` attributes of the electricity meters the subject draws
-  through today (not one closed, to come, or that only injects), each named
+  through today (not one closed, to come, or that only injects, nor, for a
+  project, one of a participant that left it or has yet to join), each named
   in the inputs; less `bounds.baseLoadKw`, what the other loads of the place
   take at most.
 
