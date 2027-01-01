@@ -94,7 +94,10 @@ the second time), finds or declares its meter, and writes the contract as
 published attributes of the participant whose source is the document:
 `supply_tariff`, `supply_energy_price` (per MWh), `grid_fees_and_taxes`,
 `supply_contract_type`, and the meter's `subscribed_power` or
-`subscribed_apparent_power`. A bill in another currency than its
+`subscribed_apparent_power`. A bill of gas, heat or water prices its own
+meter, never the participant, whose prices are those of its electricity.
+The bills of a place are imported in any order: each holds until the next
+one. A bill in another currency than its
 participant's country is refused (`currency_mismatch`) before anything is
 written, and a bill refused half way writes nothing either: the import is
 one transaction, or a savepoint of the caller's.

@@ -606,7 +606,8 @@ participant's project, or declared; the contract the participant's
 `published` attributes from the first local day of the bill
 (`supply_tariff`, the prices by band and season; `supply_energy_price` and
 `grid_fees_and_taxes`, per MWh; `supply_contract_type`) and the meter's
-`subscribed_power` or `subscribed_apparent_power`; the energy a
+`subscribed_power` or `subscribed_apparent_power` (a bill of gas, heat or
+water prices its own meter instead); the energy a
 estimate of `consumption`; the invoice a `purchase` of
 `billing.invoices` by its id in Ekwo OS. A bill in another currency than
 the participant's country is refused (`currency_mismatch`).

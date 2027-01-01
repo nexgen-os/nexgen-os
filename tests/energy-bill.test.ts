@@ -127,3 +127,45 @@ describe('a bill written into the model', () => {
     expect(await one(db, 'select count(*)::int n from documents')).toEqual(before);
   });
 });
+
+describe('the bills of one place', () => {
+  // The bill of the fixture moved to another month, at another price of its energy.
+  const moved = (start: string, end: string, price: string, meter = TWO_PERIODS.energy.meter!) => readEnergyBill({
+    invoice: {
+      ...TWO_PERIODS.invoice, number: `B-${start}`,
+      lines: TWO_PERIODS.invoice.lines.filter((l) => ['1', '5'].includes(l.id)).map((l) => ({ ...l, netPrice: l.id === '1' ? price : l.netPrice, period: { start, end } })),
+    },
+    energy: { meter, stated: TWO_PERIODS.energy.stated, lines: [{ line: '1', role: 'energy' }, { line: '5', role: 'tax' }] },
+  });
+  const place = async (name: string) => (await one<{ id: string }>(db, `
+    with p as (insert into projects (organisation_id, name, country) select organisation_id, $2, 'FR' from participants where id = $1 returning id, organisation_id)
+    insert into participants (organisation_id, project_id, name, country, time_zone) select organisation_id, id, $2, 'FR', 'Europe/Paris' from p returning id`, [farm, name])).id;
+  const priceOn = async (id: string, day: string) =>
+    (await one<{ v: number | null }>(db, `select attributes_of($1, ($2::date)::timestamp at time zone 'Europe/Paris') -> 'supply_energy_price' v`, [id, day])).v;
+
+  it('are imported in any order: each prices its own period, until the next', async () => {
+    const mill = await place('Mill');
+    const bills = [['2026-03-01', '2026-03-31', '0.13'], ['2026-01-01', '2026-01-31', '0.11'], ['2026-02-01', '2026-02-28', '0.12']] as const;
+    for (const [i, [start, end, price]] of bills.entries()) {
+      await asUser(db, USER_A, () => importEnergyBill(db, { participantId: mill, reading: moved(start, end, price), file: file(String(i)) }));
+    }
+    const prices = [];
+    for (const day of ['2025-12-31', '2026-01-01', '2026-01-31', '2026-02-01', '2026-02-28', '2026-03-01', '2026-06-01']) prices.push(await priceOn(mill, day));
+    expect(prices).toEqual([null, 110, 110, 120, 120, 130, 130]);
+    // Two bills that price one period from the same day contradict each other: the second is refused, whole.
+    await expect(asUser(db, USER_A, () => importEnergyBill(db, { participantId: mill, reading: moved('2026-02-01', '2026-02-28', '0.14'), file: file('9') }))).rejects.toThrow(/overlapping_value/);
+    expect(await one(db, `select count(*)::int n from documents where object_id = $1`, [mill])).toEqual({ n: 3 });
+  });
+
+  it('of gas prices the gas meter, and leaves the price and the curve of the electricity', async () => {
+    const house = await place('House');
+    await asUser(db, USER_A, () => importEnergyBill(db, { participantId: house, reading: moved('2026-01-01', '2026-01-31', '0.25'), file: file('e') }));
+    const gas = moved('2026-01-15', '2026-02-14', '0.06', { identifier: '00000000000024', scheme: 'prm', resource: 'gas' });
+    const imported = await asUser(db, USER_A, () => importEnergyBill(db, { participantId: house, reading: gas, file: file('f') }));
+    expect(imported.attributes.map((a) => a.objectKind)).toEqual(['meter', 'meter', 'meter']);
+    expect(await priceOn(house, '2026-02-01')).toBe(250);
+    expect(await priceOn(imported.meterId!, '2026-02-01')).toBe(60);
+    expect(await one(db, `select count(*)::int n from attributes where object_id = $1 and attribute_type = 'grid_fees_and_taxes'`, [house])).toEqual({ n: 1 });
+    await expect(asUser(db, USER_A, () => estimateFromBill(db, { participantId: house, reading: gas, profileCode: 'flat' }))).rejects.toThrow(/^bill_not_electricity: B-2026-01-15 bills gas/);
+  });
+});

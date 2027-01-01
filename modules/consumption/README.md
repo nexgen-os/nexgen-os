@@ -70,7 +70,8 @@ spread over its consumption period, from the first day of its consumption
 lines to their last included, by the estimate above; the estimate
 names the bill as the source of its energy and its document. kWh stay kWh:
 a bill priced per MWh is read in kWh. Refusals:
-`credit_note_not_consumption`, `period_required`, `energy_required`, and
+`credit_note_not_consumption`, `bill_not_electricity` (a bill of gas,
+heat or water), `period_required`, `energy_required`, and
 those of the estimate.
 
 ## The curve of a participant

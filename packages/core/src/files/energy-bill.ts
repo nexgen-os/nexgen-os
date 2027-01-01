@@ -10,7 +10,8 @@
  *   - `meterOfBill()`  the connection point, found by its identifier in the
  *                      participant's project, declared when it is not;
  *   - `tariffOfBill()` the contract as the bill prices it, attributes of the
- *                      participant and of the meter, quality `published`.
+ *                      participant and of the meter (of the meter alone when
+ *                      the bill is not one of electricity), quality `published`.
  *
  * The energy over the bill's period is the `consumption` module's
  * (`estimateFromBill()`), the record of the invoice the `billing`
@@ -112,10 +113,13 @@ const perMwh = (perKwh: number) => Math.round(perKwh * 1000 * 1000) / 1000;
  * (one price per MWh, the one the contract projects), `grid_fees_and_taxes`
  * (network delivery billed apart and the taxes per kWh, per MWh),
  * `supply_contract_type` on the participant; the subscribed power on the
- * meter (`subscribed_power` in kW, `subscribed_apparent_power` in kVA).
- * Status `published`, source the bill's document. Refuses `period_required`,
- * `time_zone_required` and `currency_mismatch` (the bill is not in the
- * currency of the participant's country).
+ * meter (`subscribed_power` in kW, `subscribed_apparent_power` in kVA). A
+ * bill of gas, heat or water prices its own meter, never the participant,
+ * whose prices are read for its electricity. What a bill says holds until
+ * what the bill of a later period already said. Quality `published`, source
+ * the bill's document. Refuses `period_required`, `time_zone_required`,
+ * `currency_mismatch` (the bill is not in the currency of the participant's
+ * country) and `meter_required` (gas, heat or water without its meter).
  */
 export async function tariffOfBill(
   db: Db,
@@ -123,16 +127,36 @@ export async function tariffOfBill(
 ): Promise<BillAttribute[]> {
   const { participantId, meterId, reading, documentId } = request;
   const timeZone = await placeOfBill(db, participantId, reading);
+  // The prices of a participant are those of its electricity: another resource is priced on its own meter.
+  const resource = reading.meter?.resource ?? 'electricity';
+  if (resource !== 'electricity' && !meterId) throw new Error(`meter_required: a bill of ${resource} is priced on its meter`);
+  const priced = resource === 'electricity' ? { kind: 'participant' as const, id: participantId } : { kind: 'meter' as const, id: meterId! };
 
   const written: BillAttribute[] = [];
   const set = async (objectKind: 'participant' | 'meter', objectId: string, attribute: string, value: unknown) => {
-    await db.query(
-      `select set_attribute($1, $2, $3, $4::jsonb, ($5::date)::timestamp at time zone $6, null, $7, 'published')`,
-      [objectKind, objectId, attribute, JSON.stringify(value), reading.period!.start, timeZone, `documents:${documentId}`]);
+    const of = [objectKind, objectId, attribute];
+    // The bills of a place come in any order: what this one says holds until what a later one already said.
+    const { start, next } = (await db.query<{ start: string; next: string | null }>(
+      `select p.start::text, (select min(a.valid_from)::text from attributes a
+                               where a.object_kind = $1 and a.object_id = $2 and a.attribute_type = $3 and a.valid_from > p.start) next
+         from (select ($4::date)::timestamp at time zone $5 as start) p`, [...of, reading.period!.start, timeZone])).rows[0]!;
+    const said = [...of, start, JSON.stringify(value), `documents:${documentId}`];
+    if (next === null) {
+      await db.query(`select set_attribute($1, $2, $3, $5::jsonb, $4::timestamptz, null, $6, 'published')`, said);
+    } else {
+      await db.query(
+        `update attributes set valid_to = $4::timestamptz
+          where object_kind = $1 and object_id = $2 and attribute_type = $3
+            and (valid_from is null or valid_from < $4::timestamptz) and (valid_to is null or valid_to > $4::timestamptz)`, [...of, start]);
+      await db.query(
+        `insert into attributes (object_kind, object_id, attribute_type, value, valid_from, valid_to, source, quality)
+         values ($1, $2, $3, $5::jsonb, $4::timestamptz, $7::timestamptz, $6, 'published')`, [...said, next]);
+    }
     written.push({ attribute, objectKind, objectId, value });
   };
+  const contract = (attribute: string, value: unknown) => set(priced.kind, priced.id, attribute, value);
 
-  await set('participant', participantId, 'supply_tariff', {
+  await contract('supply_tariff', {
     currency: reading.invoice.currency,
     unit: 'per kWh',
     projection: reading.projection,
@@ -146,12 +170,12 @@ export async function tariffOfBill(
     invoice: { number: reading.invoice.number, issue_date: reading.invoice.issueDate, period: reading.period },
   });
   const energy = meanProjectedPrice(reading);
-  if (energy !== null) await set('participant', participantId, 'supply_energy_price', perMwh(energy));
+  if (energy !== null) await contract('supply_energy_price', perMwh(energy));
   const network = reading.network.included === false ? reading.network.variablePerKwh : reading.network.included === true ? 0 : null;
   if (network !== null && (network > 0 || reading.taxes.perKwh !== null)) {
-    await set('participant', participantId, 'grid_fees_and_taxes', perMwh(network + (reading.taxes.perKwh ?? 0)));
+    await contract('grid_fees_and_taxes', perMwh(network + (reading.taxes.perKwh ?? 0)));
   }
-  if (reading.contract) await set('participant', participantId, 'supply_contract_type', reading.contract.type);
+  if (reading.contract) await contract('supply_contract_type', reading.contract.type);
   if (meterId && reading.power) {
     const attribute = reading.power.unitCode === 'KWT' ? 'subscribed_power' : reading.power.unitCode === 'KVA' ? 'subscribed_apparent_power' : null;
     if (attribute) await set('meter', meterId, attribute, reading.power.value);
