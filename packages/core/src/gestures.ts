@@ -238,15 +238,18 @@ export async function chargingSessionsOf(db: Db, filters: { device_id?: string; 
     [filters.device_id ?? null, filters.participant_id ?? null, filters.from ?? null, filters.to ?? null, rowLimit(limit)]);
 }
 
-/** The actions of a project and of its participants (`actions.actions`). */
+/**
+ * The actions of a project (`actions.actions`): on the project itself, its
+ * participants, their meters, devices and series. A command, which is always
+ * asked of a device, says the value asked and when it is due.
+ */
 export async function actionsOf(db: Db, projectId: string) {
   await requireModule(db, 'actions');
   return rows(db, `select id, object_kind, object_id, kind, phase, name, status, source, planned_start, planned_end,
-      estimate_kind, estimate_id, expected_gain_per_year, gain_horizon_years
+      estimate_kind, estimate_id, expected_gain_per_year, gain_horizon_years, series_id, value, due_at
     from actions.actions
-    where (object_kind = 'project' and object_id = $1)
-       or (object_kind = 'participant' and object_id in (select id from participants where project_id = $1))
-    order by created_at`, [projectId]);
+    where project_of(object_kind, object_id) = $1
+    order by created_at, id`, [projectId]);
 }
 
 // ---------------------------------------------------------------------------

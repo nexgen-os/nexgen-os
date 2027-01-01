@@ -136,6 +136,17 @@ describe('the server', () => {
     expect(moved.error, moved.text).toBe(false);
     const actions = (await call(writer, 'actions_of_project', { project_id: project.id })).value;
     expect(actions).toMatchObject([{ name: 'Heat pump study', source: 'agent', status: 'validated' }]);
+
+    // A command is asked of a device: the person who validates it finds it there, with its value.
+    const roof = (await call(writer, 'install_device', { participant_id: school.id, device_type: 'inverter', name: 'Inverter' })).value;
+    const limit = (await one<{ id: string }>(db, `select nexgen.series_ensure('device', $1, 'power', 'setpoint', 'instant', null, $1, null, null, 'export limit') id`, [roof.id])).id;
+    const command = (await one<{ id: string }>(db, `select actions.command($1, 4, '2026-07-01T12:00:00Z', 'Limit export to 4 kW', 'agent') id`, [limit])).id;
+    const other = (await call(writer, 'create_project', { organisation_id: org, name: 'Waterfront', country: 'BE' })).value;
+    expect((await call(writer, 'actions_of_project', { project_id: project.id })).value).toMatchObject([
+      { name: 'Heat pump study' },
+      { id: command, object_kind: 'device', object_id: roof.id, kind: 'command', status: 'proposed', series_id: limit, value: 4, due_at: '2026-07-01T12:00:00.000Z' },
+    ]);
+    expect((await call(writer, 'actions_of_project', { project_id: other.id })).value).toEqual([]);
     expect((await call(writer, 'kpis_of', { object_kind: 'participant', object_id: school.id, from: '2026-01-01T00:00:00Z', to: '2026-02-01T00:00:00Z' })).error).toBe(false);
     expect((await call(writer, 'list_modules')).value).toContainEqual(expect.objectContaining({ code: 'solar', tools: expect.arrayContaining(['solar_size']) }));
   });

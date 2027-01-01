@@ -476,7 +476,7 @@ export const MODULE_TOOLS: Tool[] = [
     name: 'actions_of_project',
     title: 'Actions of a project',
     module: 'actions',
-    description: 'What is to be done on a project and its participants: steps, recommendations and commands, each with its phase, its status and the estimate its gain rests on.',
+    description: 'What is to be done on a project, its participants, their meters and their devices: steps, recommendations and commands, each with its phase, its status and the estimate its gain rests on; a command with the value asked of the device and when it is due.',
     input: z.object({ project_id: uuid }),
     writes: false,
     run: ({ db }, a) => core.actionsOf(db, a.project_id),
